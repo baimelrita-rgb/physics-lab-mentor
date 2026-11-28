@@ -20,7 +20,7 @@ concepts:
     requires: [C-ENERGY-PATH]
     checks:
       - question: מהי המהירות הסינכרונית של המנוע בתדר 25 הרץ?
-        choices: [750 סל״ד, 1,370 סל״ד, 1,500 סל״ד]
+        choices: ["750 סל״ד", "1,370 סל״ד", "1,500 סל״ד"]
         answer: 0
   C-LOAD-TORQUE:
     title: עומס, מומנט וזרם

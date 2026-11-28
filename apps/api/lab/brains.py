@@ -143,6 +143,8 @@ def problems(recordings: dict | None = None) -> list[str]:
             if r not in concepts:
                 out.append(f"concept {cid}: requires unknown {r}")
         for q in c.get("checks", []):
+            if not all(isinstance(x, str) for x in q["choices"]):
+                out.append(f"concept {cid}: every choice must be text (quote values with commas)")
             if not 0 <= q["answer"] < len(q["choices"]):
                 out.append(f"concept {cid}: check answer out of range")
     for hid, h in hyps.items():

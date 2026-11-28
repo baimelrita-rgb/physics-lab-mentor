@@ -3,6 +3,17 @@ export type Reading = {
   id: string; channel: string; t: number; value: number | null; unit: string;
   quality: string; age_s: number; name: string;
 };
+export type Proposal = {
+  id: string; label: string; ok: boolean; provider: string; created: string; title: string; subtitle: string;
+  checks: { id: string; title: string; ok: boolean; detail: string }[];
+  student: { goal: string; check: { question: string; choices: string[] }; predict: string; observe: string; hints: string[]; recheck: string; exit: string };
+  structure: { stop_s: number; windows: Record<string, [number, number]>; initial: string[]; hypotheses: string[] };
+  teacher: { cause: string; conclusion: string; evidence: string[] };
+};
+export type GeneratorHome = {
+  provider: string; provider_label: string; proposals: Proposal[];
+  labels: { id: string; cause: string; cause_label: string; station: string; used_by: string[]; labeled_by: string; labeled_at: string }[];
+};
 export type StationType = { id: string; title: string; short: string; path: { id: string; name: string; sub: string; groups: string[] }[] };
 export type View = {
   id: string; state: string; state_rev: number; paused: boolean; step: number; steps: string[];
@@ -189,6 +200,10 @@ export const teacherApi = {
   content: (id: string) => call<ContentDoc>("GET", `/teacher/content/${id}`),
   contentSave: (id: string, changes: Record<string, unknown>) =>
     call<{ saved: boolean; changed: string[]; errors: { path: string; message: string }[]; exercise: ContentDoc }>("PUT", `/teacher/content/${id}`, { changes }),
+  generator: () => call<GeneratorHome>("GET", "/teacher/generator"),
+  generate: (rid: string) => call<Proposal>("POST", `/teacher/generator/${encodeURIComponent(rid)}`),
+  addProposal: (pid: string) => call<{ exercise_id: string }>("POST", `/teacher/generator/proposals/${pid}/add`),
+  dropProposal: (pid: string) => call<{ ok: boolean }>("DELETE", `/teacher/generator/proposals/${pid}`),
   contentAction: (id: string, action: "approve" | "revert") => call<ContentDoc>("POST", `/teacher/content/${id}/${action}`),
   roster: (class_name: string) => call<RosterStudent[]>("GET", `/teacher/roster?class_name=${encodeURIComponent(class_name)}`),
   rosterAdd: (class_name: string, names: string[]) => call<RosterStudent[]>("POST", "/teacher/roster", { class_name, names }),

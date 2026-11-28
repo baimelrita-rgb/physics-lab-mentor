@@ -631,3 +631,15 @@ a.secondary.link-btn { color: var(--text); }
 .ct-diff del { background: #FDECEC; color: #8A2525; border-radius: 6px; padding: 2px 6px; }
 .ct-diff ins { background: #E7F4E8; color: #2E6B31; text-decoration: none; border-radius: 6px; padding: 2px 6px; }
 .t-llm.sim { color: #E5D3FF; border-color: #7A5BB8; }
+
+/* Exercise generator */
+.ct-modes { padding-bottom: 0; }
+.gen-labels { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gen-labels th { text-align: start; color: var(--muted); font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.gen-labels td { padding: 8px; border-bottom: 1px solid #EEF1F4; vertical-align: middle; }
+.gen-prop.ok { border-color: #8CC79A; } .gen-prop.bad { border-color: #E39A4E; }
+.gen-checks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.gen-checks li.ok b { color: var(--ok); } .gen-checks li.bad b { color: var(--warn); }
+.gen-cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1000px) { .gen-cols { grid-template-columns: 1fr; } }
+.gen-struct { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }

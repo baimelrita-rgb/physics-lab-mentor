@@ -128,11 +128,30 @@ def _cached(kind: str, build) -> dict:
         return _CACHE[k]
 
 
+def library() -> dict:
+    """Exercises the generator wrote and a teacher added, for the current tenant:
+    {exercise id: {"exercise": ..., "key": ..., "from": proposal info}}."""
+    return overrides().get("library", {})
+
+
+def base_exercise(eid: str) -> dict:
+    """The exercise before any edit: the repository file, or the generated original."""
+    ex = base_exercises()["exercises"].get(eid)
+    return ex if ex is not None else library()[eid]["exercise"]
+
+
+def base_key(eid: str) -> dict:
+    k = base_answer_key().get(eid)
+    return k if k is not None else library()[eid]["key"]
+
+
 def exercises() -> dict:
-    """Exercises of the current tenant (repository files + that tenant's edits)."""
+    """Exercises of the current tenant (repository files + generated library + that tenant's edits)."""
     def build():
         from . import brains
         data = copy.deepcopy(base_exercises())
+        for eid, item in library().items():
+            data["exercises"].setdefault(eid, copy.deepcopy(item["exercise"]))
         data["exercises"] = _apply(data["exercises"], overrides().get("exercises", {}))
         k = brains.knowledge()                      # brain 1 is the single source of both
         data["hypotheses"] = {h: v["label"] for h, v in k["hypotheses"].items()}
@@ -145,7 +164,10 @@ def answer_key() -> dict:
     """Server only. Only diagnosis.py and the teacher API may call this."""
     def build():
         from . import brains
-        key = _apply(base_answer_key(), overrides().get("answer_key", {}))
+        base = copy.deepcopy(base_answer_key())
+        for eid, item in library().items():
+            base.setdefault(eid, copy.deepcopy(item["key"]))
+        key = _apply(base, overrides().get("answer_key", {}))
         key["misconception_redirects"] = {m: v["redirect"] for m, v in brains.knowledge()["misconceptions"].items()}
         return key
     return _cached("key", build)

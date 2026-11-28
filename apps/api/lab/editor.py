@@ -67,8 +67,8 @@ def current(eid: str) -> dict:
     if ex is None:
         raise EditError("exercise not found")
     key = content.answer_key()[eid]
-    base_ex = content.base_exercises()["exercises"][eid]
-    base_key = content.base_answer_key()[eid]
+    base_ex = content.base_exercise(eid)
+    base_key = content.base_key(eid)
     layer = content.overrides()
     meta = layer.get("meta", {}).get(eid, {})
     fields = []

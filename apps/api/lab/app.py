@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import classview, content, editor, envelope, llm, ops, setup, students, teacher
+from . import authoring, brains, classview, content, editor, envelope, llm, ops, setup, students, teacher
 from .roster import Roster, RosterError
 from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
@@ -36,6 +36,10 @@ STORE = Store(Path(os.environ.get("STATE_DIR", content.ROOT / "var" / "state")))
 # Sessions and lessons survive a server restart.
 SESSIONS, LESSONS = STORE.load(RECORDINGS, log_path=LOG, replay_speed=SPEED, tutor=TUTOR)
 ORG = Org(STORE.db, STORE._lock)       # tenants, labs, stations (MVP package 4)
+# The three brains must agree with each other and with the recordings, or the server does not start.
+_BRAIN_PROBLEMS = brains.problems(RECORDINGS)
+if _BRAIN_PROBLEMS:
+    raise RuntimeError("brains are inconsistent:\n" + "\n".join(_BRAIN_PROBLEMS))
 
 
 def _session(sid: str) -> Session:
@@ -505,7 +509,7 @@ def teacher_exercises(user: str = Depends(require_teacher)):
 def list_lessons(user: str = Depends(require_teacher)):
     _expire_lessons()
     return [{"id": l.id, "code": l.code, "exercise_id": l.exercise_id, "number": exercise_number(l.exercise_id),
-             "title": content.exercises()["exercises"][l.exercise_id]["title"],
+             "title": content.exercises()["exercises"].get(l.exercise_id, {}).get("title", l.exercise_id),
              "joined": len(l.session_ids), "stations": l.stations, "class_name": l.class_name, "date": l.date,
              "planned": l.planned, "closed": l.closed, **_attention(l)}
             for l in LESSONS.values() if _owns(user, l)]
@@ -632,6 +636,55 @@ def content_action(eid: str, action: str, user: str = Depends(require_teacher)):
     except editor.EditError as e:
         raise HTTPException(409, str(e))
     raise HTTPException(404, "unknown action")
+
+
+# ---------- exercise generator (architecture doc: "מחולל התרגילים") ----------
+def _proposal_view(p: dict) -> dict:
+    ex = p["exercise"]
+    return {"id": p["id"], "label": p["label"], "ok": p["ok"], "provider": p["provider"], "created": p["created"],
+            "checks": p["checks"], "title": ex["title"], "subtitle": ex["subtitle"],
+            "student": {"goal": ex["goal"], "check": ex["check"], "predict": ex["predict"]["prompt"],
+                        "observe": ex["observe_prompt"], "hints": ex["hints"], "recheck": ex["recheck_prompt"],
+                        "exit": ex["exit_question"]},
+            "structure": {"stop_s": ex["stop_s"], "windows": ex["windows"],
+                          "initial": [content.channel_index()[c]["name"] for c in ex["initial_channels"]],
+                          "hypotheses": [content.exercises()["hypotheses"][h] for h in ex["hypothesis_options"]]},
+            "teacher": {"cause": content.exercises()["hypotheses"][p["key"]["cause"]], "conclusion": p["key"]["conclusion"],
+                        "evidence": [e["label"] for e in p["key"]["evidence"]]}}
+
+
+@app.get("/api/teacher/generator")
+def generator_home(user: str = Depends(require_teacher)):
+    return {"labels": authoring.label_rows(), "provider": TUTOR.gw.provider_name, "provider_label": TUTOR.gw.provider_label,
+            "proposals": [_proposal_view(p) for p in sorted(authoring.proposals().values(), key=lambda x: x["created"], reverse=True)]}
+
+
+@app.post("/api/teacher/generator/proposals/{pid}/add")
+def generator_add(pid: str, user: str = Depends(require_teacher)):
+    try:
+        eid = authoring.add_to_library(pid, _who(user))
+    except authoring.AuthoringError as e:
+        raise HTTPException(409, str(e))
+    return {"exercise_id": eid}
+
+
+@app.delete("/api/teacher/generator/proposals/{pid}")
+def generator_drop(pid: str, user: str = Depends(require_teacher)):
+    authoring.drop_proposal(pid)
+    return {"ok": True}
+
+
+@app.post("/api/teacher/generator/{rid}")
+def generator_run(rid: str, user: str = Depends(require_teacher)):
+    """Label -> structure (code) -> texts (AI gateway) -> validators -> proposal."""
+    try:
+        p = authoring.generate(rid, RECORDINGS, TUTOR.gw)
+    except authoring.AuthoringError as e:
+        raise HTTPException(404, str(e))
+    except llm.LLMError as e:
+        raise HTTPException(503, f"AI unavailable: {e}")
+    authoring.save_proposal(p)
+    return _proposal_view(p)
 
 
 @app.get("/api/teacher/classes")

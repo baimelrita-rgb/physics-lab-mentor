@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, authApi, teacherApi, type ContentDoc, type ContentField, type ContentItem, type Me } from "./api";
+import { ApiError, authApi, teacherApi, type ContentDoc, type ContentField, type ContentItem, type GeneratorHome, type Me, type Proposal } from "./api";
 import { TeacherHeader } from "./Teacher";
 
 type Values = Record<string, unknown>;
@@ -8,11 +8,19 @@ const STATUS: Record<string, [string, string]> = { approved: ["תוכן מאוש
 export function ContentTab() {
   const [list, setList] = useState<ContentItem[]>([]);
   const [cur, setCur] = useState<string | null>(new URLSearchParams(location.search).get("ex"));
+  const [view, setView] = useState<"edit" | "generate">(new URLSearchParams(location.search).get("view") === "generate" ? "generate" : "edit");
   const loadList = useCallback(() => teacherApi.contentList().then((l) => { setList(l); setCur((c) => c ?? l[0]?.id ?? null); }), []);
   useEffect(() => { loadList(); }, [loadList]);
   return (
     <div className="t-page">
       <TeacherHeader tab="content" />
+      <div className="t-wrap ct-modes">
+        <div className="cn-tabs" role="tablist">
+          <a role="tab" className={view === "edit" ? "cur" : ""} href="?view=edit" onClick={(e) => { e.preventDefault(); setView("edit"); }}>עריכת תרגילים</a>
+          <a role="tab" className={view === "generate" ? "cur" : ""} href="?view=generate" onClick={(e) => { e.preventDefault(); setView("generate"); }}>מחולל תרגילים מהקלטות</a>
+        </div>
+      </div>
+      {view === "generate" ? <Generator onAdded={(eid) => { loadList(); setCur(eid); setView("edit"); }} /> :
       <div className="t-wrap ct-layout">
         <nav className="panel t-section ct-list" aria-label="תרגילים">
           <div className="t-h">תרגילים</div>
@@ -30,8 +38,102 @@ export function ContentTab() {
           <p className="muted sm">השינויים נשמרים בשרת. כדי שייכנסו גם למאגר הקוד, מייצאים אותם ומעדכנים את תיקיית content.</p>
         </nav>
         {cur && <Editor key={cur} id={cur} onChanged={loadList} />}
-      </div>
+      </div>}
     </div>
+  );
+}
+
+/* Exercise generator (architecture doc): label -> structure in code -> texts via the AI gateway ->
+   validators -> proposal. The teacher adds a proposal that passed every check to the library. */
+function Generator({ onAdded }: { onAdded: (eid: string) => void }) {
+  const [home, setHome] = useState<GeneratorHome | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(() => teacherApi.generator().then(setHome), []);
+  useEffect(() => { load(); }, [load]);
+  if (!home) return <div className="loading">טוען…</div>;
+  const run = async (rid: string) => {
+    setBusy(rid); setErr(null);
+    try { await teacherApi.generate(rid); await load(); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); }
+    setBusy(null);
+  };
+  return (
+    <div className="t-wrap">
+      <section className="panel t-section">
+        <div className="t-head-row">
+          <div className="t-h">הקלטות מתויגות (מוח 3)</div>
+          <span className={`chip ${home.provider === "claude" ? "okc" : "draft"}`}>
+            ניסוח: {home.provider === "claude" ? "Claude" : home.provider === "simulated" ? "AI מדומה" : "כבוי"}</span>
+        </div>
+        <p className="muted sm">המחולל גוזר מהתווית את רגע העצירה, חלונות הזמן, כללי הראיה וההשערות, בקוד קבוע. הטקסטים לתלמיד נכתבים דרך שער ה־AI ונבדקים. {home.provider === "simulated" && "כרגע הניסוח מדומה; כשיתווסף מפתח API, אותו כפתור ינסח עם Claude."}</p>
+        <table className="gen-labels">
+          <thead><tr><th>הקלטה</th><th>מה קרה (למורה)</th><th>עמדה</th><th>תרגילים קיימים</th><th /></tr></thead>
+          <tbody>
+            {home.labels.map((l) => (
+              <tr key={l.id}>
+                <td><bdi dir="ltr">{l.id}</bdi><div className="muted sm">{l.labeled_by}</div></td>
+                <td>{l.cause_label}</td><td>{l.station}</td>
+                <td>{l.used_by.length ? l.used_by.join(", ") : <span className="chip okc">לא בשימוש</span>}</td>
+                <td><button className="primary" disabled={!!busy} onClick={() => run(l.id)}>{busy === l.id ? "יוצר…" : "יצירת תרגיל"}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {err && <div className="note warn">{err}</div>}
+      </section>
+      {home.proposals.map((p) => <ProposalCard key={p.id} p={p} onChange={load} onAdded={onAdded} />)}
+    </div>
+  );
+}
+
+function ProposalCard({ p, onChange, onAdded }: { p: Proposal; onChange: () => void; onAdded: (eid: string) => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <section className={`panel t-section gen-prop ${p.ok ? "ok" : "bad"}`} aria-label={`הצעה ${p.title}`}>
+      <div className="t-head-row">
+        <div><div className="t-h">{p.title}</div>
+          <div className="muted sm">מהקלטה <bdi dir="ltr">{p.label}</bdi> · נוסח ב־{p.provider === "claude" ? "Claude" : p.provider === "simulated" ? "AI מדומה" : p.provider} · {p.created.replace("T", " ").slice(0, 16)}</div></div>
+        <div className="ct-actions">
+          <button className="secondary auto" onClick={async () => { await teacherApi.dropProposal(p.id); onChange(); }}>מחיקה</button>
+          <button className="primary" disabled={!p.ok} title={p.ok ? "" : "יש בדיקה שלא עברה"}
+                  onClick={async () => { try { onAdded((await teacherApi.addProposal(p.id)).exercise_id); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); } }}>
+            הוספה לספרייה (כטיוטה)</button>
+        </div>
+      </div>
+      <ul className="gen-checks">
+        {p.checks.map((c) => <li key={c.id} className={c.ok ? "ok" : "bad"}><b>{c.ok ? "✓" : "✗"} {c.title}</b> <span className="muted">{c.detail}</span></li>)}
+      </ul>
+      <div className="gen-cols">
+        <div>
+          <div className="t-h sm2">מה התלמידים רואים</div>
+          <div className="pv-tab">
+            <p>{p.student.goal}</p>
+            <div className="pv-q">שאלת הבנה: {p.student.check.question}</div>
+            <div className="pv-answers">{p.student.check.choices.map((c) => <span key={c}>{c}</span>)}</div>
+            <div className="pv-sep">תחזית</div><p>{p.student.predict}</p>
+            <div className="pv-sep">צפייה</div><p>{p.student.observe}</p>
+            <div className="pv-sep">רמזים</div>
+            {p.student.hints.map((h, i) => <div key={i} className="pv-hint"><b>רמז {i + 1}</b> {h}</div>)}
+            <div className="pv-sep">בדיקה חוזרת</div><p>{p.student.recheck}</p>
+            <div className="pv-sep">שאלת יציאה</div><p>{p.student.exit}</p>
+          </div>
+        </div>
+        <div>
+          <div className="t-h sm2">המבנה (נגזר בקוד)</div>
+          <ul className="gen-struct sm">
+            <li>עצירה בשנייה {p.structure.stop_s}</li>
+            <li>חלונות: לפני <bdi dir="ltr">{p.structure.windows.before.join("–")}</bdi> · אחרי <bdi dir="ltr">{p.structure.windows.after.join("–")}</bdi> · בדיקה חוזרת <bdi dir="ltr">{p.structure.windows.recheck.join("–")}</bdi></li>
+            <li>ערוצים בהתחלה: {p.structure.initial.join(", ")}</li>
+            <li>השערות לבחירה: {p.structure.hypotheses.join(" · ")}</li>
+          </ul>
+          <details className="box t-key"><summary className="muted sm">התשובה והראיות (למורה בלבד) · לחצו להצגה</summary>
+            <div><b>{p.teacher.cause}.</b> {p.teacher.conclusion}</div>
+            <div className="muted sm">ראיות נדרשות: {p.teacher.evidence.join(" · ")}</div>
+          </details>
+        </div>
+      </div>
+      {err && <div className="note warn">{err}</div>}
+    </section>
   );
 }
 
