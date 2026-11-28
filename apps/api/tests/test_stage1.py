@@ -166,3 +166,23 @@ def test_theory_check(recs):
     s, clock = new(recs)
     assert s.answer_theory(0) is True
     assert s.answer_theory(2) is False
+
+
+@pytest.mark.parametrize("ex", ["EX-02", "EX-03"])
+def test_gap_or_stale_value_is_the_evidence(recs, ex):
+    """QA S-02: the missing V channel (EX-02) and the stale speed (EX-03) must count as evidence."""
+    from lab import content as c
+    k, e = c.answer_key()[ex], c.exercises()["exercises"][ex]
+    s, clock = new(recs, ex)
+    s.answer_theory(k["check_answer"]); s.advance()
+    s.submit_prediction({e["predict"]["channels"][0]: "down"}); s.advance()
+    clock.t = 200; s.advance()
+    s.choose_hypothesis(k["cause"]); s.advance()
+    ids = []
+    for ev in k["evidence"]:
+        ch = ev["any_of"][0]
+        if ch not in s.open_channels:
+            s.open_channel(ch, "same")
+        ids.append(s.add_reading(ch, min(ev["window"][1], e["stop_s"]))["id"])
+    s.advance()
+    assert s.submit_reason("", ids)["outcome"] == "supported"

@@ -1,5 +1,6 @@
 # Short glossary shown to students (button "מילון מונחים"). One sentence or two per term.
 # Terms must stay consistent with the knowledge cards and the channel names in channels.yaml.
+# Definitions only: never how a quantity behaves in an exercise. A test blocks every leak term.
 terms:
   - term: ווסת תדר
     def: מכשיר שממיר את מתח הרשת למתח בתדר משתנה, וכך קובע את מהירות המנוע.
@@ -10,11 +11,11 @@ terms:
   - term: מהירות סינכרונית
     def: מהירות השדה המסתובב במנוע, בסל״ד. במנוע בעל ארבעה קטבים היא 30 כפול התדר.
   - term: החלקה
-    def: ההפרש היחסי בין מהירות השדה המסתובב למהירות הציר. היא גדלה כשהעומס גדל.
+    def: ההפרש היחסי בין מהירות השדה המסתובב למהירות הציר, באחוזים.
   - term: מומנט
     def: הכוח הסיבובי על הציר, ביחידות ניוטון־מטר.
   - term: עומס
-    def: המומנט שהבלם דורש מהמנוע. עומס גדול יותר דורש מהמנוע מומנט גדול יותר.
+    def: המומנט שהבלם דורש מהמנוע, ביחידות ניוטון־מטר.
   - term: זרם קו
     def: הזרם בכל אחד משלושת המוליכים שבין הווסת למנוע.
   - term: דגימה חסרה

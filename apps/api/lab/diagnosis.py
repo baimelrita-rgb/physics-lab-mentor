@@ -37,9 +37,13 @@ def check_theory(key: dict, choice: int) -> bool:
 
 
 def _satisfied(item: dict, readings: list[dict]) -> bool:
+    """A reading of the right channel inside the window. Usually it must be a good reading; an item
+    with `quality: missing` or `quality: stale` asks for exactly that, because there the gap or the
+    old value is the evidence (EX-02, EX-03)."""
     lo, hi = item["window"]
+    want = item.get("quality", "ok")
     return any(
-        r["channel"] in item["any_of"] and lo <= r["t"] <= hi and r["quality"] == "ok"
+        r["channel"] in item["any_of"] and lo <= r["t"] <= hi and r["quality"] == want
         for r in readings
     )
 

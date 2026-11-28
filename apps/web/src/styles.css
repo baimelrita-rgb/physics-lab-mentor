@@ -588,7 +588,7 @@ a.secondary.link-btn { color: var(--text); }
 .station .chips.answers .chip-btn { border-radius: 10px; text-align: start; padding: 10px 16px; }
 .energy-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 14px; }
 .es-item { display: inline-flex; align-items: center; gap: 4px; }
-.es-arrow { color: var(--axis); }
+.es-arrow { color: #5F6B78; }
 .es-node { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); background: #fff; }
 .es-node.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .cursor-bar { container-type: inline-size; }

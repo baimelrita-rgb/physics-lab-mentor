@@ -25,7 +25,7 @@ EX-02:
   cause: H-MISSING
   evidence:
     - {any_of: [i_u_rms_a, i_w_rms_a], window: [12, 20], label: זרם U או W במהלך הפער}
-    - {any_of: [i_v_rms_a], window: [12, 20], label: ערוץ V במהלך הפער}
+    - {any_of: [i_v_rms_a], window: [12, 20], quality: missing, label: ערוץ V במהלך הפער}   # the gap itself is the evidence
   misconceptions: {H-LOAD: M-02, H-SUPPLY: M-02}
   conclusion: חסר ברכישה. U ו־W נשארו 0.730/0.731 A, אין בסיס לאובדן פאזה. V חוזר בשנייה 22.
   scenario:
@@ -37,7 +37,7 @@ EX-03:
   check_answer: 1  # index of the correct choice in the theory check question
   cause: H-STALE
   evidence:
-    - {any_of: [speed_rpm], window: [10, 18], label: מהירות בזמן הרמפה}
+    - {any_of: [speed_rpm], window: [10, 18], quality: stale, label: מהירות בזמן הרמפה}   # the stale value itself is the evidence
     - {any_of: [f_drive_hz], window: [10, 18], label: תדר יציאה בזמן הרמפה}
   misconceptions: {H-LOAD: M-03, H-FREQ: M-03}
   conclusion: בשנייה 18 הסל״ד (717) שייך לשנייה 9. התדר כבר 47.5 Hz. תגובת הציר מאומתת רק בשנייה 25.

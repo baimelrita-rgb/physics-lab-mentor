@@ -7,3 +7,4 @@ __pycache__/
 tools/tutorial/out/
 deploy/.env
 deploy/backups/
+tests/qa/out/

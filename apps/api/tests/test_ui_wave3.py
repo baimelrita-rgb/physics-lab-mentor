@@ -40,3 +40,9 @@ def test_empty_prediction_still_refused():
 def test_summary_only_when_closed():
     s = _predict_session()
     assert s.summary() is None
+
+
+def test_glossary_never_contains_a_leak_term():
+    terms = [w for k, v in content.answer_key().items() if k.startswith("EX-") for w in v.get("leak_terms", [])]
+    text = " ".join(f"{g['term']} {g['def']}" for g in content.glossary())
+    assert not [w for w in terms if w in text]
