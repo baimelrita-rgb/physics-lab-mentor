@@ -19,10 +19,12 @@ from .ingest import Recording
 
 STATES = ["THEORY", "PREDICT", "OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON",
           "RECHECK", "EXIT", "CLOSED"]
-# Six main steps on the stepper (design: student screen).
+# All eight steps on the stepper (UI plan, item 15: recheck and exit are steps of their own).
 STEP_OF = {"THEORY": 0, "PREDICT": 1, "OBSERVE": 2, "HYPOTHESIZE": 3, "EVIDENCE": 4,
-           "REASON": 5, "RECHECK": 5, "EXIT": 5, "CLOSED": 5}
-STEPS = ["רקע", "תחזית", "צפייה", "השערה", "ראיות", "מסקנה"]
+           "REASON": 5, "RECHECK": 6, "EXIT": 7, "CLOSED": 7}
+STEPS = ["רקע", "תחזית", "צפייה", "השערה", "ראיות", "נימוק", "בדיקה חוזרת", "סיום"]
+NEXT_BY_ADVANCE = {"THEORY": "PREDICT", "PREDICT": "OBSERVE", "OBSERVE": "HYPOTHESIZE",
+                   "HYPOTHESIZE": "EVIDENCE", "EVIDENCE": "REASON", "RECHECK": "EXIT"}
 READING_STATES = {"HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"}
 HINT_STATES = {"HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"}
 HINT_QUOTA = 3
@@ -72,7 +74,8 @@ class Session:
     token: str = ""                                         # group token (cookie); never sent in student_view
     tenant_id: str = "default"                              # school / network; from the lesson or the teacher
     pinned: dict = field(default_factory=dict)
-    hand_at: float = 0.0                                    # "we need the teacher" pressed at (0 = not raised)              # content snapshot: exercise, key, redirects, version
+    hand_at: float = 0.0                                    # "we need the teacher" pressed at (0 = not raised)
+    pace_limit: int = -1                                    # teacher holds the class: last step allowed (-1 = none)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
@@ -335,6 +338,9 @@ class Session:
     def advance(self):
         """Move to the next state when its guard holds (technical design: state machine)."""
         s = self.state
+        nxt = NEXT_BY_ADVANCE.get(s)
+        if nxt and self.pace_limit >= 0 and STEP_OF[nxt] > self.pace_limit:
+            raise GuardError("held for class discussion")
         if s == "THEORY":
             self._require("THEORY")
             self._go("PREDICT")
@@ -433,6 +439,7 @@ class Session:
                       "sources": self.hint_sources},
             "note_from_teacher": self.teacher_message,
             "hand": bool(self.hand_at),
+            "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,
             "mentor_reply": self.mentor_reply,
             "can_ask": self.allow_ask and self.state in HINT_STATES,
             "label": self.label,

@@ -18,7 +18,7 @@ from . import classview, content, editor, envelope, llm, ops, setup, students, t
 from .roster import Roster, RosterError
 from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
-from .session import GuardError, Session, exercise_number
+from .session import STEPS, GuardError, Session, exercise_number
 from .teacher import Lesson
 from .auth import COOKIE, DEMO_USER, Auth, AuthError
 from .store import Store
@@ -226,7 +226,7 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
         s = Session(exercise_id, rec, log_path=LOG, replay_speed=SPEED, token=new_token(), tenant_id=tenant,
                     label=label.strip()[:30] or "עמדה", lesson_id=lesson.id if lesson else None, tutor=TUTOR)
     if lesson:
-        s.hint_quota, s.allow_ask = lesson.hint_quota, lesson.allow_ask
+        s.hint_quota, s.allow_ask, s.pace_limit = lesson.hint_quota, lesson.allow_ask, lesson.pace_limit
         s.members = list(members or [])
     SESSIONS[s.id] = s
     STORE.save_session(s)
@@ -506,8 +506,16 @@ def list_lessons(user: str = Depends(require_teacher)):
     return [{"id": l.id, "code": l.code, "exercise_id": l.exercise_id, "number": exercise_number(l.exercise_id),
              "title": content.exercises()["exercises"][l.exercise_id]["title"],
              "joined": len(l.session_ids), "stations": l.stations, "class_name": l.class_name, "date": l.date,
-             "planned": l.planned, "closed": l.closed}
+             "planned": l.planned, "closed": l.closed, **_attention(l)}
             for l in LESSONS.values() if _owns(user, l)]
+
+
+def _attention(lesson: Lesson) -> dict:
+    """Groups that need the teacher now, for the live-lesson badge in the header (UI plan, item 10)."""
+    if lesson.closed or lesson.planned:
+        return {"attention": 0, "safety": 0}
+    pairs = [teacher.attention(SESSIONS[i]) for i in lesson.session_ids if i in SESSIONS]
+    return {"attention": sum(a for a, _ in pairs), "safety": sum(b for _, b in pairs)}
 
 
 def _roster_owner(user: str) -> str:
@@ -701,6 +709,72 @@ def prep_preview(exercise_id: str, user: str = Depends(require_teacher)):
 def lesson_live(lid: str, user: str = Depends(require_teacher)):
     _expire_lessons()
     return _live(_lesson(lid, user), SESSIONS)
+
+
+class Pace(BaseModel):
+    step: int
+
+
+@app.post("/api/teacher/lessons/{lid}/pace")
+def lesson_pace(lid: str, body: Pace, user: str = Depends(require_teacher)):
+    """Hold the class at a step for a discussion (-1 = free pace). Groups already past it keep going."""
+    lesson = _lesson(lid, user)
+    if not -1 <= body.step < len(STEPS):
+        raise HTTPException(422, "step out of range")
+    lesson.pace_limit = body.step
+    STORE.save_lesson(lesson)
+    for sid in lesson.session_ids:
+        if sid in SESSIONS:
+            with session_lock(sid):
+                SESSIONS[sid].pace_limit = body.step
+                SESSIONS[sid]._log("teacher.pace", step=body.step)
+                STORE.save_session(SESSIONS[sid])
+    return _live(lesson, SESSIONS)
+
+
+class Snapshot(BaseModel):
+    session_id: str
+    text: str
+
+
+@app.post("/api/teacher/lessons/{lid}/snapshots")
+def add_snapshot(lid: str, body: Snapshot, user: str = Depends(require_teacher)):
+    """A group's reasoning picked for the class discussion. Shown on the projector without the group's name."""
+    lesson = _lesson(lid, user)
+    if body.session_id not in lesson.session_ids or not body.text.strip():
+        raise HTTPException(422, "unknown group or empty text")
+    if not any(x["session_id"] == body.session_id and x["text"] == body.text for x in lesson.snapshots):
+        lesson.snapshots.append({"id": new_token()[:10], "session_id": body.session_id, "text": body.text.strip()[:300]})
+        lesson.snapshots = lesson.snapshots[-12:]
+        STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
+
+
+@app.delete("/api/teacher/lessons/{lid}/snapshots/{snap_id}")
+def remove_snapshot(lid: str, snap_id: str, user: str = Depends(require_teacher)):
+    lesson = _lesson(lid, user)
+    lesson.snapshots = [x for x in lesson.snapshots if x["id"] != snap_id]
+    STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
+
+
+@app.post("/api/teacher/lessons/{lid}/confirm_all")
+def lesson_confirm_all(lid: str, user: str = Depends(require_teacher)):
+    lesson = _lesson(lid, user)
+    res = {"confirmed": [], "review": []}
+    for sid in lesson.session_ids:
+        s = SESSIONS.get(sid)
+        if not s:
+            continue
+        with session_lock(sid):
+            was = s.teacher_scores
+            item = teacher.confirm_suggested(s)
+            if item:
+                res["review"].append(item)
+            elif was is None and s.teacher_scores is not None:
+                res["confirmed"].append(sid)
+                STORE.save_session(s)
+    return dict(_live(lesson, SESSIONS), confirm_result=res)
 
 
 @app.post("/api/teacher/lessons/{lid}/{action}")

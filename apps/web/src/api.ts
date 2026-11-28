@@ -30,6 +30,7 @@ export type View = {
   hypothesis: string | null;
   exit_answer: string | null;
   hand: boolean;
+  held: boolean;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
 export type TeacherExercise = ExerciseItem & { title: string; subtitle: string };
@@ -39,7 +40,7 @@ export type LessonSettings = {
 };
 export type LessonItem = {
   id: string; code: string; exercise_id: string; number: string; title: string; joined: number; stations: number;
-  class_name: string; date: string; planned: boolean; closed: boolean;
+  class_name: string; date: string; planned: boolean; closed: boolean; attention?: number; safety?: number;
 };
 export type PrepStation = { id: string; name: string; mode: string; status: string; components: string[]; usable: boolean; reason?: string };
 export type Preview = {
@@ -103,6 +104,8 @@ export type Live = {
   lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string };
   cards: Card[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
+  pace_limit: number; snapshots: { id: string; session_id: string; text: string }[]; rubric_help: Record<string, string>;
+  confirm_result?: { confirmed: string[]; review: { id: string; label: string; reason: string }[] };
 };
 export type Detail = {
   id: string; label: string; state: string; stage: string;
@@ -197,6 +200,10 @@ export const teacherApi = {
   preview: (id: string) => call<Preview>("GET", `/teacher/prep/${id}`),
   live: (lid: string) => call<Live>("GET", `/teacher/lessons/${lid}`),
   lessonAction: (lid: string, action: "pause" | "resume" | "close") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),
+  pace: (lid: string, step: number) => call<Live>("POST", `/teacher/lessons/${lid}/pace`, { step }),
+  addSnapshot: (lid: string, session_id: string, text: string) => call<Live>("POST", `/teacher/lessons/${lid}/snapshots`, { session_id, text }),
+  removeSnapshot: (lid: string, id: string) => call<Live>("DELETE", `/teacher/lessons/${lid}/snapshots/${id}`),
+  confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done", text?: string) =>

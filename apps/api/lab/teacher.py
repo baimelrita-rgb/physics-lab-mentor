@@ -50,6 +50,8 @@ class Lesson:
     planned: bool = False       # saved for later; stations cannot join until the teacher opens it
     closed_at: float = 0.0      # when the lesson ended (by the teacher or automatically)
     tenant_id: str = "default"  # school / network (MVP package 4); the teacher's tenant
+    pace_limit: int = -1        # hold the class at this step for a discussion (-1 = free pace)
+    snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
     def __post_init__(self):
         self.started = self.clock()
@@ -186,6 +188,7 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
             counts.setdefault(m, set()).add(s.id)
     ex = content.exercises()["exercises"][lesson.exercise_id]
     return {
+        "pace_limit": lesson.pace_limit, "snapshots": lesson.snapshots, "rubric_help": RUBRIC_HELP,
         "lesson": {"id": lesson.id, "code": lesson.code, "exercise_id": lesson.exercise_id,
                    "title": ex["title"], "subtitle": ex["subtitle"], "status": ex["status"],
                    "stop_s": ex["stop_s"], "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
@@ -229,6 +232,34 @@ def detail(s: Session) -> dict:
         "asks": s.asks, "hints": [{"level": i + 1, "text": t, "by": s.hint_sources[i]} for i, t in enumerate(s.hint_texts)],
         "timeline": [event(e) for e in s.events],
     }
+
+
+def confirm_suggested(s: Session) -> dict | None:
+    """Confirm the suggestion when it is complete and clean. Returns a review item when the teacher
+    should look herself, None when confirmed or already confirmed."""
+    if s.teacher_scores is not None:
+        return None
+    sug = rubric(s)
+    if None in sug:
+        return {"id": s.id, "label": s.label, "reason": "עוד לא ניתן לשפוט את כל ההיבטים"}
+    if misconceptions_of(s):
+        return {"id": s.id, "label": s.label, "reason": "זוהתה תפיסה שגויה: כדאי לקרוא את הנימוק"}
+    confirm_scores(s, sug, s.teacher_note)
+    return None
+
+
+def attention(s: Session) -> tuple[int, int]:
+    """(needs the teacher now, safety) for the header badge."""
+    kinds = {a["kind"] for a in alerts(s)}
+    return int(bool(kinds & {"hand", "stuck", "safety"})), int("safety" in kinds)
+
+
+RUBRIC_HELP = {
+    "השערה ותחזית": "2: תחזית על ערוץ שמבדיל בין ההשערות · 1: תחזית בלי קשר להשערה · 0: אין תחזית",
+    "בחירת בדיקה": "2: פתחו את ערוץ הראיה בלי רמז · 1: אחרי רמז · 0: לא פתחו",
+    "איכות ראיה": "2: קריאות לפני ואחרי השינוי בערוצים הנכונים · 1: חלקי · 0: אין",
+    "מסקנה ובדיקה חוזרת": "2: נימוק נכון ובדיקה חוזרת · 1: נכון אחרי ניסיון נוסף או בלי בדיקה חוזרת · 0: לא הגיעו",
+}
 
 
 def confirm_scores(s: Session, scores: list, note: str = ""):

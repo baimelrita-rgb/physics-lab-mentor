@@ -96,6 +96,7 @@ export function Station({ id }: { id: string }) {
 
       {offline && <div className="offline" role="alert">מתחבר מחדש לשרת… העבודה שלכם שמורה.</div>}
       {v.paused && <div className="paused">המורה השהה את העבודה. המתינו להוראות.</div>}
+      {v.held && !v.paused && <div className="held">כל הכבוד, הגעתם לנקודת הדיון. המורה עוצרת כאן את הכיתה: חשבו מה תגידו, ובקרוב ממשיכים.</div>}
 
       <main className="work">
         {v.state === "THEORY" ? <Theory v={v} act={act} /> :
@@ -449,6 +450,7 @@ const ERRORS: Record<string, string> = {
   "channel is not open": "פתחו את הערוץ קודם.",
   "that second is not visible yet": "השנייה הזו עוד לא הוצגה.",
   "paused by teacher": "המורה השהה את העבודה.",
+  "held for class discussion": "המורה עוצרת כאן את הכיתה לדיון. ממשיכים כשהיא משחררת.",
   "empty question": "כתבו שאלה קודם.",
 };
 function translate(e: string) { return ERRORS[e] ?? e; }

@@ -530,3 +530,36 @@ a.secondary.link-btn { color: var(--text); }
 .proj-paused { font-size: clamp(20px, 3vh, 34px); background: #4A3A1C; color: #F6D9A8; padding: 10px 24px; border-radius: 12px; }
 .station .step-ex { font-size: 14px; }
 .cb-k { font-size: 14px; font-weight: 600; color: var(--primary); line-height: 1.2; text-align: center; }
+
+/* ---------- UI plan wave 2: teacher manages the class ---------- */
+.held { background: var(--primary-soft); color: var(--primary); padding: 10px 24px; font-weight: 600; font-size: 16px; }
+.t-livebadge { display: inline-flex; align-items: center; gap: 8px; background: #2F6F3A; color: #fff; text-decoration: none;
+  border-radius: 999px; padding: 8px 14px; font-size: 14px; min-height: 40px; }
+.t-livebadge.attn { background: #1E4FA8; } .t-livebadge.safety { background: #A12B2B; }
+.t-livedot { width: 9px; height: 9px; border-radius: 50%; background: #fff; }
+.t-pace { display: inline-flex; flex-direction: column; gap: 2px; }
+.t-pace select { min-height: 44px; border-radius: 8px; border: 1px solid var(--line); padding: 0 8px; font: inherit; font-size: 14px; background: #fff; }
+.t-pace-note { background: var(--primary-soft); color: var(--primary); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.t-pace-note .secondary { margin-inline-start: auto; }
+.t-help { margin: 6px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
+.t-attempt { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sm-btn { min-height: 36px; font-size: 13px; padding: 0 10px; }
+.proj-top { position: absolute; top: 16px; inset-inline-start: 16px; display: flex; gap: 8px; }
+.proj-top .secondary { background: #232B34; color: #E8ECF0; border-color: #3A444F; }
+.proj-top .secondary.on { background: #5B8DEF; color: #fff; border-color: #5B8DEF; }
+.proj-discuss { width: min(1400px, 100%); display: flex; flex-direction: column; gap: 3vh; }
+.proj-snaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 2vh 2vw; }
+.proj-snap { background: #1B232C; border: 1px solid #2E3844; border-radius: 16px; padding: 2.4vh 2vw; position: relative; display: flex; gap: 1.4vw; align-items: flex-start; }
+.proj-snap b { font-size: clamp(28px, 4vh, 48px); color: #5B8DEF; line-height: 1; }
+.proj-snap p { margin: 0; font-size: clamp(20px, 3vh, 34px); line-height: 1.45; }
+.proj-snap .x { position: absolute; top: 6px; inset-inline-end: 8px; color: #6B7682; }
+
+/* Teacher on a tablet (item 13): finger-sized controls, readable text */
+@media (pointer: coarse), (max-width: 1200px) {
+  .t-tabs a { min-height: 44px; display: inline-flex; align-items: center; font-size: 16px; }
+  .t-card-actions button { min-height: 48px; font-size: 15px; }
+  .t-page .sm, .t-page .muted.sm, .t-llm, .t-demo { font-size: 14px; }
+  .t-page .secondary.auto, .t-page .primary { min-height: 48px; }
+  .sm-btn { min-height: 44px; font-size: 14px; }
+  .t-card { gap: 12px; }
+}
