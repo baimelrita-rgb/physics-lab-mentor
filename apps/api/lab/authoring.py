@@ -232,7 +232,7 @@ def solve(ex: dict, key: dict, rec, hypothesis: str | None = None) -> dict:
             s.open_channel(ch, "same")
         ids.append(s.add_reading(ch, min(e["window"][1], s.visible_t()))["id"])
     s.advance()
-    fb = s.submit_reason("", ids)
+    fb = s.submit_reason("נימוק של קבוצה מדומה", ids)
     out = {"outcome": fb["outcome"], "passed": fb["passed"], "closed": False}
     if fb["passed"] and s.state == "RECHECK":
         clock.t = 20_000

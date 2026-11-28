@@ -12,6 +12,7 @@ const ALERT_STYLE: Record<string, [string, string]> = {
   hand: ["#E4ECFA", "#1E4FA8"],
   stuck: ["#FDECEC", "#A12B2B"], hint3: ["#FFF1E0", "#9A4A06"], misconception: ["#F3F5F8", "#3A4450"],
   offtopic: ["#F3F5F8", "#3A4450"], safety: ["#FDECEC", "#A12B2B"], safety_warn: ["#FFF1E0", "#9A4A06"],
+  distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], duplicate_member: ["#FFF1E0", "#9A4A06"],
 };
 const shade = (v: number | null): [string, string] =>
   v === 2 ? ["#DCEFDD", "#2E6B31"] : v === 1 ? ["#FFF1D6", "#8A5A00"] : v === 0 ? ["#F3F5F8", "#5A6573"] : ["#fff", "#5F6B78"];
@@ -221,6 +222,12 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
     <div className="t-page">
       <TeacherHeader />
       <div className="t-wrap">
+        {live.alerts.filter((a) => a.kind === "distress").map((a) => (
+          <div key={a.session} className="t-safety t-distress" role="alert">
+            <b>פנייה רגישה · {a.station}:</b> {a.text} <span className="sm">{a.suggest}</span>
+            <button className="primary" onClick={async () => { await teacherApi.action(a.session!, "concern_done"); refresh(); }}>טיפלתי</button>
+          </div>
+        ))}
         {live.alerts.some((a) => a.kind === "safety") && (
           <div className="t-safety" role="alert">
             <b>בטיחות:</b> {live.alerts.filter((a) => a.kind === "safety").map((a) => a.text).join(" · ")}
@@ -299,6 +306,9 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 <div className="t-alert-k" style={{ color: ALERT_STYLE[a.kind]?.[1] }}>{a.title}</div>
                 <div>{a.text}</div>
                 <div className="t-suggest">הצעה: {a.suggest}</div>
+                {(a.kind === "distress" || a.kind === "offensive") && a.session && (
+                  <button className="sm" onClick={async () => { await teacherApi.action(a.session!, "concern_done"); refresh(); }}>טיפלתי</button>
+                )}
               </div>
             ))}
           </aside>

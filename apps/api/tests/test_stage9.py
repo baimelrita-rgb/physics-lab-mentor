@@ -22,7 +22,7 @@ def test_roster_file_private_and_no_duplicates(tmp_path):
 
 def test_join_with_members_and_student_view(tmp_path, monkeypatch):
     c = setup(tmp_path, monkeypatch)
-    ids = [s["id"] for s in c.post("/api/teacher/roster", json={"class_name": "י׳1", "names": ["נועה כ.", "עומר ל.", "דנה ש."]}).json()]
+    ids = [s["id"] for s in c.post("/api/teacher/roster", json={"class_name": "י׳1", "names": ["נועה כ.", "עומר ל.", "דנה ש."]}).json()["students"]]
     code = c.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "class_name": "י׳1"}).json()["lesson"]["code"]
     info = c.get(f"/api/join/{code}").json()
     assert [x["name"] for x in info["roster"]] == ["נועה כ.", "עומר ל.", "דנה ש."]
@@ -47,7 +47,7 @@ def test_join_with_members_and_student_view(tmp_path, monkeypatch):
 
 def test_student_api_has_no_roster_data(tmp_path, monkeypatch):
     c = setup(tmp_path, monkeypatch)
-    ids = [s["id"] for s in c.post("/api/teacher/roster", json={"class_name": "י׳1", "names": ["נועה כ."]}).json()]
+    ids = [s["id"] for s in c.post("/api/teacher/roster", json={"class_name": "י׳1", "names": ["נועה כ."]}).json()["students"]]
     code = c.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "class_name": "י׳1"}).json()["lesson"]["code"]
     v = c.post("/api/join", json={"code": code, "label": "א", "members": ids}).json()
     assert "members" not in v and "נועה" not in str(v)

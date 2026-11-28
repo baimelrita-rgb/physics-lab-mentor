@@ -443,7 +443,7 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
           <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ומתי?" value={text} onChange={(e) => setText(e.target.value)}
                     onFocus={(e) => { const el = e.currentTarget; setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 300); }} />
           <div className="muted sm">הטיוטה נשמרת בטאבלט גם אם הדף נסגר.</div>
-          <button className="primary big" onClick={() => act(api.reason(v.id, text, cited))}>שלחו נימוק</button>
+          <button className="primary big" disabled={text.trim().length < 3} onClick={() => act(api.reason(v.id, text, cited))}>שלחו נימוק</button>
         </div>
       )}
 
@@ -540,6 +540,7 @@ const ERRORS: Record<string, string> = {
   "paused by teacher": "המורה השהה את העבודה.",
   "held for class discussion": "המורה עוצרת כאן את הכיתה לדיון. ממשיכים כשהיא משחררת.",
   "empty question": "כתבו שאלה קודם.",
+  "write a short reason": "כתבו נימוק קצר במילים שלכם לפני השליחה.",
 };
 function translate(e: string) { return ERRORS[e] ?? e; }
 

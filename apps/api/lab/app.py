@@ -287,6 +287,16 @@ def _live(lesson: Lesson, sessions: dict) -> dict:
     for c in out["cards"]:
         c["member_names"] = [names.get(m, "?") for m in c.get("members", [])]
     out["lesson"]["class_name"] = lesson.class_name
+    # QA P-06: the same student marked in two groups is allowed (a slip is possible) but flagged.
+    seen: dict[str, list[str]] = {}
+    for c in out["cards"]:
+        for m in c.get("members", []):
+            seen.setdefault(m, []).append(c["label"])
+    for m, groups in seen.items():
+        if len(groups) > 1:
+            out["alerts"].append({"kind": "duplicate_member", "title": "תלמיד בשתי קבוצות",
+                                  "text": f"{names.get(m, '?')} מסומן/ת גם ב{' וגם ב'.join(groups)}.",
+                                  "suggest": "פתחו את יומן הקבוצה ותקנו את רשימת התלמידים."})
     return out
 
 
@@ -535,7 +545,12 @@ def roster_get(class_name: str, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/roster")
 def roster_add(body: RosterAdd, user: str = Depends(require_teacher)):
     try:
-        return ROSTER.add(_roster_owner(user), body.class_name.strip()[:40], body.names[:200])
+        before = {s["name"] for s in ROSTER.students(_roster_owner(user), body.class_name.strip()[:40], active_only=True)}
+        items = ROSTER.add(_roster_owner(user), body.class_name.strip()[:40], body.names[:200])
+        # QA I-06: a name that is already on the list is not added twice; say which, so the teacher can tell them apart.
+        clean = [" ".join(n.split())[:40] for n in body.names[:200] if n.strip()]
+        skipped = sorted({n for n in clean if n in before} | {n for n in clean if clean.count(n) > 1})
+        return {"students": items, "skipped": skipped}
     except RosterError as e:
         raise HTTPException(422, str(e))
 
@@ -582,6 +597,7 @@ def student_detail(student_id: str, class_name: str, user: str = Depends(require
 
 class ContentEdit(BaseModel):
     changes: dict
+    version: str | None = None          # QA F-08: the version the editor was opened on
 
 
 def _who(user: str) -> str:
@@ -618,7 +634,9 @@ def content_get(eid: str, user: str = Depends(require_teacher)):
 @app.put("/api/teacher/content/{eid}")
 def content_save(eid: str, body: ContentEdit, user: str = Depends(require_teacher)):
     try:
-        res = editor.save(eid, body.changes, _who(user))
+        res = editor.save(eid, body.changes, _who(user), body.version)
+    except editor.Conflict:
+        raise HTTPException(409, "התרגיל נשמר בינתיים על ידי מורה אחר. טענו מחדש כדי לראות את הנוסח החדש, ואז ערכו שוב.")
     except editor.EditError as e:
         raise HTTPException(422, str(e))
     return dict(res, exercise=editor.current(eid))
@@ -895,7 +913,7 @@ def session_detail(sid: str, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     s = _teacher_session(sid, user)
-    if action not in ("pause", "resume", "hint", "message", "release", "hand_done"):
+    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done"):
         raise HTTPException(404, "unknown action")
     if action == "release":                     # the group moves to another tablet: next device claims it
         with session_lock(sid):
@@ -913,6 +931,8 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
                 s.teacher_hint()
             elif action == "hand_done":
                 s.hand_done()
+            elif action == "concern_done":
+                s.concern_done()
             else:
                 s.send_message(body.text if body else "")
         except GuardError as e:

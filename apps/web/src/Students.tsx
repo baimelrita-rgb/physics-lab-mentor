@@ -39,7 +39,11 @@ export function Students() {
   const add = async () => {
     const list = names.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
     if (!name || !list.length) return;
-    try { await teacherApi.rosterAdd(name, list); setNames(""); load(); }
+    try {
+      const r = await teacherApi.rosterAdd(name, list); setNames(""); load();
+      // QA I-06: same name twice is not added; tell the teacher which, so they can tell the students apart.
+      setErr(r.skipped.length ? `השם כבר ברשימה ולא נוסף שוב: ${r.skipped.join(", ")}. אם אלה שני תלמידים, הוסיפו אות משפחה כדי להבחין.` : "");
+    }
     catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); }
   };
   const createClass = () => {

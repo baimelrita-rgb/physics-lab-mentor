@@ -123,6 +123,15 @@ def alerts(s: Session) -> list[dict]:
                             f" ({where}, שנייה {e['t']}). ערך הסף מוצע וממתין לאישור תלם.",
                     "suggest": ("בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. "
                                 "בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית.")})
+    if s.concern:
+        if s.concern["kind"] == "distress":
+            out.append({"kind": "distress", "title": "פנייה רגישה",
+                        "text": f"{s.label} כתבו: ״{s.concern['text']}״",
+                        "suggest": "גשו לקבוצה עכשיו, בשקט ובנפרד מהכיתה. במידת הצורך פנו ליועצת. סמנו ״טיפלתי״ כשסיימתם."})
+        else:
+            out.append({"kind": "offensive", "title": "שפה פוגענית",
+                        "text": f"{s.label} כתבו: ״{s.concern['text']}״",
+                        "suggest": "שיחה קצרה עם הקבוצה. סמנו ״טיפלתי״ כשסיימתם."})
     if s.hand_at:
         secs = int(s.clock() - s.hand_at)
         out.append({"kind": "hand", "title": "מבקשים את המורה",
@@ -149,7 +158,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"safety": -2, "hand": -1, "stuck": 0, "hint3": 1}
+URGENCY = {"distress": -3, "safety": -2, "hand": -1, "stuck": 0, "hint3": 1}
 
 
 def deduction(s: Session, policy: str) -> int:
@@ -160,7 +169,7 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
     al = alerts(s)
     urgency = min([URGENCY.get(a["kind"], 2) for a in al], default=3)
     hyp = content.exercises()["hypotheses"].get(s.hypothesis) if s.hypothesis else None
-    flag = {-2: "בטיחות", -1: "יד מורמת", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
+    flag = {-3: "פנייה רגישה", -2: "בטיחות", -1: "יד מורמת", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
     scores = s.teacher_scores or rubric(s)
     return {
         "id": s.id, "label": s.label, "members": s.members, "index": index, "state": s.state, "stage": STATE_LABEL[s.state],
@@ -246,7 +255,7 @@ def confirm_suggested(s: Session) -> dict | None:
 def attention(s: Session) -> tuple[int, int]:
     """(needs the teacher now, safety) for the header badge."""
     kinds = {a["kind"] for a in alerts(s)}
-    return int(bool(kinds & {"hand", "stuck", "safety"})), int("safety" in kinds)
+    return int(bool(kinds & {"hand", "stuck", "safety", "distress"})), int(bool(kinds & {"safety", "distress"}))
 
 
 RUBRIC_HELP = {

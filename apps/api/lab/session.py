@@ -88,6 +88,7 @@ class Session:
     tenant_id: str = "default"                              # school / network; from the lesson or the teacher
     pinned: dict = field(default_factory=dict)
     hand_at: float = 0.0                                    # "we need the teacher" pressed at (0 = not raised)
+    concern: dict | None = None                             # distress or offensive words seen in free text (QA A-09)
     pace_limit: int = -1                                    # teacher holds the class: last step allowed (-1 = none)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
@@ -314,6 +315,21 @@ class Session:
                   text=said["text"], failures=said["failures"])
         return said["text"]
 
+    def _check_wellbeing(self, text: str, where: str) -> str | None:
+        """QA A-09: words of distress or offensive language in free text reach the teacher at once,
+        whatever the AI provider. Returns the kind found, or None."""
+        from .wellbeing import scan
+        kind = scan(text)
+        if kind and not (self.concern or {}).get("kind") == "distress":
+            self.concern = {"kind": kind, "at": self.clock(), "text": text.strip()[:200], "where": where}
+            self._log("student.concern", kind=kind, where=where)
+        return kind
+
+    def concern_done(self):
+        if self.concern:
+            self._log("teacher.concern_done", kind=self.concern["kind"])
+            self.concern = None
+
     def ask(self, text: str) -> dict:
         """A free question in the mentor's AskField (UI doc: up to 300 characters)."""
         self._require(*HINT_STATES)
@@ -322,6 +338,14 @@ class Session:
         text = text.strip()[:300]
         if not text:
             raise GuardError("empty question")
+        if self._check_wellbeing(text, "ask") == "distress":
+            from .wellbeing import DISTRESS_REPLY
+            entry = {"q": text, "a": DISTRESS_REPLY, "chips": [], "intent": "distress", "source": "static",
+                     "state": self.state, "classification": None}
+            self.asks.append(entry)
+            self.mentor_reply = {"text": DISTRESS_REPLY, "chips": []}
+            self._log("student.asked", **entry, failures=[])
+            return entry
         if self.tutor:
             reply = self.tutor.answer(self, text)
         else:
@@ -343,6 +367,9 @@ class Session:
 
     def submit_reason(self, text: str, cited_ids: list[str]) -> dict:
         self._require("REASON")
+        if len(text.strip()) < 3:                       # QA I-04: the teacher should read a reason, not blanks
+            raise GuardError("write a short reason")
+        self._check_wellbeing(text, "reason")
         cited = [r for r in self.readings if r["id"] in cited_ids]
         if len(cited) < MIN_READINGS and self.hypothesis != "H-INSUFFICIENT":
             raise GuardError(f"cite at least {MIN_READINGS} readings")
@@ -362,6 +389,7 @@ class Session:
         return self.feedback
 
     def submit_exit(self, text: str):
+        self._check_wellbeing(text, "exit")
         self._require("EXIT")
         if not text.strip():
             raise GuardError("empty answer")

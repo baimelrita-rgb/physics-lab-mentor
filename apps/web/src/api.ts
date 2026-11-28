@@ -78,7 +78,7 @@ export type ContentItem = { id: string; number: string; title: string; subtitle:
 export type ContentField = { path: string; label: string; kind: "text" | "list" | "index"; audience: "student" | "teacher";
   source: string; value: unknown; changed: boolean };
 export type ContentDoc = {
-  id: string; number: number; status: string; base_status: string; approved_by: string | null; approved_at: string | null;
+  id: string; number: number; status: string; base_status: string; version: string; approved_by: string | null; approved_at: string | null;
   fields: ContentField[]; errors: { path: string; message: string }[];
   fixed: { recording: string; stop_s: number; cause: string; evidence: string[] };
   history: { exercise: string; at: string; by: string; field: string; old?: unknown; new?: unknown }[];
@@ -198,15 +198,16 @@ export const teacherApi = {
   openLesson: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/open`),
   contentList: () => call<ContentItem[]>("GET", "/teacher/content"),
   content: (id: string) => call<ContentDoc>("GET", `/teacher/content/${id}`),
-  contentSave: (id: string, changes: Record<string, unknown>) =>
-    call<{ saved: boolean; changed: string[]; errors: { path: string; message: string }[]; exercise: ContentDoc }>("PUT", `/teacher/content/${id}`, { changes }),
+  contentSave: (id: string, changes: Record<string, unknown>, version?: string) =>
+    call<{ saved: boolean; changed: string[]; errors: { path: string; message: string }[]; exercise: ContentDoc }>("PUT", `/teacher/content/${id}`, { changes, version }),
   generator: () => call<GeneratorHome>("GET", "/teacher/generator"),
   generate: (rid: string) => call<Proposal>("POST", `/teacher/generator/${encodeURIComponent(rid)}`),
   addProposal: (pid: string) => call<{ exercise_id: string }>("POST", `/teacher/generator/proposals/${pid}/add`),
   dropProposal: (pid: string) => call<{ ok: boolean }>("DELETE", `/teacher/generator/proposals/${pid}`),
   contentAction: (id: string, action: "approve" | "revert") => call<ContentDoc>("POST", `/teacher/content/${id}/${action}`),
   roster: (class_name: string) => call<RosterStudent[]>("GET", `/teacher/roster?class_name=${encodeURIComponent(class_name)}`),
-  rosterAdd: (class_name: string, names: string[]) => call<RosterStudent[]>("POST", "/teacher/roster", { class_name, names }),
+  rosterAdd: (class_name: string, names: string[]) =>
+    call<{ students: RosterStudent[]; skipped: string[] }>("POST", "/teacher/roster", { class_name, names }),
   rosterEdit: (id: string, class_name: string, patch: { name?: string; active?: boolean }) =>
     call<RosterStudent>("PATCH", `/teacher/roster/${id}`, { class_name, ...patch }),
   setMembers: (sid: string, members: string[]) => call<{ members: string[] }>("POST", `/teacher/sessions/${sid}/members`, { members }),
@@ -226,6 +227,6 @@ export const teacherApi = {
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
-  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done", text?: string) =>
+  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done", text?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`, text !== undefined ? { text } : undefined),
 };

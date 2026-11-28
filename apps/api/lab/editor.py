@@ -82,6 +82,7 @@ def current(eid: str) -> dict:
                        "value": key.get(path), "changed": key.get(path) != base_key.get(path)})
     return {
         "id": eid, "number": int(eid.split("-")[-1]), "status": ex["status"], "base_status": base_ex["status"],
+        "version": version(eid),
         "approved_by": meta.get("approved_by"), "approved_at": meta.get("approved_at"),
         "fields": fields, "errors": validate(eid),
         "fixed": {"recording": ex["recording"], "stop_s": ex["stop_s"], "windows": ex.get("windows"),
@@ -136,10 +137,25 @@ def validate(eid: str, ex: dict | None = None, key: dict | None = None) -> list[
     return errs
 
 
-def save(eid: str, changes: dict, user: str) -> dict:
-    """changes: {path: value} for EX_FIELDS and KEY_FIELDS paths."""
+class Conflict(EditError):
+    """Someone else saved this exercise after the editor was opened (QA F-08)."""
+
+
+def version(eid: str) -> str:
+    """A short fingerprint of everything editable in an exercise; changes on every save by anyone."""
+    import hashlib, json
+    ex, key = content.exercises()["exercises"][eid], content.answer_key()[eid]
+    snap = {p: _get(ex, p) for p in EX_FIELDS} | {p: key.get(p) for p in KEY_FIELDS} | {"status": ex["status"]}
+    return hashlib.sha256(json.dumps(snap, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def save(eid: str, changes: dict, user: str, base_version: str | None = None) -> dict:
+    """changes: {path: value} for EX_FIELDS and KEY_FIELDS paths. base_version: the version the
+    editor was opened on; a save over someone else's newer save is refused, not silently merged."""
     if eid not in content.exercises()["exercises"]:
         raise EditError("exercise not found")
+    if base_version is not None and base_version != version(eid):
+        raise Conflict("changed meanwhile")
     unknown = set(changes) - set(EX_FIELDS) - set(KEY_FIELDS)
     if unknown:
         raise EditError(f"field not editable: {sorted(unknown)[0]}")

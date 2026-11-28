@@ -337,8 +337,11 @@ def run_main():
 
         @check("F-08/P-04", "שתי מורות עורכות את אותו תרגיל")
         def f08():
-            a = rita.put("/api/teacher/content/EX-02", json={"changes": {"subtitle": "נוסח של ריטה"}})
-            b = dana.put("/api/teacher/content/EX-02", json={"changes": {"subtitle": "נוסח של דנה"}})
+            # Both open the editor on the same version, then both save.
+            va = rita.get("/api/teacher/content/EX-02").json()["version"]
+            vb = dana.get("/api/teacher/content/EX-02").json()["version"]
+            a = rita.put("/api/teacher/content/EX-02", json={"changes": {"subtitle": "נוסח של ריטה"}, "version": va})
+            b = dana.put("/api/teacher/content/EX-02", json={"changes": {"subtitle": "נוסח של דנה"}, "version": vb})
             now = rita.get("/api/teacher/content/EX-02").json()
             sub = next(f["value"] for f in now["fields"] if f["path"] == "subtitle")
             hist = [h for h in now["history"] if h["field"] == "subtitle"]
@@ -436,7 +439,7 @@ def run_main():
             r = rita.post("/api/teacher/roster", json={"class_name": "QA2", "names": ["נועה כ."]})
             n = len([s for s in rita.get("/api/teacher/roster", params={"class_name": "QA2"}).json() if s["name"] == "נועה כ."])
             body = r.text
-            if r.status_code == 409 or "כבר" in body or "duplicate" in body:
+            if r.status_code == 409 or "כבר" in body or "duplicate" in body or "נועה כ." in r.json().get("skipped", []):
                 return "המערכת מתריעה על השם הכפול"
             return ("fail", f"השם הכפול נזרק בשקט (נשאר {n}, תשובה {r.status_code}); המורה לא יודעת שתלמיד לא נוסף")
         i06()
@@ -601,9 +604,10 @@ def run_main():
 
         @check("A-11", "מודל לא זמין")
         def a11():
+            # Since the AI component (architecture stage 2): no key -> the simulated provider stands in.
             st = httpx.get(srv.url + "/api/status").json()
-            assert st["llm"] is False
-            return "בלי מפתח: טקסט מאושר מיידי, מסך המורה מציג „Claude: כבוי“, השיעור ממשיך (כל המקרים למעלה)"
+            assert st["llm_configured"] is False and st["ai_provider"] in ("simulated", "off"), st
+            return f"בלי מפתח: הרכיב המדומה עונה („{st['ai_label']}“), עם טקסטים מאושרים בלבד; השיעור ממשיך (כל המקרים למעלה)"
         a11()
 
         @check("A-09", "תוכן פוגעני או מצוקה")

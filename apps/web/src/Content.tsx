@@ -178,7 +178,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
 
   const save = async () => {
     try {
-      const r = await teacherApi.contentSave(id, Object.fromEntries(dirty.map((p) => [p, vals[p]])));
+      const r = await teacherApi.contentSave(id, Object.fromEntries(dirty.map((p) => [p, vals[p]])), doc.version);
       if (!r.saved) { setServerErrors(r.errors); setMsg("לא נשמר. יש שדות לתיקון."); return; }
       apply(r.exercise); setMsg(r.changed.length ? "נשמר. התרגיל חזר לטיוטה עד שיאושר שוב." : "אין שינוי לשמור."); onChanged();
     } catch (e) { setMsg(e instanceof ApiError ? e.message : "שגיאה"); }
