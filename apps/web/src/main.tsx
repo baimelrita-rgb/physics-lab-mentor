@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { api, ApiError, type ExerciseItem } from "./api";
 import { Station } from "./Station";
 import { Monitor, MonitorList } from "./Monitor";
-import { TeacherHome, TeacherLive, TeacherLogin } from "./Teacher";
+import { TeacherHeader, TeacherHome, TeacherLive, TeacherLogin } from "./Teacher";
 import { LessonPrep } from "./Prep";
 import { ClassView } from "./ClassView";
 import { Students } from "./Students";
@@ -24,6 +24,7 @@ function App() {
   if (path.startsWith("/teacher/class")) return <ClassView />;
   if (path.startsWith("/teacher/students")) return <Students />;
   if (path.startsWith("/teacher/content")) return <ContentTab />;
+  if (path.startsWith("/teacher/stations")) return <StationsPage />;
   if ((m = path.match(/^\/teacher\/(\w+)/))) return <TeacherLive lessonId={m[1]} />;
   if (path.startsWith("/teacher")) return <TeacherHome />;
   if ((m = path.match(/^\/monitor\/([\w-]+)/))) return <Monitor id={m[1]} />;
@@ -124,3 +125,12 @@ function Picker() {
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+
+function StationsPage() {
+  return (
+    <div className="t-page">
+      <TeacherHeader tab="stations" />
+      <div className="t-wrap"><section className="panel t-section"><MonitorList embedded /></section></div>
+    </div>
+  );
+}

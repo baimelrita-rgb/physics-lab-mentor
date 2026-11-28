@@ -15,7 +15,7 @@ const QL: Record<string, [string, string]> = {
 };
 const RS: Record<string, [string, string]> = { ok: ["תקין", "#E7F4E8"], warn: ["התקרבות לסף", "#FFF1E0"], stop: ["חריגה", "#FDECEC"] };
 
-export function MonitorList() {
+export function MonitorList({ embedded = false }: { embedded?: boolean }) {
   const [list, setList] = useState<{ station: string; connected: boolean; samples: number }[]>([]);
   useEffect(() => {
     const f = () => fetch("/api/teacher/stations").then((r) => {
@@ -25,8 +25,8 @@ export function MonitorList() {
     f(); const h = setInterval(f, 2000); return () => clearInterval(h);
   }, []);
   return (
-    <div className="picker">
-      <h1>ניטור עמדות</h1>
+    <div className={embedded ? "" : "picker"}>
+      {embedded ? <div className="t-h">עמדות</div> : <h1>ניטור עמדות</h1>}
       <p className="muted">עמדות שהבקר שלהן שלח נתונים לשרת. העמדה לקריאה בלבד: אין מכאן שליטה במכשירים.</p>
       {!list.length && <div className="note warn">עדיין לא התחברה אף עמדה. בהדגמה: <code dir="ltr">python3 tools/simulator/station_agent.py</code></div>}
       <div className="picker-list">

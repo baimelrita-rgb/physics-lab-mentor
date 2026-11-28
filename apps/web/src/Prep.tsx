@@ -13,6 +13,7 @@ export function LessonPrep() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [classes, setClasses] = useState<string[]>([]);
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
     hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false,
@@ -22,6 +23,9 @@ export function LessonPrep() {
   useEffect(() => {
     teacherApi.prepStations().then(setStations);
     teacherApi.exercises().then(setExercises);
+    // Classes with a roster or a past lesson, plus classes that so far have only planned lessons.
+    Promise.all([teacherApi.classes().catch(() => []), teacherApi.lessons().catch(() => [])]).then(([c, ls]) =>
+      setClasses([...new Set([...c.map((x) => x.name), ...ls.map((l) => l.class_name).filter(Boolean)])]));
   }, []);
   useEffect(() => {
     if (s.exercise_id) teacherApi.preview(s.exercise_id).then(setPreview);
@@ -58,8 +62,21 @@ export function LessonPrep() {
           <section className="panel t-section">
             <div className="t-h">כיתה ועמדות</div>
             <div className="prep-row">
-              <label className="field-label">כיתה<input className="join-input" value={s.class_name} placeholder="למשל י׳2"
-                onChange={(e) => set({ class_name: e.target.value })} /></label>
+              <div className="field-label">כיתה
+                {classes.length > 0 && (
+                  <div className="chips">
+                    {classes.map((c) => (
+                      <button key={c} type="button" className={`chip-btn sm ${s.class_name === c ? "sel" : ""}`} onClick={() => set({ class_name: c })}>{c}</button>
+                    ))}
+                  </div>
+                )}
+                <input className="join-input" value={s.class_name} placeholder={classes.length ? "או כיתה חדשה" : "למשל י׳2"} list="prep-classes"
+                  onChange={(e) => set({ class_name: e.target.value })} />
+                <datalist id="prep-classes">{classes.map((c) => <option key={c} value={c} />)}</datalist>
+                {s.class_name.trim() && !classes.includes(s.class_name.trim()) && classes.some((c) => c.replace(/\s/g, "") === s.class_name.replace(/\s/g, "")) && (
+                  <span className="note warn sm">כיתה בשם דומה כבר קיימת: {classes.find((c) => c.replace(/\s/g, "") === s.class_name.replace(/\s/g, ""))}</span>
+                )}
+              </div>
               <label className="field-label">מועד<input className="join-input" type="date" dir="ltr" value={s.date}
                 onChange={(e) => set({ date: e.target.value })} /></label>
               <label className="field-label">מספר קבוצות<input className="join-input" type="number" min={1} max={40} dir="ltr"
@@ -116,10 +133,15 @@ export function LessonPrep() {
 
         {step === 3 && preview && (
           <>
-            <section className="panel t-section">
-              <div className="t-h">הגדרת העמדה הפיזית</div>
+            <section className="panel t-section print-sheet">
+              <div className="print-only print-head">דף הגדרה לעמדה · תרגיל {preview.number} · {s.date}{s.class_name ? ` · כיתה ${s.class_name}` : ""} · {s.stations} עמדות</div>
+              <div className="t-head-row">
+                <div className="t-h">הגדרת העמדה הפיזית</div>
+                <button className="secondary auto no-print" onClick={() => window.print()}>הדפסה ללבורנט</button>
+              </div>
               <p className="muted sm">{preview.setup.note} ערך עם סימן ? הוא הצעה שצריך לאמת בעמדה.</p>
               <StationSetup p={preview} />
+              <div className="print-only print-sign">הוכן בידי: ____________ · נבדק בעמדה: ____________ · שעה: ________</div>
             </section>
             <section className="panel t-section">
               <div className="t-h">מה משתנה במהלך ההרצה <span className="muted sm">(למורה בלבד)</span></div>

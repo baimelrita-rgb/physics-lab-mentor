@@ -136,11 +136,14 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
         )}
       </section>
 
-      <section className="panel t-section">
-        <div className="t-h">מה התלמידים רואים</div>
-        <p className="muted sm">אסור שיופיעו כאן מילים מרשימת ״מילים שאסור לראות״. הבדיקה רצה בזמן הקלדה ושוב בשמירה.</p>
-        {student.map(fieldBox)}
-      </section>
+      <div className="ct-split">
+        <section className="panel t-section">
+          <div className="t-h">מה התלמידים רואים</div>
+          <p className="muted sm">אסור שיופיעו כאן מילים מרשימת ״מילים שאסור לראות״. הבדיקה רצה בזמן הקלדה ושוב בשמירה.</p>
+          {student.map(fieldBox)}
+        </section>
+        <StudentPreview vals={vals} number={doc.number} />
+      </div>
 
       <section className="panel t-section">
         <div className="t-h">למורה בלבד</div>
@@ -166,7 +169,13 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
               <li key={i}>
                 <bdi dir="ltr" className="muted sm">{h.at.replace("T", " ").slice(0, 16)}</bdi> · <b>{h.by}</b> ·{" "}
                 {h.field === "revert" ? "חזרה לנוסח המאגר" : h.field === "status" ? "אישור התוכן"
-                  : <>שינוי ב{doc.fields.find((f) => f.path === h.field)?.label ?? h.field}</>}
+                  : <>שינוי ב{doc.fields.find((f) => f.path === h.field)?.label ?? h.field}
+                      {(h.old !== undefined || h.new !== undefined) && (
+                        <div className="ct-diff">
+                          <del>{show(h.old)}</del>
+                          <ins>{show(h.new)}</ins>
+                        </div>
+                      )}</>}
               </li>
             ))}
             {!doc.history.length && <li className="muted sm">אין עדיין שינויים.</li>}
@@ -244,5 +253,34 @@ function TermsInput({ items, onChange }: { items: string[]; onChange: (v: string
         <button className="secondary auto" type="submit" disabled={!t.trim()}>הוספה</button>
       </form>
     </div>
+  );
+}
+
+const show = (v: unknown): string =>
+  v === null || v === undefined ? "—" : Array.isArray(v) ? v.join(" · ") : String(v);
+
+/** What the tablet will show, updated while typing (UI plan, item 23). */
+function StudentPreview({ vals, number }: { vals: Values; number: number }) {
+  const t = (k: string) => String(vals[k] ?? "");
+  const list = (k: string) => (Array.isArray(vals[k]) ? (vals[k] as string[]) : []);
+  return (
+    <aside className="panel t-section ct-preview" aria-label="תצוגה לתלמיד">
+      <div className="t-h">תצוגה לתלמיד <span className="muted sm">(מתעדכנת תוך כדי הקלדה)</span></div>
+      <div className="pv-tab">
+        <div className="pv-lead">תרגיל {number}</div>
+        <p>{t("goal")}</p>
+        <div className="pv-q">שאלת הבנה: {t("check.question")}</div>
+        <div className="pv-answers">{list("check.choices").map((c, i) => <span key={i}>{c}</span>)}</div>
+        <div className="pv-sep">תחזית</div>
+        <p>{t("predict.prompt")}</p>
+        <div className="pv-sep">צפייה</div>
+        <p>{t("observe_prompt")}</p>
+        <div className="pv-sep">רמזים</div>
+        {list("hints").map((h, i) => <div key={i} className="pv-hint"><b>רמז {i + 1}</b> {h}</div>)}
+        {t("recheck_prompt") && <><div className="pv-sep">בדיקה חוזרת</div><p>{t("recheck_prompt")}</p></>}
+        <div className="pv-sep">שאלת יציאה</div>
+        <p>{t("exit_question")}</p>
+      </div>
+    </aside>
   );
 }

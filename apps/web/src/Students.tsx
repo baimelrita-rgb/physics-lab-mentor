@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, teacherApi, type StudentDetail, type StudentsOverview } from "./api";
-import { TeacherHeader } from "./Teacher";
+import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
 
 function heat(v: number | null): [string, string] {
   if (v === null) return ["#FFFFFF", "#9AA5B1"];
@@ -22,7 +22,8 @@ function Trend({ values }: { values: (number | null)[] }) {
 
 export function Students() {
   const [classes, setClasses] = useState<{ name: string; lessons: number }[]>([]);
-  const [name, setName] = useState<string | null>(new URLSearchParams(location.search).get("class"));
+  const [name, setNameRaw] = useState<string | null>(new URLSearchParams(location.search).get("class"));
+  const setName = (n: string | null) => { setNameRaw(n); setQuery("class", n); };
   const [ov, setOv] = useState<StudentsOverview | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [names, setNames] = useState("");
@@ -30,7 +31,7 @@ export function Students() {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    teacherApi.classes().then((c) => { setClasses(c); setName((n) => n ?? c[0]?.name ?? null); });
+    teacherApi.classes().then((c) => { setClasses(c); setNameRaw((n) => n ?? c[0]?.name ?? null); });
   }, []);
   const load = useCallback(() => { if (name) teacherApi.students(name).then(setOv); }, [name]);
   useEffect(() => { setOv(null); setOpen(null); load(); }, [load]);
@@ -55,6 +56,7 @@ export function Students() {
     <div className="t-page">
       <TeacherHeader tab="students" />
       <div className="t-wrap">
+        <ClassNav name={name} view="students" />
         <section className="panel t-section cv-top">
           <div className="cv-pick">
             <span className="muted sm">כיתה</span>

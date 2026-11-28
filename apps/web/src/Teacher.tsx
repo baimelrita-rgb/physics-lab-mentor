@@ -28,46 +28,72 @@ export function TeacherHome() {
   };
   const open = async (lid: string) => { await teacherApi.openLesson(lid); location.href = `/teacher/${lid}`; };
   const [all, setAll] = useState(false);
-  const open_ = lessons.filter((l) => !l.closed).reverse();
-  const ended = lessons.filter((l) => l.closed).reverse().slice(0, 10);
-  const mine = all ? open_ : open_.slice(0, 5);
+  const [show, setShowRaw] = useState<"planned" | "live" | "ended">((new URLSearchParams(location.search).get("show") as "planned" | "live" | "ended") || "planned");
+  const setShow = (x: "planned" | "live" | "ended") => { setShowRaw(x); setQuery("show", x); };
+  const t0 = new Date().toISOString().slice(0, 10);
+  const live = lessons.filter((l) => !l.closed && !l.planned).reverse();
+  const planned = lessons.filter((l) => l.planned).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  const ended = lessons.filter((l) => l.closed).reverse();
+  const next = planned.find((l) => (l.date || t0) >= t0) ?? planned[0];
+  const now = live[0];
+  const list = { planned, live, ended }[show];
+  const meta = (l: LessonItem) => [l.class_name, l.date === t0 ? "היום" : l.date].filter(Boolean).join(" · ") || "ללא כיתה";
   return (
     <div className="t-page">
       <TeacherHeader />
       <div className="t-wrap">
+        <div className="today">
+          {now ? (
+            <section className={`panel today-card live ${now.safety ? "safety" : ""}`} aria-label="שיעור חי עכשיו">
+              <div className="muted sm">שיעור חי עכשיו</div>
+              <div className="today-title">{now.number} · {now.title}</div>
+              <div className="sm">{meta(now)} · קוד <b dir="ltr">{now.code}</b> · הצטרפו {now.joined}</div>
+              {(now.safety || now.attention) ? <div className={`note ${now.safety ? "warn" : ""} sm`}>{now.safety ? "⚠ התראת בטיחות" : `${now.attention} קבוצות מחכות למורה`}</div> : null}
+              <a className="primary link-btn" href={`/teacher/${now.id}`}>לשיעור החי</a>
+            </section>
+          ) : (
+            <section className="panel today-card" aria-label="אין שיעור חי">
+              <div className="muted sm">אין שיעור חי כרגע</div>
+              <div className="today-title">מה מלמדים היום?</div>
+              <a className="primary link-btn" href="/teacher/prep">הכנת שיעור חדש</a>
+            </section>
+          )}
+          <section className="panel today-card" aria-label="השיעור הבא">
+            <div className="muted sm">השיעור הבא</div>
+            {next ? <>
+              <div className="today-title">{next.number} · {next.title}</div>
+              <div className="sm">{meta(next)} · {next.stations} עמדות</div>
+              <button className="primary" onClick={() => open(next.id)}>פתיחת השיעור</button>
+            </> : <>
+              <div className="today-title muted">אין שיעור מתוכנן</div>
+              <a className="secondary auto link-btn" href="/teacher/prep">תכנון שיעור</a>
+            </>}
+          </section>
+        </div>
+
         <section className="panel t-section">
           <div className="t-head-row">
-            <div className="t-h">השיעורים שלי</div>
+            <div className="chips" role="tablist" aria-label="סינון שיעורים">
+              {([["planned", "מתוכננים", planned.length], ["live", "חיים", live.length], ["ended", "הסתיימו", ended.length]] as const).map(([k, label, n]) => (
+                <button key={k} role="tab" aria-selected={show === k} className={`chip-btn sm ${show === k ? "sel" : ""}`} onClick={() => setShow(k)}>{label} ({n})</button>
+              ))}
+            </div>
             <a className="primary link-btn" href="/teacher/prep">הכנת שיעור חדש</a>
           </div>
-          {!mine.length && <p className="muted">אין שיעורים פתוחים או מתוכננים.</p>}
+          {!list.length && <p className="muted">אין שיעורים כאן.</p>}
           <div className="picker-list">
-            {mine.map((l) => (
+            {(all ? list : list.slice(0, 8)).map((l) => (
               <div key={l.id} className="picker-item">
                 <div><b>{l.number} · {l.title}</b>
-                  <div className="muted sm">{[l.class_name, l.date].filter(Boolean).join(" · ") || "ללא כיתה"} · קוד <span dir="ltr">{l.code}</span> · הצטרפו {l.joined}{l.class_name ? ` מתוך ${l.stations}` : ""}</div></div>
+                  <div className="muted sm">{meta(l)} · קוד <span dir="ltr">{l.code}</span> · הצטרפו {l.joined}{l.class_name ? ` מתוך ${l.stations}` : ""}</div></div>
                 {l.planned
                   ? <button className="primary lesson-go" onClick={() => open(l.id)}>פתיחת השיעור</button>
-                  : <a className="secondary auto lesson-go link-btn" href={`/teacher/${l.id}`}>לשיעור החי</a>}
+                  : <a className="secondary auto lesson-go link-btn" href={`/teacher/${l.id}`}>{l.closed ? "לסיכום" : "לשיעור החי"}</a>}
               </div>
             ))}
           </div>
-          {open_.length > 5 && <button className="more-btn" onClick={() => setAll(!all)}>{all ? "הצגת 5 האחרונים" : `הצגת כל ${open_.length} השיעורים`}</button>}
+          {list.length > 8 && <button className="more-btn" onClick={() => setAll(!all)}>{all ? "הצגת פחות" : `הצגת כל ${list.length}`}</button>}
         </section>
-        {ended.length > 0 && (
-          <details className="panel t-section t-ended">
-            <summary className="t-h">שיעורים שהסתיימו ({ended.length})</summary>
-            <div className="picker-list">
-              {ended.map((l) => (
-                <a key={l.id} className="picker-item link-btn" href={`/teacher/${l.id}`}>
-                  <div><b>{l.number} · {l.title}</b>
-                    <div className="muted sm">{[l.class_name, l.date].filter(Boolean).join(" · ") || "ללא כיתה"} · {l.joined} קבוצות</div></div>
-                  <span className="chip okc">לסיכום</span>
-                </a>
-              ))}
-            </div>
-          </details>
-        )}
         <section className="panel t-section">
           <div className="t-h">פתיחה מהירה</div>
           <p className="muted">פתיחת שיעור עם ברירות המחדל: 3 רמזים, שאלה פתוחה, ללא ניכוי. המערכת תיצור קוד שיעור, והעמדות יצטרפו איתו.</p>
@@ -86,7 +112,7 @@ export function TeacherHome() {
   );
 }
 
-export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class" | "students" | "content" }) {
+export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class" | "students" | "content" | "stations" }) {
   const [llm, setLlm] = useState<boolean | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [liveLesson, setLiveLesson] = useState<LessonItem | null>(null);
@@ -109,10 +135,10 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
       <div className="t-header-in">
         <div className="t-brand">מנטור מעבדה · מורה</div>
         <nav className="t-tabs" aria-label="לשוניות">
-          <a href="/teacher" className={tab === "live" ? "cur" : ""}>שיעור חי</a>
+          <a href="/teacher" className={tab === "live" ? "cur" : ""}>היום</a>
           <a href="/teacher/prep" className={tab === "prep" ? "cur" : ""}>הכנת שיעור</a>
-          <a href="/teacher/students" className={tab === "students" ? "cur" : ""}>תלמידים</a>
-          <a href="/teacher/class" className={tab === "class" ? "cur" : ""}>כיתה</a>
+          <a href="/teacher/class" className={tab === "class" || tab === "students" ? "cur" : ""}>כיתות</a>
+          <a href="/teacher/stations" className={tab === "stations" ? "cur" : ""}>עמדות</a>
           <a href="/teacher/content" className={tab === "content" ? "cur" : ""}>תוכן</a>
         </nav>
         {liveLesson && !onThatLesson && (
@@ -573,4 +599,25 @@ function Projector({ live, joinUrl, onClose, onRemove }: { live: Live; joinUrl: 
       {live.cards.some((c) => c.paused) && <div className="proj-paused">העבודה מושהית. המתינו להוראות.</div>}
     </div>
   );
+}
+
+/** Class page: one place for a class, with breadcrumbs and inner tabs (UI plan, item 20).
+ *  The chosen class and period live in the address, so a link brings the teacher back to the same view. */
+export function ClassNav({ name, view }: { name: string | null; view: "summary" | "students" }) {
+  const q = name ? `?class=${encodeURIComponent(name)}` : "";
+  return (
+    <nav className="cn" aria-label="ניווט כיתה">
+      <div className="cn-crumbs muted sm"><a href="/teacher/class">כיתות</a>{name && <> › <b>{name}</b></>} › {view === "summary" ? "סיכום כיתה" : "תלמידים"}</div>
+      <div className="cn-tabs">
+        <a className={view === "summary" ? "cur" : ""} href={`/teacher/class${q}`}>סיכום כיתה</a>
+        <a className={view === "students" ? "cur" : ""} href={`/teacher/students${q}`}>תלמידים</a>
+      </div>
+    </nav>
+  );
+}
+
+export function setQuery(key: string, value: string | null) {
+  const u = new URL(location.href);
+  if (value === null || value === "") u.searchParams.delete(key); else u.searchParams.set(key, value);
+  history.replaceState(null, "", u.toString());
 }

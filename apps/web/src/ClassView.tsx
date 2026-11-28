@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { teacherApi, type ClassData } from "./api";
-import { TeacherHeader } from "./Teacher";
+import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
 
 const PERIODS: [number | null, string][] = [[7, "שבוע"], [30, "חודש"], [90, "3 חודשים"], [null, "הכול"]];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
@@ -17,12 +17,15 @@ const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%
 
 export function ClassView() {
   const [classes, setClasses] = useState<{ name: string; lessons: number }[]>([]);
-  const [name, setName] = useState<string | null>(null);
-  const [days, setDays] = useState<number | null>(30);
+  const qs = new URLSearchParams(location.search);
+  const [name, setNameRaw] = useState<string | null>(qs.get("class"));
+  const [days, setDaysRaw] = useState<number | null>(qs.has("days") ? (qs.get("days") === "all" ? null : Number(qs.get("days"))) : 30);
+  const setName = (n: string | null) => { setNameRaw(n); setQuery("class", n); };
+  const setDays = (d: number | null) => { setDaysRaw(d); setQuery("days", d === null ? "all" : String(d)); };
   const [d, setD] = useState<ClassData | null>(null);
 
   useEffect(() => {
-    teacherApi.classes().then((c) => { setClasses(c); if (c.length) setName(c[0].name); });
+    teacherApi.classes().then((c) => { setClasses(c); setNameRaw((n) => n ?? c[0]?.name ?? null); });
   }, []);
   useEffect(() => {
     if (name) teacherApi.classView(name, days).then(setD);
@@ -32,6 +35,7 @@ export function ClassView() {
     <div className="t-page">
       <TeacherHeader tab="class" />
       <div className="t-wrap">
+        <ClassNav name={name} view="summary" />
         <section className="panel t-section cv-top">
           <div className="cv-pick">
             <span className="muted sm">כיתה</span>

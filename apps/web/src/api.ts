@@ -68,7 +68,7 @@ export type ContentDoc = {
   id: string; number: number; status: string; base_status: string; approved_by: string | null; approved_at: string | null;
   fields: ContentField[]; errors: { path: string; message: string }[];
   fixed: { recording: string; stop_s: number; cause: string; evidence: string[] };
-  history: { exercise: string; at: string; by: string; field: string }[];
+  history: { exercise: string; at: string; by: string; field: string; old?: unknown; new?: unknown }[];
 };
 export type RosterStudent = { id: string; name: string; active: boolean };
 export type Mis = { id: string; label: string };
