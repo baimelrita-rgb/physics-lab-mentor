@@ -116,7 +116,8 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
   const [llm, setLlm] = useState<boolean | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [liveLesson, setLiveLesson] = useState<LessonItem | null>(null);
-  useEffect(() => { api.status().then((x) => setLlm(x.llm)).catch(() => setLlm(null)); }, []);
+  const [ai, setAi] = useState<{ name: string; label: string } | null>(null);
+  useEffect(() => { api.status().then((x) => { setLlm(x.llm); setAi({ name: x.ai_provider, label: x.ai_label }); }).catch(() => setLlm(null)); }, []);
   // The open lesson is one tap away from every teacher screen (UI plan, item 10).
   useEffect(() => {
     let alive = true;
@@ -154,8 +155,11 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
           </span>
         )}
         {llm !== null && (
-          <span className={`t-llm ${llm ? "on" : ""}`} title={llm ? "המנטור מנסח רמזים עם Claude" : "אין מפתח API: המנטור משתמש בטקסטים המאושרים בלבד"}>
-            Claude: {llm ? "פעיל" : "כבוי (טקסטים מאושרים)"}
+          <span className={`t-llm ${llm ? "on" : ""} ${ai?.name === "simulated" ? "sim" : ""}`}
+            title={ai?.name === "claude" ? "המנטור והמחולל עובדים עם Claude"
+              : ai?.name === "simulated" ? "ספק AI מדומה: אותו ממשק כמו Claude, בלי מפתח API. מוסיפים ANTHROPIC_API_KEY ומפעילים מחדש כדי לעבור ל־Claude"
+              : "AI כבוי: המנטור משתמש בטקסטים המאושרים בלבד"}>
+            {ai?.name === "claude" ? `Claude: ${llm ? "פעיל" : "לא זמין"}` : ai?.name === "simulated" ? "AI: מדומה (עד שיתווסף מפתח)" : "AI: כבוי (טקסטים מאושרים)"}
           </span>
         )}
       </div>

@@ -1,0 +1,62 @@
+# Brain 3 · labeled data. One label per recording (data/*.csv, run id = the recording name).
+# A label says what really happened in the recording; the exercise generator turns a label into
+# an exercise. tools and tests check every label against the data itself (lab/brains.py).
+#
+#   cause:   a hypothesis code of brain 1 (knowledge.yaml)
+#   change:  [first, last] second of the change (for a fault: the seconds the fault lasts)
+#   effects: channels that moved, with the direction after the change (up / down)
+#   steady:  channels that stayed the same through the change (evidence against other causes)
+#   faults:  measurement faults: channel, kind (missing / stale), [from, to] seconds
+#   runs:    for a comparison of two recordings played one after the other
+labels:
+  E03:
+    station_type: ST-MOT-VFD
+    cause: H-LOAD
+    change: [12, 16]
+    effects: {torque_nm: up, i_u_rms_a: up, i_v_rms_a: up, i_w_rms_a: up, speed_rpm: down}
+    steady: [f_drive_hz, f_set_hz, grid_f_hz]
+    labeled_by: צוות הפיתוח · נגזר מקובץ הסימולציה
+    labeled_at: 2026-11-28
+  N03_LOAD_STEP:
+    station_type: ST-MOT-VFD
+    cause: H-LOAD
+    change: [12, 16]
+    effects: {torque_nm: up, i_u_rms_a: up, grid_i_rms_a: up, speed_rpm: down}
+    steady: [f_drive_hz, grid_f_hz]
+    labeled_by: צוות הפיתוח · נגזר מקובץ הסימולציה
+    labeled_at: 2026-11-28
+  E01:
+    station_type: ST-MOT-VFD
+    cause: H-MISSING
+    change: [12, 21]
+    faults: [{channel: i_v_rms_a, kind: missing, window: [12, 21]}]
+    steady: [i_u_rms_a, i_w_rms_a, speed_rpm, torque_nm]
+    labeled_by: צוות הפיתוח · נגזר מקובץ הסימולציה
+    labeled_at: 2026-11-28
+  E02:
+    station_type: ST-MOT-VFD
+    cause: H-STALE
+    change: [10, 19]
+    effects: {f_drive_hz: up, f_set_hz: up}
+    faults: [{channel: speed_rpm, kind: stale, window: [10, 24]}]
+    steady: [torque_nm]
+    labeled_by: צוות הפיתוח · נגזר מקובץ הסימולציה
+    labeled_at: 2026-11-28
+  E04:
+    station_type: ST-MOT-VFD
+    cause: H-OVERLOAD
+    change: [10, 15]
+    hold: [15, 24]
+    effects: {torque_nm: up, i_u_rms_a: up, i_v_rms_a: up, i_w_rms_a: up, speed_rpm: down}
+    steady: [f_drive_hz, grid_f_hz]
+    labeled_by: צוות הפיתוח · נגזר מקובץ הסימולציה
+    labeled_at: 2026-11-28
+  N01_25HZ+N02_50HZ:
+    station_type: ST-MOT-VFD
+    cause: H-FREQ
+    runs: [N01_25HZ, N02_50HZ]
+    change: [40, 40]
+    effects: {f_drive_hz: up, speed_rpm: up}
+    steady: [torque_nm, grid_f_hz]
+    labeled_by: צוות הפיתוח · נגזר מקובץ הסימולציה
+    labeled_at: 2026-11-28

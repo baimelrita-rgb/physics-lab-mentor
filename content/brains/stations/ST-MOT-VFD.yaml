@@ -1,0 +1,35 @@
+# Brain 2 · station type: three-phase induction motor fed by a frequency drive.
+# The screens draw the station from here (title, energy path); the generator and the exercises
+# speak in ROLES, and this file says which channel of this station plays each role.
+# Channel names, units and groups stay in content/channels.yaml (shared with the live agent).
+id: ST-MOT-VFD
+title: עמדת מנוע תלת־פאזי
+short: מנוע עם ווסת תדר
+setup: content/setup.yaml
+envelope: content/envelope.yaml
+
+# Energy path, from the supply to the load. groups = channel groups measured at that part.
+path:
+  - {id: grid, name: רשת, sub: 220 וולט · 50 הרץ, groups: [grid]}
+  - {id: drive, name: ווסת תדר, sub: קובע תדר יציאה, groups: [drive]}
+  - {id: motor, name: מנוע, sub: שלושה מוליכים, groups: [output, motor]}
+  - {id: shaft, name: ציר, sub: מהירות · מומנט, groups: [shaft]}
+  - {id: load, name: בלם, sub: העומס המכני, groups: []}
+
+# role -> channel keys of this station.
+roles:
+  supply_voltage: [grid_v_rms_v]
+  supply_current: [grid_i_rms_a]
+  supply_frequency: [grid_f_hz]
+  supply_power: [grid_p_active_w]
+  frequency_command: [f_set_hz]
+  output_frequency: [f_drive_hz]
+  line_current: [i_u_rms_a, i_v_rms_a, i_w_rms_a]
+  line_voltage: [u_uv_fund_rms_v]
+  shaft_speed: [speed_rpm]
+  shaft_torque: [torque_nm]
+  case_temperature: [motor_temp_c]
+  vibration: [vibration_rms_mm_s]
+
+# What a group usually looks at first when something changes on this station.
+symptom_roles: [shaft_speed]

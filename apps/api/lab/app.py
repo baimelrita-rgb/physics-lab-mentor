@@ -938,7 +938,8 @@ def health():
 
 @app.get("/api/status")
 def status():
-    return {"llm": TUTOR.live, "llm_configured": llm.enabled(), "model_phrase": llm.MODEL_PHRASE,
+    return {"llm": TUTOR.live, "llm_configured": llm.enabled(),
+            "ai_provider": TUTOR.gw.provider_name, "ai_label": TUTOR.gw.provider_label, "model_phrase": llm.MODEL_PHRASE,
             "model_classify": llm.MODEL_CLASSIFY, "recordings": sorted(RECORDINGS),
             "demo": AUTH.demo, "teacher_accounts": AUTH.has_accounts}
 

@@ -17,14 +17,9 @@ from .session import HINT_QUOTA, STEP_OF, STEPS, Session
 STUCK_SECONDS = float(os.environ.get("STUCK_SECONDS", "300"))
 INVESTIGATION = {"HYPOTHESIZE", "EVIDENCE", "REASON"}
 RUBRIC = ["השערה ותחזית", "בחירת בדיקה", "איכות ראיה", "מסקנה ובדיקה חוזרת"]
-MISCONCEPTIONS = {
-    "M-01": "כל האטה היא ירידת תדר",
-    "M-02": "ערך חסר פירושו אפס",
-    "M-03": "מספר מוצג הוא עדכני",
-    "M-04": "מומנט והספק כשתי ראיות",
-    "M-05": "פקודת תדר = תדר יציאה",
-    "M-06": "זרם רשת = זרם מנוע",
-}
+from . import brains as _brains
+# Brain 1 is the single source of misconceptions (content/brains/knowledge.yaml).
+MISCONCEPTIONS = {m: v["short"] for m, v in _brains.knowledge()["misconceptions"].items()}
 STATE_LABEL = {"THEORY": "רקע", "PREDICT": "תחזית", "OBSERVE": "צפייה", "HYPOTHESIZE": "השערה",
                "EVIDENCE": "ראיות", "REASON": "נימוק", "RECHECK": "בדיקה חוזרת", "EXIT": "שאלת יציאה",
                "CLOSED": "הושלם"}

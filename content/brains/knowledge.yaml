@@ -1,0 +1,168 @@
+# Brain 1 · knowledge (architecture doc: "שלושת המוחות כנתונים").
+# The single source for concepts, knowledge cards, hypotheses and misconceptions. Exercises,
+# the mentor, the teacher screens and the exercise generator all read them from here.
+# Hypotheses speak in channel ROLES (see stations/*.yaml), never in one station's channel keys,
+# so every station type that maps its channels to these roles can use them.
+# Server only: hypotheses.*.leak_terms and misconceptions.*.redirect never reach a student as such.
+
+concepts:
+  C-ENERGY-PATH:
+    title: מסלול האנרגיה בעמדה
+    card: K-00
+    requires: []
+    checks:
+      - question: בעמדה יש שני ערוצי תדר. מה מודד תדר הרשת?
+        choices: [את התדר שהווסת מספק למנוע, את תדר הרשת בכניסת הווסת, את מהירות הציר]
+        answer: 1
+  C-FREQ-SPEED:
+    title: תדר, מהירות והחלקה
+    card: K-01
+    requires: [C-ENERGY-PATH]
+    checks:
+      - question: מהי המהירות הסינכרונית של המנוע בתדר 25 הרץ?
+        choices: [750 סל״ד, 1,370 סל״ד, 1,500 סל״ד]
+        answer: 0
+  C-LOAD-TORQUE:
+    title: עומס, מומנט וזרם
+    card: K-02
+    requires: [C-FREQ-SPEED]
+    checks:
+      - question: המומנט הנקוב של המנוע הוא כ־2.58 ניוטון־מטר. האם מומנט של 1.55 ניוטון־מטר קטן ממנו או גדול ממנו?
+        choices: [קטן מהנקוב, גדול מהנקוב, שווה לנקוב]
+        answer: 0
+  C-MEAS-QUALITY:
+    title: איכות מדידה
+    card: K-03
+    requires: []
+    checks:
+      - for_fault: missing
+        question: ערוץ זרם ריק במשך 10 שניות. האם אפשר להסיק שהזרם בפאזה היה אפס?
+        choices: [כן, לא, רק אם גם שאר הזרמים אפס]
+        answer: 1
+      - for_fault: stale
+        question: ערך שמוצג שוב עם זמן מקור ישן. מה הוא מתאר?
+        choices: [את הרגע הנוכחי, רגע קודם, תקלה במנוע]
+        answer: 1
+  C-EVIDENCE-INDEP:
+    title: הספק ציר ותלות בין ראיות
+    card: K-04
+    requires: [C-LOAD-TORQUE]
+    checks:
+      - question: מהו המומנט הנקוב המחושב של המנוע?
+        choices: [0.65 N·m, 2.58 N·m, 1.17 N·m]
+        answer: 1
+
+cards:
+  K-00:
+    title: מסלול האנרגיה בעמדה
+    body: האנרגיה עוברת מהרשת החד־פאזית (220 וולט, 50 הרץ) לווסת, משם לשלושה מוליכי
+      מוצא למנוע, ומציר המנוע לעומס המכני. מדידה בכניסה ומדידה במוצא נמצאות במקומות
+      שונים. תדר הרשת אינו תדר המנוע.
+  K-01:
+    title: תדר, מהירות והחלקה
+    body: התדר קובע את מהירות השדה המסתובב. במנוע בעל ארבעה קטבים השדה מסתובב ב־1,500
+      סל״ד בתדר 50 הרץ וב־750 סל״ד בתדר 25 הרץ. הציר מסתובב מעט לאט יותר, וההפרש היחסי
+      נקרא החלקה.
+    formula: n_s = 120·f / p      s = (n_s − n) / n_s
+  K-02:
+    title: עומס, מומנט וזרם
+    body: כשמומנט הבלימה גדל, המנוע צריך לפתח יותר מומנט. בתנאים דומים זרם המנוע עולה
+      בדרך כלל וההחלקה גדלה. השינוי במהירות תלוי גם בשיטת הבקרה של הווסת.
+  K-03:
+    title: איכות מדידה
+    body: תא ריק הוא דגימה חסרה, ולא אפס. ערך שמוצג שוב עם זמן מקור ישן מתאר רגע קודם.
+      ערך קבוע עם דגימות טריות יכול לתאר מצב יציב תקין.
+    formula: age = t_run − t_source
+  K-04:
+    title: הספק ציר ותלות בין ראיות
+    body: הספק הציר מחושב מהמומנט ומהמהירות. לפי 370 וואט ו־1,370 סל״ד, המומנט הנקוב
+      המחושב הוא כ־2.58 ניוטון־מטר. מומנט והספק שחושב ממנו הם ראיה אחת, לא שתיים.
+    formula: P = T · n · 2π / 60
+
+# kind: change = something in the station changed; fault = the measurement itself is the story;
+#       none = the student says the data do not decide.
+# concepts: what a group must know to explain it. confusions: when THIS is the true cause,
+# which wrong hypothesis shows which misconception.
+hypotheses:
+  H-FREQ:
+    label: תדר היציאה השתנה
+    kind: change
+    concepts: [C-FREQ-SPEED, C-ENERGY-PATH]
+    leak_terms: [התדר הוכפל, תדר היציאה הוכפל, התדר השתנה בין ההרצות]
+    confusions: {H-SUPPLY: M-06, H-LOAD: M-04}
+  H-CMD:
+    label: פקודת התדר שונתה
+    kind: change
+    concepts: [C-FREQ-SPEED]
+    leak_terms: []
+    confusions: {}
+  H-LOAD:
+    label: מומנט העומס השתנה
+    kind: change
+    concepts: [C-LOAD-TORQUE, C-FREQ-SPEED]
+    leak_terms: [תוספת עומס, העומס עלה, העומס גדל, עליית עומס, עליית העומס, הגדלת עומס, הגדלת העומס, עומס נוסף, העומס השתנה, מומנט העומס השתנה]
+    confusions: {H-FREQ: M-01, H-CMD: M-05, H-SUPPLY: M-06}
+  H-OVERLOAD:
+    label: עומס מעל הנקוב
+    kind: change
+    concepts: [C-LOAD-TORQUE, C-EVIDENCE-INDEP]
+    leak_terms: [עומס יתר, מעל הנקוב, חורג מהנקוב, חריגה מהנקוב]
+    confusions: {H-FREQ: M-01}
+  H-SUPPLY:
+    label: שינוי ברשת ההזנה
+    kind: change
+    concepts: [C-ENERGY-PATH]
+    leak_terms: []
+    confusions: {}
+  H-MISSING:
+    label: ערוץ חסר
+    kind: fault
+    fault: missing
+    concepts: [C-MEAS-QUALITY]
+    leak_terms: [חסר ברכישה, תקלה ברכישה, בעיית רכישה, לא נקלט, תקלת מדידה]
+    confusions: {H-LOAD: M-02, H-SUPPLY: M-02}
+  H-STALE:
+    label: קריאה ישנה
+    kind: fault
+    fault: stale
+    concepts: [C-MEAS-QUALITY, C-FREQ-SPEED]
+    leak_terms: [קריאה ישנה, המהירות קפואה, ערך קפוא, לא התעדכנה, לא מתעדכנת]
+    confusions: {H-LOAD: M-03, H-FREQ: M-03}
+  H-INSUFFICIENT:
+    label: אין די ראיות
+    kind: none
+    concepts: []
+    leak_terms: []
+    confusions: {}
+
+misconceptions:
+  M-01:
+    short: כל האטה היא ירידת תדר
+    text: כל האטה נובעת מירידת תדר
+    concept: C-FREQ-SPEED
+    redirect: לפני שמסיקים שהתדר ירד, כדאי לבדוק מה הווסת מדווח. איזה ערוץ מראה את תדר היציאה?
+  M-02:
+    short: ערך חסר פירושו אפס
+    text: ערך חסר פירושו אפס או פאזה מנותקת
+    concept: C-MEAS-QUALITY
+    redirect: ערוץ ריק הוא מדידה חסרה. מה עשו הערוצים השכנים באותן שניות?
+  M-03:
+    short: מספר מוצג הוא עדכני
+    text: מספר שמוצג הוא עדכני
+    concept: C-MEAS-QUALITY
+    redirect: מתי נמדד הערך שעליו אתם מתבססים? השוו את זמן המקור לשעון ההרצה.
+  M-04:
+    short: מומנט והספק כשתי ראיות
+    text: מומנט והספק ציר הם שתי ראיות
+    concept: C-EVIDENCE-INDEP
+    redirect: מומנט והספק שמחושב ממנו הם ראיה אחת. מה עוד השתנה בין ההרצות?
+  M-05:
+    short: פקודת תדר = תדר יציאה
+    text: פקודת תדר שווה לתדר יציאה
+    concept: C-FREQ-SPEED
+    redirect: פקודת התדר היא מה שביקשו מהווסת. מה הווסת מספק בפועל?
+  M-06:
+    short: זרם רשת = זרם מנוע
+    text: זרם הרשת שווה לזרם המנוע
+    concept: C-ENERGY-PATH
+    redirect: זרם הרשת נמדד בכניסת הווסת. איזה ערוץ מודד את הזרם שמגיע למנוע?

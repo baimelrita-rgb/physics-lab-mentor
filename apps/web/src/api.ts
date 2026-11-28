@@ -3,6 +3,7 @@ export type Reading = {
   id: string; channel: string; t: number; value: number | null; unit: string;
   quality: string; age_s: number; name: string;
 };
+export type StationType = { id: string; title: string; short: string; path: { id: string; name: string; sub: string; groups: string[] }[] };
 export type View = {
   id: string; state: string; state_rev: number; paused: boolean; step: number; steps: string[];
   exercise: {
@@ -32,6 +33,7 @@ export type View = {
   hand: boolean;
   held: boolean;
   glossary: { term: string; def: string }[];
+  station: StationType;
   summary: { cause: string; decisive: string[]; prediction_checks: { channel: string; predicted: string; actual: string; match: boolean }[];
              attempts: number; hints: number; tip: string } | null;
 };
@@ -166,7 +168,7 @@ export const api = {
   removeReading: (id: string, rid: string) => call<View>("DELETE", `/sessions/${id}/readings/${rid}`),
   hint: (id: string) => call<View>("POST", `/sessions/${id}/hints`),
   ask: (id: string, text: string) => call<View>("POST", `/sessions/${id}/ask`, { text }),
-  status: () => call<{ llm: boolean; llm_configured: boolean; model_phrase: string; demo: boolean; teacher_accounts: boolean }>("GET", "/status"),
+  status: () => call<{ llm: boolean; llm_configured: boolean; model_phrase: string; demo: boolean; teacher_accounts: boolean; ai_provider: string; ai_label: string }>("GET", "/status"),
   reason: (id: string, text: string, cited: string[]) => call<View>("POST", `/sessions/${id}/reason`, { text, cited }),
   exit: (id: string, text: string) => call<View>("POST", `/sessions/${id}/exit`, { text }),
 };

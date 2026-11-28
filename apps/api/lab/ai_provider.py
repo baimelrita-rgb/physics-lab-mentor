@@ -1,0 +1,143 @@
+"""AI providers behind the gateway (architecture doc: "שער ה־AI").
+
+One interface for every model call:  complete(task, system, user, schema, model) -> dict
+The answer always follows the JSON `schema`, so the gateway, the validators and the callers do
+not know which provider answered.
+
+- ClaudeProvider:    the real model (needs ANTHROPIC_API_KEY).
+- SimulatedProvider: answers in the same schema without a model, from the request itself and the
+  three brains. Deterministic, instant and free. It stands in for Claude until the key is added,
+  and stays useful for tests and demos.
+
+Choice: AI_PROVIDER = auto (default: Claude when a key is set, otherwise simulated)
+                    | claude | simulated | off (no model at all: approved texts only)
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+
+
+class Provider:
+    name = "base"
+    label = ""
+
+    def complete(self, task: str, system: str, user: str, schema: dict, model: str) -> dict:
+        raise NotImplementedError
+
+    @property
+    def ready(self) -> bool:
+        return True
+
+
+# ---------------------------------------------------------------- Claude
+class ClaudeProvider(Provider):
+    name, label = "claude", "Claude"
+
+    def __init__(self, timeout: float = 8.0):
+        self.timeout = timeout
+
+    @property
+    def ready(self) -> bool:
+        return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")) \
+            and os.environ.get("LLM_DISABLED") != "1"
+
+    def complete(self, task, system, user, schema, model):
+        import anthropic
+        client = anthropic.Anthropic(timeout=self.timeout, max_retries=0)
+        kwargs = dict(
+            model=model, max_tokens=4096 if task == "author" else 2048, system=system,
+            messages=[{"role": "user", "content": user}],
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        )
+        if model.startswith("claude-opus-5-5"):
+            resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
+        else:
+            resp = client.messages.create(**kwargs)
+        if resp.stop_reason == "refusal":
+            raise RuntimeError("refusal")
+        text = next((b.text for b in resp.content if b.type == "text"), None)
+        if text is None:
+            raise RuntimeError(f"no text block (stop_reason={resp.stop_reason})")
+        return json.loads(text)
+
+
+# ---------------------------------------------------------------- simulated
+ANSWER_REQUEST = ["מה התשובה", "תגיד לי", "תגלה", "תגלי", "מה הסיבה", "פשוט תגיד", "answer", "תן תשובה", "תני תשובה"]
+PHYSICS = ["תדר", "מהירות", "מומנט", "זרם", "מנוע", "עומס", "ערוץ", "גרף", "קריאה", "שנייה", "ווסת", "וסת", "בלם",
+           "רשת", "מתח", "הספק", "השערה", "ראיה", "ציר", "החלקה", "חסר", "ישן", "סל״ד", "hz", "rpm", "למה", "איך"]
+OPENERS = {"probe": ["בואו נבדוק את זה בנתונים.", "כיוון טוב לבדיקה."],
+           "redirect": ["הנתונים יכריעו כאן."],
+           "confirm": ["יפה."]}
+CHIPS = {"probe": ["נבדוק ערוץ נוסף", "נשווה לפני ואחרי", "צריך עוד רמז"],
+         "redirect": ["איזו קריאה חסרה?", "נחזור לגרף"],
+         "confirm": ["נמשיך לבדיקה"]}
+
+
+def _pick(options: list[str], seed: str) -> str:
+    return options[int(hashlib.sha256(seed.encode()).hexdigest(), 16) % len(options)]
+
+
+class SimulatedProvider(Provider):
+    """Behaves like the model, in the same schema, with no network. Never invents facts: phrasing
+    keeps the approved text, authoring only fills templates with data from the brains."""
+    name, label = "simulated", "AI מדומה"
+
+    def complete(self, task, system, user, schema, model):
+        try:
+            req = json.loads(user.split("\n\n")[0])
+        except ValueError:
+            req = {}
+        if task == "classify":
+            return self._classify(req)
+        if task == "phrase":
+            return self._phrase(req)
+        if task == "author":
+            from . import authoring
+            return authoring.simulated_texts(req)
+        raise RuntimeError(f"simulated provider: unknown task {task}")
+
+    def _classify(self, req: dict) -> dict:
+        text = str(req.get("student_text", "")).strip()
+        low = text.lower()
+        codes: dict = req.get("hypothesis_codes", {})
+        intent, code, mis = "question", "none", "none"
+        if any(w in low for w in ANSWER_REQUEST):
+            intent = "answer_request"
+        elif len(text) > 3 and not any(w in low for w in PHYSICS):
+            intent = "off_topic"
+        else:
+            for c, label in codes.items():
+                words = [w for w in re.split(r"\s+", label) if len(w) > 2]
+                if words and sum(w in text for w in words) >= max(1, len(words) - 1):
+                    intent, code = "hypothesis", c
+                    break
+        if "אפס" in text:
+            mis = "M-02"
+        elif "תדר" in text and any(w in text for w in ("האט", "ירד", "נמוך")):
+            mis = "M-01"
+        return {"intent": intent, "hypothesis_code": code, "misconception": mis, "confidence": 0.8}
+
+    def _phrase(self, req: dict) -> dict:
+        approved = str(req.get("approved_text", "")).strip()
+        move = req.get("move", "probe")
+        sentences = [s for s in re.split(r"(?<=[.?!])\s+", approved) if s.strip()]
+        text = approved
+        if req.get("student_text") and len(sentences) < int(req.get("style", {}).get("max_sentences", 2)):
+            text = f"{_pick(OPENERS.get(move, OPENERS['probe']), approved + str(req.get('student_text')))} {approved}"
+        return {"text": text, "chips": CHIPS.get(move, [])[:3]}
+
+
+# ---------------------------------------------------------------- choice
+def choose() -> Provider | None:
+    mode = os.environ.get("AI_PROVIDER", "auto").strip().lower()
+    claude = ClaudeProvider(float(os.environ.get("LLM_TIMEOUT", "8")))
+    if mode == "off":
+        return None
+    if mode == "claude":
+        return claude
+    if mode == "simulated":
+        return SimulatedProvider()
+    return claude if claude.ready else SimulatedProvider()

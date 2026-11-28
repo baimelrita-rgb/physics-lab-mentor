@@ -49,6 +49,12 @@ def _sketch_direction(pts: list, stop_s: float) -> str:
     return "up" if d > 0.1 else "down" if d < -0.1 else "same"
 
 
+def _station_view(ex: dict) -> dict:
+    """Brain 2: the screens draw the station type of this exercise (title, energy path)."""
+    from . import brains
+    return brains.station_view(ex.get("station_type", "ST-MOT-VFD"))
+
+
 class GuardError(Exception):
     """A transition or action that the current state does not allow (STATE_GUARD_FAILED)."""
 
@@ -502,6 +508,7 @@ class Session:
             "hand": bool(self.hand_at),
             "summary": self.summary(),
             "glossary": content.glossary(),
+            "station": _station_view(ex),
             "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,
             "mentor_reply": self.mentor_reply,
             "can_ask": self.allow_ask and self.state in HINT_STATES,

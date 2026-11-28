@@ -66,7 +66,7 @@ export function Station({ id }: { id: string }) {
     <div className="station">
       <header className="topbar">
         <div className="tb-group">
-          <div className="tb-title">עמדת מנוע תלת־פאזי</div>
+          <div className="tb-title">{v.station?.title ?? "עמדה"}</div>
           <div className="tb-sub">{v.label}</div>
         </div>
         <div className="tb-group">
@@ -124,7 +124,7 @@ function Theory({ v, act }: P) {
   return (
     <section className="panel center theory">
       <div className="lead">{ex.number}</div>
-      <EnergyPath />
+      {v.station && <EnergyPath path={v.station.path} />}
       <div className="cards">
         {ex.cards.map((c) => (
           <article key={c.id} className={`kcard ${hl === c.id ? "hl" : ""}`}>
@@ -297,7 +297,7 @@ function Investigate({ v, act }: P) {
             )}
             <span className="legend-hint">{canRead ? "גררו על הגרף כדי לבחור שנייה, ואז שמרו קריאה" : "ציר זמן משותף · שניות מתחילת ההרצה"}</span>
           </div>
-          <EnergyStrip open={v.groups.filter((g) => g.channels.some((c) => c.open)).map((g) => g.id)} />
+          {v.station && <EnergyStrip path={v.station.path} open={v.groups.filter((g) => g.channels.some((c) => c.open)).map((g) => g.id)} />}
           {keys.map((k, i) => (
             <Chart key={k} name={v.series[k].name} unit={v.series[k].unit} points={v.series[k].points}
                    duration={ex.duration} visibleT={v.visible_t} windows={windows} color={COLORS[i % 3]}

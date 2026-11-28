@@ -630,3 +630,4 @@ a.secondary.link-btn { color: var(--text); }
 .ct-diff { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; font-size: 14px; }
 .ct-diff del { background: #FDECEC; color: #8A2525; border-radius: 6px; padding: 2px 6px; }
 .ct-diff ins { background: #E7F4E8; color: #2E6B31; text-decoration: none; border-radius: 6px; padding: 2px 6px; }
+.t-llm.sim { color: #E5D3FF; border-color: #7A5BB8; }

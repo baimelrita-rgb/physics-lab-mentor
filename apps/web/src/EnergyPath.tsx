@@ -3,19 +3,14 @@
  * right to left like Hebrew reading. Parts with an open channel are marked, so the numbers on the
  * graphs stay tied to the hardware on the bench.
  */
-const NODES: { id: string; groups: string[]; name: string; sub: string }[] = [
-  { id: "grid", groups: ["grid"], name: "רשת", sub: "220 וולט · 50 הרץ" },
-  { id: "drive", groups: ["drive"], name: "ווסת תדר", sub: "קובע תדר יציאה" },
-  { id: "motor", groups: ["output", "motor"], name: "מנוע", sub: "שלושה מוליכים" },
-  { id: "shaft", groups: ["shaft"], name: "ציר", sub: "מהירות · מומנט" },
-  { id: "load", groups: [], name: "בלם", sub: "העומס המכני" },
-];
+type Node = { id: string; name: string; sub: string; groups: string[] };
+// Brain 2 draws the station: the path comes from content/brains/stations/<type>.yaml via the API.
 
 /** One line of chips for the evidence screen: readable at any width. */
-export function EnergyStrip({ open = [] }: { open?: string[] }) {
+export function EnergyStrip({ path, open = [] }: { path: Node[]; open?: string[] }) {
   return (
     <div className="energy-strip" aria-label="מסלול האנרגיה בעמדה">
-      {NODES.map((n, i) => {
+      {path.map((n, i) => {
         const on = n.groups.some((g) => open.includes(g));
         return (
           <span key={n.id} className="es-item">
@@ -28,14 +23,15 @@ export function EnergyStrip({ open = [] }: { open?: string[] }) {
   );
 }
 
-export function EnergyPath({ open = [], compact = false }: { open?: string[]; compact?: boolean }) {
+export function EnergyPath({ path, open = [], compact = false }: { path: Node[]; open?: string[]; compact?: boolean }) {
+  const NODES = path;
   const W = 680, H = compact ? 64 : 96, bw = 112, gap = (W - 16 - bw * NODES.length) / (NODES.length - 1);
   // index 0 on the right
   const x = (i: number) => W - 8 - bw - i * (bw + gap);
   const y0 = compact ? 8 : 14, bh = compact ? 48 : 64;
   return (
     <svg className={`energy ${compact ? "compact" : ""}`} viewBox={`0 0 ${W} ${H}`} role="img"
-         aria-label={`מסלול האנרגיה בעמדה: רשת, ווסת תדר, מנוע, ציר, בלם.${open.length ? " נמדד עכשיו: " + NODES.filter((n) => n.groups.some((g) => open.includes(g))).map((n) => n.name).join(", ") + "." : ""}`}>
+         aria-label={`מסלול האנרגיה בעמדה: ${NODES.map((n) => n.name).join(", ")}.${open.length ? " נמדד עכשיו: " + NODES.filter((n) => n.groups.some((g) => open.includes(g))).map((n) => n.name).join(", ") + "." : ""}`}>
       <defs>
         <marker id="ep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10z" fill="#9AA5B1" />

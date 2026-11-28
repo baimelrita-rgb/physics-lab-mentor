@@ -131,15 +131,24 @@ def _cached(kind: str, build) -> dict:
 def exercises() -> dict:
     """Exercises of the current tenant (repository files + that tenant's edits)."""
     def build():
+        from . import brains
         data = copy.deepcopy(base_exercises())
         data["exercises"] = _apply(data["exercises"], overrides().get("exercises", {}))
+        k = brains.knowledge()                      # brain 1 is the single source of both
+        data["hypotheses"] = {h: v["label"] for h, v in k["hypotheses"].items()}
+        data["knowledge_cards"] = copy.deepcopy(k["cards"])
         return data
     return _cached("exercises", build)
 
 
 def answer_key() -> dict:
     """Server only. Only diagnosis.py and the teacher API may call this."""
-    return _cached("key", lambda: _apply(base_answer_key(), overrides().get("answer_key", {})))
+    def build():
+        from . import brains
+        key = _apply(base_answer_key(), overrides().get("answer_key", {}))
+        key["misconception_redirects"] = {m: v["redirect"] for m, v in brains.knowledge()["misconceptions"].items()}
+        return key
+    return _cached("key", build)
 
 
 def snapshot(exercise_id: str) -> dict:
