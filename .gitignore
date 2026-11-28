@@ -6,3 +6,4 @@ __pycache__/
 *.pyc
 tools/tutorial/out/
 deploy/.env
+deploy/backups/

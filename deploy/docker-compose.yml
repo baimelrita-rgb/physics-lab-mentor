@@ -4,6 +4,10 @@
 # Caddy gets and renews the HTTPS certificate for DOMAIN by itself (ports 80 and 443 open).
 services:
   app:
+    # With IMAGE and APP_VERSION set (a released version from CI), the server pulls that exact image:
+    #   docker compose ... pull && docker compose ... up -d
+    # Without them it builds from this checkout.
+    image: ${IMAGE:-lab-mentor}:${APP_VERSION:-dev}
     build:
       context: ..
       args:
@@ -35,16 +39,19 @@ services:
       - caddy-config:/config
 
   backup:
-    build:
-      context: ..
+    image: ${IMAGE:-lab-mentor}:${APP_VERSION:-dev}
     restart: unless-stopped
     depends_on:
       - app
-    entrypoint: ["python", "/app/tools/backup.py", "/app/var/backups", "--keep", "${BACKUP_KEEP:-14}", "--every", "24"]
+    # Encrypted (BACKUP_KEY in .env) every 24 hours. BACKUP_DIR is a host folder: point it at a disk or an
+    # object-storage mount that is NOT this server, so a lost server does not take the backups with it.
+    entrypoint: ["python", "/app/tools/backup.py", "/backups", "--keep", "${BACKUP_KEEP:-14}", "--every", "24", "--require-key"]
+    env_file: .env
     healthcheck:
       disable: true
     volumes:
       - state:/app/var
+      - ${BACKUP_DIR:-./backups}:/backups
 
 volumes:
   state:

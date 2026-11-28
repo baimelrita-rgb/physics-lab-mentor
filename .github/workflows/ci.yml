@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:          # the release workflow runs the same checks before it publishes
 permissions:
   contents: read
 concurrency:
@@ -63,3 +64,10 @@ jobs:
           for i in $(seq 40); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/teacher/lessons)" = 401
           docker logs lm
+      - name: Encrypted backup inside the container, verified by the restore tool
+        run: |
+          KEY=$(docker exec lm python /app/tools/backup.py --new-key)
+          OUT=$(docker exec -e BACKUP_KEY="$KEY" lm python /app/tools/backup.py /app/var/backups --require-key)
+          echo "$OUT" | grep -q '.tar.gz.enc$'
+          docker exec -e BACKUP_KEY="$KEY" lm python /app/tools/restore.py "$OUT" --check
+          ! docker exec -e BACKUP_KEY="$(docker exec lm python /app/tools/backup.py --new-key)" lm python /app/tools/restore.py "$OUT" --check

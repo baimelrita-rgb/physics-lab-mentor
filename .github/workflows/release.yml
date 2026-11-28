@@ -1,0 +1,29 @@
+# A release is a tag like v0.1.0. All CI checks run first; only if they pass is the image built
+# and published to the GitHub container registry (private to the repository owner by default),
+# tagged with the version. Servers deploy that exact version (deploy/README section in README.md).
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to the container registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push the image for this version
+        run: |
+          IMAGE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          docker build --build-arg APP_VERSION=${{ github.ref_name }} -t "$IMAGE:${{ github.ref_name }}" .
+          docker push "$IMAGE:${{ github.ref_name }}"
+          echo "published $IMAGE:${{ github.ref_name }}" >> "$GITHUB_STEP_SUMMARY"

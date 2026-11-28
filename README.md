@@ -77,7 +77,27 @@ python3 tools/add_teacher.py rita "ריטה" --tenant school-a --labs lab-a1
 python3 tools/add_station.py ST-MOT-VFD-1
 ```
 
-**גיבוי:** `python3 tools/backup.py` יוצר עותק עקבי של מסד הנתונים גם כשהשרת רץ.
+**גיבוי ושחזור (חבילה 6):** הגיבוי יוצר ארכיון אחד ועקבי של מסד הנתונים ושל קבצי המצב (חשבונות, רשימות כיתה, טוקני עמדות, עריכות תוכן), גם כשהשרת רץ. עם `BACKUP_KEY` הארכיון מוצפן וחתום: מי שמחזיק עותק לא יכול לקרוא אותו או לשנות אותו בלי שיתגלה.
+
+```bash
+python3 tools/backup.py --new-key
+```
+
+את המפתח שומרים מחוץ לשרת (למשל במנהל סיסמאות). בלעדיו אי אפשר לשחזר.
+
+```bash
+BACKUP_KEY=... python3 tools/backup.py
+```
+
+שחזור: קודם בודקים את הארכיון, אחר כך עוצרים את השרת ומשחזרים. המצב הקודם נשמר לצד המצב המשוחזר, כך שאפשר לבטל.
+
+```bash
+BACKUP_KEY=... python3 tools/restore.py var/backups/lab-20261128-020000.tar.gz.enc --check
+```
+
+```bash
+BACKUP_KEY=... python3 tools/restore.py var/backups/lab-20261128-020000.tar.gz.enc --yes
+```
 
 **הוספת מורה:**
 
@@ -140,11 +160,23 @@ docker compose -f deploy/docker-compose.yml exec app python /app/tools/add_teach
 מה עולה:
 - **app:** השרת, במצב ייצור (`DEMO=0`, עוגיות רק ב־HTTPS, זיהוי כתובת הלקוח מאחורי הפרוקסי), עם בדיקת בריאות ב־`/api/health`.
 - **https:** ‏Caddy, שמנפיק ומחדש לבד תעודת HTTPS לדומיין, ומוסיף כותרות אבטחה (HSTS, חסימת הטמעה במסגרת).
-- **backup:** גיבוי כל לילה של מסד הנתונים וקבצי המצב לארכיון אחד, 14 אחרונים נשמרים. כדאי להעתיק את התיקייה מחוץ למכונה.
+- **backup:** גיבוי מוצפן כל 24 שעות, 14 אחרונים נשמרים. בלי `BACKUP_KEY` השירות מסרב לגבות. התיקייה `BACKUP_DIR` צריכה להיות על אחסון שאינו השרת עצמו (דיסק נוסף או אחסון אובייקטים מחובר), וצריך לאפשר למשתמש של הקונטיינר לכתוב אליה: `sudo chown 10001 deploy/backups`.
 
 **שגיאות:** כל שגיאה בשרת נרשמת כשורת JSON עם מזהה בקשה (`X-Request-ID`), והמשתמש מקבל רק את המזהה. עם `ERROR_WEBHOOK_URL` נשלחת התראה (עד אחת לדקה), בלי טקסט של תלמידים.
 
-**CI:** ‏`.github/workflows/ci.yml` מריץ בכל דחיפה את בדיקות השרת, בניית המסכים עם בדיקת טיפוסים, בדיקת דפדפן מקצה לקצה (`tests/e2e/smoke.cjs`), ובניית הקונטיינר עם בדיקת בריאות במצב ייצור.
+**CI:** ‏`.github/workflows/ci.yml` מריץ בכל דחיפה את בדיקות השרת, בניית המסכים עם בדיקת טיפוסים, בדיקת דפדפן מקצה לקצה (`tests/e2e/smoke.cjs`), ובניית הקונטיינר עם בדיקת בריאות במצב ייצור וגיבוי מוצפן ששוחזר בבדיקה.
+
+**גרסאות לפריסה:** תג בצורה `v0.1.0` מפעיל את `.github/workflows/release.yml`. קודם רצות כל הבדיקות, ורק אם עברו נבנה קונטיינר עם מספר הגרסה ונשמר במאגר הקונטיינרים של GitHub (פרטי לבעלת המאגר). בשרת מגדירים ב־`deploy/.env` את `IMAGE=ghcr.io/baimelrita-rgb/physics-lab-mentor` ואת `APP_VERSION=v0.1.0`, נכנסים פעם אחת עם `docker login ghcr.io` (טוקן עם הרשאת קריאה לחבילות), ומעדכנים:
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull
+```
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+```
+
+חזרה לגרסה קודמת היא שינוי `APP_VERSION` ואותן שתי פקודות.
 
 ### עמדה חיה (הדגמה עם סימולטור)
 

@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir -r apps/api/requirements.txt
 COPY apps/api/lab apps/api/lab
 COPY content content
 COPY data data
-COPY tools/add_teacher.py tools/add_station.py tools/org.py tools/backup.py tools/
+COPY tools/add_teacher.py tools/add_station.py tools/org.py tools/backup.py tools/restore.py tools/
 COPY --from=web /web/dist apps/web/dist
 # The server runs as an unprivileged user; sessions, lessons, accounts and logs live in /app/var.
 RUN chmod -R a+rX /app/apps /app/content /app/data /app/tools \
