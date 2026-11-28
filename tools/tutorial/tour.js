@@ -234,8 +234,13 @@ async function backgroundGroups(code) {
   await click('text=רמז · נותרו 3', 1000);
   await say('רמז מהמנטור', 'הרמז הוא שאלה שמכוונת לבדיקה הבאה. אם הוגדר מפתח API, Claude מנסח אותו. בלי מפתח, מוצג הטקסט המאושר.', { ring: '.mentor' });
   const svgs = p.locator('.strip svg');
-  const at = async (i, sec) => { const bb = await svgs.nth(i).boundingBox(); await clickXY(bb.x + ((8 + (sec / 39) * 664) / 680) * bb.width, bb.y + bb.height / 2, 350); };
-  await say('שמירת קריאות', 'לוחצים על הגרף כדי לשמור קריאה: לפני השינוי ואחריו, בכל ערוץ.', {});
+  // Touch the graph to move the cursor to a second, then tap "save" for that channel.
+  const at = async (i, sec) => {
+    await svgs.nth(i).scrollIntoViewIfNeeded(); await sleep(200);
+    const bb = await svgs.nth(i).boundingBox(); await clickXY(bb.x + ((8 + (sec / 39) * 664) / 680) * bb.width, bb.y + bb.height / 2, 300);
+    await click(p.locator('.cb-btn').nth(i), 350);
+  };
+  await say('שמירת קריאות', 'גוררים על הגרף כדי לבחור שנייה, ושומרים קריאה בכפתור שמתחת לגרף: לפני השינוי ואחריו, בכל ערוץ.', {});
   await svgs.nth(1).scrollIntoViewIfNeeded();
   await at(1, 5); await at(1, 20); await at(2, 5); await at(2, 20);
   await sleep(600);

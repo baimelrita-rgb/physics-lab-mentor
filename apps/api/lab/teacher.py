@@ -126,6 +126,11 @@ def alerts(s: Session) -> list[dict]:
                             f" ({where}, שנייה {e['t']}). ערך הסף מוצע וממתין לאישור תלם.",
                     "suggest": ("בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. "
                                 "בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית.")})
+    if s.hand_at:
+        secs = int(s.clock() - s.hand_at)
+        out.append({"kind": "hand", "title": "מבקשים את המורה",
+                    "text": f"{s.label} ביקשו את המורה לפני {secs // 60}:{secs % 60:02d} דקות, בשלב {STATE_LABEL[s.state]}.",
+                    "suggest": "גשו לעמדה, וסמנו ״טיפלתי״ כשסיימתם."})
     if s.state in INVESTIGATION and s.time_in_state() > STUCK_SECONDS and not s.paused:
         secs = int(s.time_in_state())
         extra = "" if len(s.open_channels) > len(s.ex["initial_channels"]) else ", בלי ערוץ פתוח נוסף"
@@ -147,7 +152,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"safety": -1, "stuck": 0, "hint3": 1}
+URGENCY = {"safety": -2, "hand": -1, "stuck": 0, "hint3": 1}
 
 
 def deduction(s: Session, policy: str) -> int:
@@ -158,13 +163,13 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
     al = alerts(s)
     urgency = min([URGENCY.get(a["kind"], 2) for a in al], default=3)
     hyp = content.exercises()["hypotheses"].get(s.hypothesis) if s.hypothesis else None
-    flag = {-1: "בטיחות", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
+    flag = {-2: "בטיחות", -1: "יד מורמת", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
     scores = s.teacher_scores or rubric(s)
     return {
         "id": s.id, "label": s.label, "members": s.members, "index": index, "state": s.state, "stage": STATE_LABEL[s.state],
         "step": STEP_OF[s.state], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
-        "flag": flag, "urgency": urgency, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None,
+        "flag": flag, "urgency": urgency, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None,
         "deduction": deduction(s, policy),
         "total": max(0, sum(x for x in scores if x is not None) - deduction(s, policy)),
     }

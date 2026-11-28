@@ -29,6 +29,7 @@ export type View = {
   prediction: { directions: Record<string, string>; text: string } | null;
   hypothesis: string | null;
   exit_answer: string | null;
+  hand: boolean;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
 export type TeacherExercise = ExerciseItem & { title: string; subtitle: string };
@@ -95,7 +96,7 @@ export type Alert = { kind: string; title: string; text: string; suggest: string
 export type Card = {
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
-  hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[];
+  hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
 };
 export type Live = {
@@ -141,6 +142,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
+  hand: (id: string, raised: boolean) => call<View>("POST", `/sessions/${id}/hand`, { raised }),
   exercises: () => call<ExerciseItem[]>("GET", "/exercises"),
   create: (exercise_id: string, label = "עמדה 1") => call<View>("POST", "/sessions", { exercise_id, label }),
   join: (code: string, label: string, members: string[] = []) => call<View>("POST", "/join", { code, label, members }),
@@ -197,6 +199,6 @@ export const teacherApi = {
   lessonAction: (lid: string, action: "pause" | "resume" | "close") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
-  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release", text?: string) =>
+  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done", text?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`, text !== undefined ? { text } : undefined),
 };

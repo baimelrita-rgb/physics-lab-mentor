@@ -1,0 +1,12 @@
+{
+  "name": "מנטור מעבדה",
+  "short_name": "מנטור מעבדה",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "/join",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#EEF1F4",
+  "theme_color": "#262C33",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

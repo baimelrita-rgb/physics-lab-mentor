@@ -80,7 +80,7 @@ export function Timeline({ p, showKey }: { p: Preview; showKey: boolean }) {
       <div className="tl-bar" dir="ltr">
         <div className="tl-seen" style={{ width: pct(stop_s) }} />
         {Object.entries(windows).filter(([k]) => WIN[k]).map(([k, [a, b]]) => (
-          <div key={k} className={`tl-win ${WIN[k][1]}`} style={{ left: pct(a), width: pct(b - a + 1) }} title={`${WIN[k][0]}: ${a}–${b} s`} />
+          <div key={k} className={`tl-win ${WIN[k][1]}`} style={{ left: pct(a), width: pct(b - a + 1) }} title={`${WIN[k][0]}: שניות ${a}–${b}`} />
         ))}
         {runs > 1 && Array.from({ length: runs - 1 }, (_, i) => <div key={i} className="tl-run" style={{ left: pct(((i + 1) * duration) / runs) }} />)}
         {showKey && p.setup.scenario.map((e, i) => (
@@ -137,7 +137,7 @@ function ComponentBox({ c, wide }: { c: SetupComponent; wide?: boolean }) {
           {c.settings.map((x) => (
             <li key={x.param} title={x.note ?? ""}>
               <span className="muted">{x.param}</span>
-              <b dir="auto">{typeof x.value === "number" ? `${fmt(x.value)} ${x.unit ?? ""}` : x.value}</b>
+              {typeof x.value === "number" ? <b><bdi dir="ltr">{`${fmt(x.value)} ${x.unit ?? ""}`}</bdi></b> : <b dir="auto">{x.value}</b>}
               {x.status === "proposed" && <span className="ss-prop" title="ערך מוצע, לאמת בעמדה">?</span>}
             </li>
           ))}

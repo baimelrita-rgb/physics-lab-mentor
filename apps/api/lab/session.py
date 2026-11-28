@@ -30,7 +30,7 @@ MIN_READINGS = 2
 
 MENTOR_TEXT = {
     "HYPOTHESIZE": "מה לדעתכם גרם לשינוי? בחרו השערה אחת.",
-    "EVIDENCE": "איזה ערוץ יבדוק את ההשערה שלכם? פתחו ערוץ, ולחצו על הגרף כדי לשמור קריאות לפני השינוי ואחריו.",
+    "EVIDENCE": "איזה ערוץ יבדוק את ההשערה שלכם? פתחו ערוץ, גררו על הגרף לשנייה שמעניינת אתכם, ושמרו קריאות לפני השינוי ואחריו.",
     "REASON": "כתבו נימוק קצר וצטטו לפחות שתי קריאות מהמגש. אפשר גם לענות ״אין די ראיות״.",
     "CLOSED": "סיימתם את התרגיל. המורה יראה את היומן שלכם.",
 }
@@ -71,7 +71,8 @@ class Session:
     members: list[str] = field(default_factory=list)        # roster ids of the students in this group
     token: str = ""                                         # group token (cookie); never sent in student_view
     tenant_id: str = "default"                              # school / network; from the lesson or the teacher
-    pinned: dict = field(default_factory=dict)              # content snapshot: exercise, key, redirects, version
+    pinned: dict = field(default_factory=dict)
+    hand_at: float = 0.0                                    # "we need the teacher" pressed at (0 = not raised)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
@@ -162,6 +163,20 @@ class Session:
 
     def time_in_state(self) -> float:
         return self.clock() - self.state_entered
+
+    # ---------- "we need the teacher" (UI plan, item 5) ----------
+    def raise_hand(self, on: bool):
+        if on and not self.hand_at:
+            self.hand_at = self.clock()
+            self._log("student.hand_raised")
+        elif not on and self.hand_at:
+            self.hand_at = 0.0
+            self._log("student.hand_lowered")
+
+    def hand_done(self):
+        if self.hand_at:
+            self._log("teacher.hand_done", waited_s=round(self.clock() - self.hand_at))
+            self.hand_at = 0.0
 
     # ---------- teacher actions ----------
     def pause(self):
@@ -417,6 +432,7 @@ class Session:
                       "given": self.hint_texts,
                       "sources": self.hint_sources},
             "note_from_teacher": self.teacher_message,
+            "hand": bool(self.hand_at),
             "mentor_reply": self.mentor_reply,
             "can_ask": self.allow_ask and self.state in HINT_STATES,
             "label": self.label,

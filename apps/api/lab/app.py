@@ -767,7 +767,7 @@ def session_detail(sid: str, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     s = _teacher_session(sid, user)
-    if action not in ("pause", "resume", "hint", "message", "release"):
+    if action not in ("pause", "resume", "hint", "message", "release", "hand_done"):
         raise HTTPException(404, "unknown action")
     if action == "release":                     # the group moves to another tablet: next device claims it
         with session_lock(sid):
@@ -783,6 +783,8 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
                 s.resume()
             elif action == "hint":
                 s.teacher_hint()
+            elif action == "hand_done":
+                s.hand_done()
             else:
                 s.send_message(body.text if body else "")
         except GuardError as e:
@@ -871,6 +873,15 @@ def reason(sid: str, body: Reason):
     return _run(sid, lambda s: s.submit_reason(body.text, body.cited))
 
 
+class Hand(BaseModel):
+    raised: bool
+
+
+@app.post("/api/sessions/{sid}/hand")
+def hand(sid: str, body: Hand):
+    return _run(sid, lambda s: s.raise_hand(body.raised))
+
+
 @app.post("/api/sessions/{sid}/exit")
 def exit_answer(sid: str, body: Text):
     return _run(sid, lambda s: s.submit_exit(body.text))
@@ -881,6 +892,11 @@ DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 if DIST.exists():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
 
+    # Files at the root of the build (manifest, icon) are served as themselves; anything else is the app.
+    ROOT_FILES = {"manifest.webmanifest": "application/manifest+json", "icon.svg": "image/svg+xml"}
+
     @app.get("/{path:path}")
     def spa(path: str):
+        if path in ROOT_FILES and (DIST / path).is_file():
+            return FileResponse(DIST / path, media_type=ROOT_FILES[path])
         return FileResponse(DIST / "index.html")

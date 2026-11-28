@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, authApi, teacherApi, type Me, type Card, type Detail, type Live, type TeacherExercise, type LessonItem } from "./api";
 import { fmt } from "./Chart";
+import qrcode from "qrcode-generator";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
-  "בטיחות": ["#A12B2B", "#FFFFFF"], "תקוע": ["#FDECEC", "#A12B2B"], "רמז 3": ["#FFF1E0", "#9A4A06"], "הושלם": ["#E7F4E8", "#2E6B31"],
+  "בטיחות": ["#A12B2B", "#FFFFFF"], "יד מורמת": ["#1E4FA8", "#FFFFFF"], "תקוע": ["#FDECEC", "#A12B2B"], "רמז 3": ["#FFF1E0", "#9A4A06"], "הושלם": ["#E7F4E8", "#2E6B31"],
 };
+// Urgency is never shown by colour alone (UI plan, item 12): every flag has a symbol and a word.
+const FLAG_ICON: Record<string, string> = { "בטיחות": "⚠", "יד מורמת": "✋", "תקוע": "⏳", "רמז 3": "!", "הושלם": "✓" };
 const ALERT_STYLE: Record<string, [string, string]> = {
+  hand: ["#E4ECFA", "#1E4FA8"],
   stuck: ["#FDECEC", "#A12B2B"], hint3: ["#FFF1E0", "#9A4A06"], misconception: ["#F3F5F8", "#3A4450"],
   offtopic: ["#F3F5F8", "#3A4450"], safety: ["#FDECEC", "#A12B2B"], safety_warn: ["#FFF1E0", "#9A4A06"],
 };
@@ -154,11 +158,14 @@ export function TeacherLogin() {
 export function TeacherLive({ lessonId }: { lessonId: string }) {
   const [live, setLive] = useState<Live | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [projector, setProjector] = useState(false);
   const refresh = useCallback(async () => { try { setLive(await teacherApi.live(lessonId)); } catch { /* keep */ } }, [lessonId]);
   useEffect(() => { refresh(); const h = setInterval(refresh, 1000); return () => clearInterval(h); }, [refresh]);
   if (!live) return <div className="loading">טוען…</div>;
   const L = live.lesson;
   const joinUrl = `${location.origin}/join?code=${L.code}`;
+  const hands = live.cards.filter((c) => c.hand_since !== null).sort((a, b) => (b.hand_since ?? 0) - (a.hand_since ?? 0));
+  if (projector) return <Projector live={live} joinUrl={joinUrl} onClose={() => setProjector(false)} />;
 
   return (
     <div className="t-page">
@@ -184,6 +191,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
             <div className="muted sm">עצירה בשנייה {L.stop_s} · {mmss(L.elapsed)} מתחילת השיעור · הצטרפות: <span dir="ltr">{joinUrl}</span></div>
           </> : <div className="muted sm">השיעור הסתיים אחרי {mmss(L.elapsed)}. הקוד כבר לא פעיל.</div>}
           <div className="t-actions">
+            {!L.closed && <button className="secondary auto" onClick={() => setProjector(true)}
+              title="מסך להקרנה לכיתה: קוד הצטרפות והתקדמות בלי שמות ובלי תשובות">מצב מקרן</button>}
             {!L.closed && <>
               <button className="secondary auto" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "pause"))}>השהה את כולם</button>
               <button className="primary" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "resume"))}>המשך לכולם</button>
@@ -195,6 +204,20 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
           </div>
         </section>
         {L.closed && <LessonSummary live={live} />}
+
+        {hands.length > 0 && (
+          <section className="panel t-hands" aria-label="מבקשים את המורה" aria-live="polite">
+            <div className="t-h">✋ מבקשים את המורה · {hands.length}</div>
+            {hands.map((c) => (
+              <div key={c.id} className="t-hand">
+                <b>{c.label}</b>
+                {!!c.member_names?.length && <span className="muted sm">{c.member_names.join(" · ")}</span>}
+                <span className="sm">{c.stage} · מחכים {mmss(c.hand_since ?? 0)}</span>
+                <button className="primary" onClick={async () => { await teacherApi.action(c.id, "hand_done"); refresh(); }}>טיפלתי</button>
+              </div>
+            ))}
+          </section>
+        )}
 
         <div className="t-row">
           <section className="t-cards-wrap" aria-label="עמדות ותלמידים">
@@ -281,7 +304,7 @@ function LessonSummary({ live }: { live: Live }) {
 function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refresh: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const run = async (p: Promise<unknown>) => { try { await p; setErr(null); refresh(); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); } };
-  const border = c.urgency === -1 ? "#A12B2B" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
+  const border = c.urgency === -2 ? "#A12B2B" : c.urgency === -1 ? "#1E4FA8" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
   return (
     <article className="t-card" style={{ borderColor: border, borderWidth: c.urgency < 2 ? (c.urgency < 0 ? 3 : 2) : 1 }}>
       <div className="t-card-top"><b>{c.label}</b><span className="muted sm">{c.paused ? "מושהה" : `שלב ${c.step + 1} מתוך 6`}</span></div>
@@ -290,7 +313,7 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
       <div className="sm">השערה אחרונה: <b>{c.hypothesis_label ?? "—"}</b></div>
       <div className="t-card-top sm muted">
         <span>רמזים: {c.hints_used} מתוך {c.quota}</span>
-        {c.flag && <span className="t-flag" style={{ background: FLAG_STYLE[c.flag][0], color: FLAG_STYLE[c.flag][1] }}>{c.flag}</span>}
+        {c.flag && <span className="t-flag" style={{ background: FLAG_STYLE[c.flag][0], color: FLAG_STYLE[c.flag][1] }}><span aria-hidden="true">{FLAG_ICON[c.flag]} </span>{c.flag}</span>}
       </div>
       <div className="t-card-actions">
         <button onClick={onOpen}>פתח יומן</button>
@@ -341,7 +364,8 @@ function DetailDrawer({ sid, onClose, refresh }: { sid: string; onClose: () => v
     <div className="t-drawer-bg" onClick={onClose}>
       <aside className="t-drawer" onClick={(e) => e.stopPropagation()} aria-label="פירוט עמדה">
         <div className="t-card-top"><div className="t-h">{d.label} · {d.stage}</div><button className="x big" onClick={onClose} aria-label="סגור">×</button></div>
-        <div className="box"><div className="muted sm">מסקנה מצופה (למורה בלבד)</div><div>{d.expected.cause_label}. {d.expected.conclusion}</div></div>
+        {/* Hidden until clicked: teachers project this screen (UI plan, item 3). */}
+        <details className="box t-key"><summary className="muted sm">מסקנה מצופה (למורה בלבד) · לחצו להצגה</summary><div>{d.expected.cause_label}. {d.expected.conclusion}</div></details>
 
         {d.roster.length > 0 && <MembersEditor d={d} onSaved={refresh} />}
 
@@ -350,7 +374,7 @@ function DetailDrawer({ sid, onClose, refresh }: { sid: string; onClose: () => v
         <div className="t-h sm2">עבודת התלמידים</div>
         <div className="sm">תחזית: {d.prediction ? Object.entries(d.prediction.directions).map(([k, v]) => `${k} ${v === "up" ? "↑" : v === "down" ? "↓" : "="}`).join(" · ") + (d.prediction.text ? ` · ״${d.prediction.text}״` : "") : "—"}</div>
         <div className="sm">השערה: {d.hypothesis_label ?? "—"}</div>
-        <div className="sm">קריאות: {d.readings.length ? d.readings.map((r) => `${r.name} ${r.value === null ? "חסר" : fmt(r.value)} ש׳${r.t}`).join(" · ") : "—"}</div>
+        <div className="sm">קריאות: {d.readings.length ? d.readings.map((r) => `${r.name} ${r.value === null ? "חסר" : fmt(r.value)} (שנייה ${r.t})`).join(" · ") : "—"}</div>
         {d.attempts.map((a, i) => (
           <div key={i} className={`note ${a.passed ? "ok" : "warn"} sm`}>נימוק {i + 1}: ״{a.text || "—"}״ · {a.outcome}{a.misconception ? ` (${a.misconception})` : ""}{a.missing.length ? ` · חסר: ${a.missing.join(", ")}` : ""}</div>
         ))}
@@ -432,4 +456,42 @@ function describe(e: Record<string, unknown>): string {
   if (e.type === "reason.evaluated") return `: ${e.outcome}`;
   if (e.type === "teacher.message") return `: ״${e.text}״`;
   return "";
+}
+
+/* Projector mode (UI plan, item 3): what the class may see. No names, no hypotheses, no answers. */
+function Projector({ live, joinUrl, onClose }: { live: Live; joinUrl: string; onClose: () => void }) {
+  const L = live.lesson;
+  const qr = qrcode(0, "M");
+  qr.addData(joinUrl);
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  const byStep = live.steps.map((label, i) => ({ label, n: live.cards.filter((c) => c.step === i).length }));
+  const max = Math.max(1, ...byStep.map((x) => x.n));
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="proj" role="dialog" aria-label="מצב מקרן">
+      <button className="proj-close secondary auto" onClick={onClose}>יציאה ממצב מקרן</button>
+      <div className="proj-join">
+        <div className="proj-qr" aria-label="קוד QR להצטרפות" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div>
+          <div className="proj-k">קוד השיעור</div>
+          <div className="proj-code" dir="ltr">{L.code}</div>
+          <div className="proj-url" dir="ltr">{joinUrl.replace(/^https?:\/\//, "")}</div>
+          <div className="proj-k">תרגיל {L.exercise_id.split("-").pop()?.replace(/^0/, "")} · {live.cards.length} קבוצות הצטרפו</div>
+        </div>
+      </div>
+      <div className="proj-steps" aria-label="כמה קבוצות בכל שלב">
+        {byStep.map((x) => (
+          <div key={x.label} className="proj-step">
+            <div className="proj-bar"><div style={{ height: `${(x.n / max) * 100}%` }} /></div>
+            <b>{x.n}</b><span>{x.label}</span>
+          </div>
+        ))}
+      </div>
+      {live.cards.some((c) => c.paused) && <div className="proj-paused">העבודה מושהית. המתינו להוראות.</div>}
+    </div>
+  );
 }

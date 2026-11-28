@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type View } from "./api";
 import { Chart, fmt, qualityLabel } from "./Chart";
 
@@ -12,6 +12,8 @@ export function Station({ id }: { id: string }) {
   const [v, setV] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [foreign, setForeign] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const fails = useRef(0);
 
   const act = useCallback(async (p: Promise<View>) => {
     try { setV(await p); setError(null); }
@@ -21,13 +23,33 @@ export function Station({ id }: { id: string }) {
   useEffect(() => {
     let alive = true;
     const tick = async () => {
-      try { const nv = await api.get(id); if (alive) { setV(nv); setForeign(false); } }
-      catch (e) { if (e instanceof ApiError && e.status === 403) setForeign(true); /* else keep last view */ }
+      try { const nv = await api.get(id); if (alive) { setV(nv); setForeign(false); fails.current = 0; setOffline(false); } }
+      catch (e) {
+        if (e instanceof ApiError && e.status === 403) setForeign(true);
+        else if (++fails.current >= 3) setOffline(true);           // keep the last view, show "reconnecting"
+      }
     };
     tick();
     const h = setInterval(tick, 700);
     return () => { alive = false; clearInterval(h); };
   }, [id]);
+
+  // Classroom tablet behaviour (UI plan, item 6): screen stays on, no accidental exit mid-exercise.
+  const working = !!v && v.state !== "CLOSED";
+  useEffect(() => {
+    if (!working || !("wakeLock" in navigator)) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    const get = async () => { try { lock = await (navigator as any).wakeLock.request("screen"); } catch { /* not allowed */ } };
+    const vis = () => { if (document.visibilityState === "visible") get(); };
+    get(); document.addEventListener("visibilitychange", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); lock?.release().catch(() => {}); };
+  }, [working]);
+  useEffect(() => {
+    if (!working) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [working]);
 
   if (foreign) return (
     <div className="loading foreign">
@@ -51,8 +73,12 @@ export function Station({ id }: { id: string }) {
           {ex.status === "draft" && <span className="chip draft">תוכן טיוטה</span>}
         </div>
         <div className="tb-group tb-clock">
-          <span>זמן הרצה</span>
-          <span dir="ltr" className="tb-time">{Math.max(v.visible_t, 0)} s</span>
+          <span className={`net ${offline ? "off" : ""}`} role="status" aria-label={offline ? "אין חיבור לשרת" : "מחובר"} title={offline ? "אין חיבור לשרת" : "מחובר"} />
+          {document.fullscreenEnabled && !document.fullscreenElement && (
+            <button className="tb-full" onClick={() => document.documentElement.requestFullscreen().catch(() => {})}>מסך מלא</button>
+          )}
+          <span>שנייה</span>
+          <span className="tb-time">{Math.max(v.visible_t, 0)}</span>
           {v.visible_t === ex.stop_s && ["OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON"].includes(v.state) && (
             <span className="tb-stop">עצירה</span>
           )}
@@ -68,6 +94,7 @@ export function Station({ id }: { id: string }) {
         <div className="step-ex">{ex.number}</div>
       </nav>
 
+      {offline && <div className="offline" role="alert">מתחבר מחדש לשרת… העבודה שלכם שמורה.</div>}
       {v.paused && <div className="paused">המורה השהה את העבודה. המתינו להוראות.</div>}
 
       <main className="work">
@@ -155,8 +182,12 @@ function Predict({ v, act }: P) {
 function Investigate({ v, act }: P) {
   const ex = v.exercise;
   const [asking, setAsking] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<number | null>(null);
   const keys = Object.keys(v.series).slice(-3);
   const canRead = READING_STATES.includes(v.state) && !v.paused;
+  const cur = canRead ? Math.max(0, Math.min(v.visible_t, cursor ?? v.visible_t)) : null;
+  const step = (d: number) => setCursor(Math.max(0, Math.min(v.visible_t, (cur ?? v.visible_t) + d)));
+  const valueAt = (k: string) => v.series[k].points.find((p) => p.t === cur);
   const windows = v.state === "RECHECK" || v.state === "EXIT" || v.state === "CLOSED"
     ? { before: ex.windows.before, after: ex.windows.recheck }
     : { before: ex.windows.before, after: ex.windows.after };
@@ -191,25 +222,47 @@ function Investigate({ v, act }: P) {
       </section>
 
       <section className="graphs">
-        <div className="panel graph-panel">
+        <div className="panel graph-panel" tabIndex={canRead ? 0 : -1} aria-label="גרפים. חיצים ימינה ושמאלה מזיזים את הסמן בשנייה"
+             onKeyDown={(e) => { if (!canRead) return; if (e.key === "ArrowRight") { step(1); e.preventDefault(); } if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); } }}>
           <div className="legend">
-            <span><i className="sw before" />חלון לפני · {windows.before[0]}–{windows.before[1]} s</span>
-            <span><i className="sw after" />חלון אחרי · {windows.after[0]}–{windows.after[1]} s</span>
-            <span className="legend-hint">{canRead ? "לחצו על נקודה בגרף כדי לשמור קריאה" : "ציר זמן משותף · שניות מתחילת ההרצה"}</span>
+            <span><i className="sw before" />חלון לפני · שניות <bdi dir="ltr">{windows.before[0]}–{windows.before[1]}</bdi></span>
+            <span><i className="sw after" />חלון אחרי · שניות <bdi dir="ltr">{windows.after[0]}–{windows.after[1]}</bdi></span>
+            <span className="legend-hint">{canRead ? "גררו על הגרף כדי לבחור שנייה, ואז שמרו קריאה" : "ציר זמן משותף · שניות מתחילת ההרצה"}</span>
           </div>
           {keys.map((k, i) => (
             <Chart key={k} name={v.series[k].name} unit={v.series[k].unit} points={v.series[k].points}
                    duration={ex.duration} visibleT={v.visible_t} windows={windows} color={COLORS[i % 3]}
-                   clickable={canRead} onPick={(t) => act(api.reading(v.id, k, t))}
+                   cursor={cur} onCursor={canRead ? setCursor : undefined}
                    runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
           ))}
           <div className="xaxis" dir="ltr">
             {Array.from({ length: Math.floor((ex.duration - 1) / (ex.duration > 50 ? 10 : 5)) + 1 }, (_, i) => i * (ex.duration > 50 ? 10 : 5)).map((t) => (
               <span key={t} style={{ left: `${((8 + (t / ex.duration) * 664) / 680) * 100}%` }}>{t}</span>
             ))}
-            <span style={{ left: "98.8%" }}>{ex.duration} s</span>
+            <span style={{ left: "98.8%" }}>{ex.duration} ש׳</span>
           </div>
         </div>
+        {canRead && cur !== null && keys.length > 0 && (
+          <div className="panel cursor-bar" aria-label="סמן קריאה">
+            <div className="cb-time" dir="ltr">
+              <button className="cb-step" aria-label="שנייה אחורה" onClick={() => step(-1)}>−1</button>
+              <div className="cb-t"><span className="muted sm">שנייה</span><b>{cur}</b></div>
+              <button className="cb-step" aria-label="שנייה קדימה" onClick={() => step(1)}>+1</button>
+            </div>
+            <div className="cb-k">שמירת<br />קריאה</div>
+            <div className="cb-save">
+              {keys.map((k) => {
+                const p = valueAt(k);
+                return (
+                  <button key={k} className="cb-btn" aria-label={`שמרו קריאה: ${v.series[k].name} בשנייה ${cur}`} onClick={() => act(api.reading(v.id, k, cur))}>
+                    <span>{v.series[k].name}</span>
+                    <bdi dir="ltr" className="cb-val">{!p ? "—" : p.value === null ? "חסר" : `${fmt(p.value)} ${v.series[k].unit}`}</bdi>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <Tray v={v} act={act} />
       </section>
     </>
@@ -248,6 +301,12 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
         <div className="mentor-title">מנטור</div>
         <span className="muted sm">המורה רואה את השיחה</span>
       </div>
+      {v.state !== "CLOSED" && (
+        <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand}
+                onClick={() => act(api.hand(v.id, !v.hand))}>
+          <span aria-hidden="true">✋</span> {v.hand ? "המורה בדרך · לחצו לביטול" : "צריכים את המורה"}
+        </button>
+      )}
 
       {hyp && v.state !== "HYPOTHESIZE" && (
         <div className="box">

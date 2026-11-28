@@ -10,11 +10,13 @@ const W = 680, H = 110, X0 = 8, X1 = 672, Y0 = 8, Y1 = 102;
 type Props = {
   name: string; unit: string; points: Point[]; duration: number; visibleT: number;
   windows: { before: [number, number]; after: [number, number] };
-  color: string; clickable: boolean; onPick: (t: number) => void;
+  color: string;
+  /** Reading cursor (seconds). Dragging on the chart moves it; nothing is saved until the student taps "save". */
+  cursor: number | null; onCursor?: (t: number) => void;
   runs?: { from: number; label: string }[];
 };
 
-export function Chart({ name, unit, points, duration, visibleT, windows, color, clickable, onPick, runs = [] }: Props) {
+export function Chart({ name, unit, points, duration, visibleT, windows, color, cursor, onCursor, runs = [] }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const vals = points.map((p) => p.value).filter((v): v is number => v !== null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -47,13 +49,18 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
   const nowQuality = last?.quality ?? "ok";
   const gaps = points.filter((p) => p.value === null);
 
-  function pick(e: React.MouseEvent) {
-    if (!clickable || !ref.current) return;
+  // Drag (finger or mouse) to move the cursor; the value bubble shows what would be saved.
+  const dragging = useRef(false);
+  function move(e: React.PointerEvent) {
+    if (!onCursor || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
     const t = Math.round(((px - X0) / (X1 - X0)) * duration);
-    if (t >= 0 && t <= visibleT) onPick(t);
+    onCursor(Math.max(0, Math.min(visibleT, t)));
   }
+  const atCur = cursor !== null && cursor >= 0 && cursor <= visibleT ? points.find((p) => p.t === cursor) : undefined;
+  const curText = atCur ? (atCur.value === null ? "חסר" : `${fmt(atCur.value)} ${unit}`) : "";
+  const curLeft = cursor !== null ? (x(cursor) / W) * 100 : 0;
 
   return (
     <div className="strip">
@@ -70,8 +77,15 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
         {runs.map((r) => (
           <span key={r.label} className="runlab" style={{ left: `${((X0 + (r.from / duration) * (X1 - X0)) / W) * 100 + 1}%` }}>{r.label}</span>
         ))}
+        {atCur && (
+          <span className={`cur-bubble ${curLeft > 80 ? "edge-r" : curLeft < 20 ? "edge-l" : ""}`} dir="ltr"
+                style={{ left: `${curLeft}%` }}>{curText}</span>
+        )}
         <svg ref={ref} style={{ direction: "ltr" }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
-             className={clickable ? "clickable" : ""} onClick={pick} role="img" aria-label={`${name} לאורך זמן`}>
+             className={onCursor ? "draggable" : ""} role="img" aria-label={`${name} לאורך זמן`}
+             onPointerDown={(e) => { if (!onCursor) return; dragging.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); move(e); }}
+             onPointerMove={(e) => { if (dragging.current) move(e); }}
+             onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}>
           <rect x={x(windows.before[0])} y={Y0 - 4} width={x(windows.before[1]) - x(windows.before[0])} height={Y1 - Y0 + 8} fill="var(--win-before)" />
           <rect x={x(windows.after[0])} y={Y0 - 4} width={x(windows.after[1]) - x(windows.after[0])} height={Y1 - Y0 + 8} fill="var(--win-after)" />
           {gaps.map((g) => (
@@ -85,6 +99,13 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
             <polyline key={i} points={s.pts} fill="none" stroke={s.stale ? "var(--muted)" : color}
                       strokeWidth={2.5} strokeDasharray={s.stale ? "6 5" : undefined} vectorEffect="non-scaling-stroke" />
           ))}
+          {atCur && (
+            <line x1={x(cursor!)} y1={0} x2={x(cursor!)} y2={H} stroke="var(--primary)" strokeWidth={3}
+                  vectorEffect="non-scaling-stroke" />
+          )}
+          {atCur && atCur.value !== null && (
+            <circle cx={x(cursor!)} cy={y(atCur.value)} r={4} fill="var(--primary)" />
+          )}
           {visibleT >= 0 && (
             <line x1={x(visibleT)} y1={2} x2={x(visibleT)} y2={Y1} stroke="var(--text)" strokeWidth={1.5}
                   strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
@@ -103,6 +124,6 @@ export function fmt(v: number): string {
 
 export function qualityLabel(q: string, age: number): string {
   if (q === "missing") return "חסר";
-  if (q === "stale") return `ישן · ${age} s`;
+  if (q === "stale") return `ישן · ${age} ש׳`;
   return "ok";
 }

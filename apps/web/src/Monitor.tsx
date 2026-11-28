@@ -61,7 +61,7 @@ export function Monitor({ id }: { id: string }) {
       <div className="t-wrap">
         <section className="panel t-lesson">
           <div><div className="muted sm">שניות נתונים</div><div className="t-ex">{m.samples}</div></div>
-          <div><div className="muted sm">מסגרת אחרונה</div><div className="t-ex">{m.seconds_since_frame ?? "—"} s</div></div>
+          <div><div className="muted sm">מסגרת אחרונה</div><div className="t-ex">{m.seconds_since_frame ?? "—"} שניות</div></div>
           <div><div className="muted sm">מספר רץ אחרון</div><div className="t-ex" dir="ltr">{m.last_seq ?? "—"}</div></div>
           <div><div className="muted sm">פערים · כפילויות</div><div className="t-ex">{m.gaps} · {m.duplicates}</div></div>
           <div className="muted sm">סוכן: {String(m.agent.agent_version ?? "—")} · שעון מסונכרן: {m.agent.clock_synced ? "כן" : "לא ידוע"} · בתור: {String(m.agent.offline_buffer ?? 0)}</div>
