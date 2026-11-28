@@ -247,13 +247,13 @@ async function backgroundGroups(code) {
   await click('text=עברו לנימוק', 900);
 
   await say('נימוק', 'כותבים נימוק ומסמנים על אילו קריאות הוא מבוסס.', { ring: '#reason' });
-  for (const c of await p.locator('.cite input').all()) await click(c, 200);
+  for (const c of await p.locator('.cite-chip:not(.on)').all()) await click(c, 200);
   await type('#reason', 'המהירות ירדה כי התדר ירד', 45);
   await click('text=שלחו נימוק', 1300);
   await say('הכוונה, לא תשובה', 'מנוע האבחון מזהה שהקריאות לא תומכות בנימוק, ומחזיר את הקבוצה לבדוק. המורה תראה במסך שלה את התפיסה השגויה.', { ring: '.note.warn' });
   await click('text=עברו לנימוק', 900);
   await click('.mentor >> text=מומנט העומס השתנה', 600);
-  for (const c of await p.locator('.cite input').all()) { if (!(await c.isChecked())) await click(c, 200); }
+  for (const c of await p.locator('.cite-chip:not(.on)').all()) await click(c, 200);
   await type('#reason', 'תדר היציאה נשאר 50 Hz והמומנט עלה מ־0.65 ל־1.55', 35);
   await click('text=שלחו נימוק', 1400);
   await say('בדיקה חוזרת', 'נימוק נכון לא מסיים את התרגיל. ההקלטה ממשיכה, והקבוצה בודקת שהמסקנה מחזיקה גם בחלון חדש.', {});

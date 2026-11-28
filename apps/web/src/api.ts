@@ -26,11 +26,14 @@ export type View = {
   mentor: string;
   feedback: { outcome: string; message: string; passed: boolean } | null;
   theory_answer: { choice: number; correct: boolean } | null;
-  prediction: { directions: Record<string, string>; text: string } | null;
+  prediction: { directions: Record<string, string>; text: string; sketch?: Record<string, [number, number][]> } | null;
   hypothesis: string | null;
   exit_answer: string | null;
   hand: boolean;
   held: boolean;
+  glossary: { term: string; def: string }[];
+  summary: { cause: string; decisive: string[]; prediction_checks: { channel: string; predicted: string; actual: string; match: boolean }[];
+             attempts: number; hints: number; tip: string } | null;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
 export type TeacherExercise = ExerciseItem & { title: string; subtitle: string };
@@ -153,8 +156,8 @@ export const api = {
   get: (id: string) => call<View>("GET", `/sessions/${id}`),
   advance: (id: string) => call<View>("POST", `/sessions/${id}/advance`),
   theory: (id: string, choice: number) => call<View>("POST", `/sessions/${id}/theory`, { choice }),
-  predict: (id: string, directions: Record<string, string>, text: string) =>
-    call<View>("POST", `/sessions/${id}/prediction`, { directions, text }),
+  predict: (id: string, directions: Record<string, string>, text: string, sketch: Record<string, [number, number][]> = {}) =>
+    call<View>("POST", `/sessions/${id}/prediction`, { directions, text, sketch }),
   hypothesis: (id: string, code: string) => call<View>("POST", `/sessions/${id}/hypothesis`, { code }),
   open: (id: string, key: string, expectation: string) =>
     call<View>("POST", `/sessions/${id}/channels/${key}/open`, { expectation }),

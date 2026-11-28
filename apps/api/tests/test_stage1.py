@@ -122,6 +122,11 @@ def test_ex01_supported_path_to_closed(recs):
     s.advance()
     s.submit_exit("כן, ההחלקה גדלה כשהעומס עולה")
     assert s.state == "CLOSED"
+    # Wrap-up for the group (UI plan, item 17): the prediction is checked against the recording.
+    summ = s.student_view()["summary"]
+    assert summ["cause"] and len(summ["decisive"]) == 3 and summ["attempts"] == 1
+    checks = {c["channel"]: c for c in summ["prediction_checks"]}
+    assert all(c["match"] for c in checks.values()), checks
 
 
 def test_ex01_frequency_hypothesis_gets_redirect_and_loops(recs):

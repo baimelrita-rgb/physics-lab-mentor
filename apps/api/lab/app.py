@@ -184,6 +184,7 @@ class Choice(BaseModel):
 class Prediction(BaseModel):
     directions: dict[str, str] = {}
     text: str = ""
+    sketch: dict[str, list] = {}
 
 
 class Code(BaseModel):
@@ -884,7 +885,7 @@ def theory(sid: str, body: Choice):
 
 @app.post("/api/sessions/{sid}/prediction")
 def prediction(sid: str, body: Prediction):
-    return _run(sid, lambda s: s.submit_prediction(body.directions, body.text))
+    return _run(sid, lambda s: s.submit_prediction(body.directions, body.text, body.sketch))
 
 
 @app.post("/api/sessions/{sid}/hypothesis")

@@ -42,6 +42,13 @@ def exercise_number(exercise_id: str) -> str:
     return f"תרגיל {int(exercise_id.split('-')[-1])}"
 
 
+def _sketch_direction(pts: list, stop_s: float) -> str:
+    before = [y for t, y in pts if t < stop_s] or [pts[0][1]]
+    after = [y for t, y in pts if t >= stop_s] or [pts[-1][1]]
+    d = sum(after) / len(after) - sum(before) / len(before)
+    return "up" if d > 0.1 else "down" if d < -0.1 else "same"
+
+
 class GuardError(Exception):
     """A transition or action that the current state does not allow (STATE_GUARD_FAILED)."""
 
@@ -223,13 +230,34 @@ class Session:
         self._log("theory.answered", choice=choice, correct=ok)
         return ok
 
-    def submit_prediction(self, directions: dict[str, str], text: str = ""):
+    def submit_prediction(self, directions: dict[str, str], text: str = "", sketch: dict | None = None):
+        """Directions per channel, and optionally a finger sketch per channel (UI plan, item 14):
+        [[t, y], ...] with t in seconds and y from 0 (low) to 1 (high). A sketch without a direction
+        gives the direction itself: the level after the stop point against the level before it."""
         self._require("PREDICT")
         allowed = set(self.ex["predict"]["channels"])
         clean = {k: v for k, v in directions.items() if k in allowed and v in ("up", "down", "same")}
+        sketches = {}
+        for k, pts in (sketch or {}).items():
+            if k not in allowed or not isinstance(pts, list):
+                continue
+            ok = []
+            for p in pts[:120]:
+                try:
+                    t, y = float(p[0]), float(p[1])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if 0 <= t <= self.recording.duration and 0 <= y <= 1:
+                    ok.append([round(t, 2), round(y, 3)])
+            if len(ok) >= 2:
+                sketches[k] = sorted(ok)
+                if k not in clean:
+                    clean[k] = _sketch_direction(sketches[k], self.ex["stop_s"])
         if not clean and not text.strip():
             raise GuardError("empty prediction")
         self.prediction = {"directions": clean, "text": text.strip()[:300]}
+        if sketches:
+            self.prediction["sketch"] = sketches
         self._log("prediction.submitted", **self.prediction)
 
     def choose_hypothesis(self, code: str):
@@ -397,6 +425,39 @@ class Session:
         return [{"t": t, **{k: v for k, v in self._point(channel, t).items() if k in ("value", "quality", "age_s")}}
                 for t in range(0, upto + 1)]
 
+    def summary(self) -> dict | None:
+        """Short wrap-up for the group once the exercise is done (UI plan, item 17)."""
+        if self.state != "CLOSED":
+            return None
+        idx = content.channel_index()
+        win = self.ex["windows"]
+
+        def mean(ch, w):
+            vals = [self._point(ch, t)["value"] for t in range(w[0], min(w[1], self.recording.duration) + 1)]
+            vals = [v for v in vals if v is not None]
+            return sum(vals) / len(vals) if vals else None
+
+        checks = []
+        for ch, said in ((self.prediction or {}).get("directions") or {}).items():
+            a, b = mean(ch, win["before"]), mean(ch, win["after"])
+            if a is None or b is None:
+                continue
+            span = max(abs(a), 1e-9)
+            real = "up" if (b - a) / span > 0.02 else "down" if (b - a) / span < -0.02 else "same"
+            checks.append({"channel": idx[ch]["name"], "predicted": said, "actual": real, "match": said == real})
+        passed = next((a for a in self.attempts if a.get("passed")), None)
+        decisive = [f"{r['name']} בשנייה {r['t']}" for r in self.readings if passed and r["id"] in passed.get("cited", [])]
+        if len([a for a in self.attempts if not a.get("passed")]) >= 1:
+            tip = "בפעם הבאה: לפני שליחת נימוק, בדקו שיש לכם קריאה לפני השינוי וקריאה אחריו באותו ערוץ."
+        elif self.hints_used >= 2:
+            tip = "בפעם הבאה: נסו לפתוח עוד ערוץ ולבדוק אותו לפני שמבקשים רמז."
+        elif checks and not all(c["match"] for c in checks):
+            tip = "בפעם הבאה: חזרו לתחזית שלכם בסוף, ושאלו מה הניח הניחוש שלא התקיים."
+        else:
+            tip = "בפעם הבאה: נסו לנבא מראש גם ערוץ שני שיכול להבדיל בין ההשערות."
+        return {"cause": content.exercises()["hypotheses"].get(self.hypothesis, ""), "decisive": decisive,
+                "prediction_checks": checks, "attempts": len(self.attempts), "hints": self.hints_used, "tip": tip}
+
     def student_view(self) -> dict:
         ex, upto = self.ex, self.visible_t()
         idx = content.channel_index()
@@ -439,6 +500,8 @@ class Session:
                       "sources": self.hint_sources},
             "note_from_teacher": self.teacher_message,
             "hand": bool(self.hand_at),
+            "summary": self.summary(),
+            "glossary": content.glossary(),
             "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,
             "mentor_reply": self.mentor_reply,
             "can_ask": self.allow_ask and self.state in HINT_STATES,

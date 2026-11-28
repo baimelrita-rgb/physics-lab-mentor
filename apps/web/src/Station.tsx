@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type View } from "./api";
 import { Chart, fmt, qualityLabel } from "./Chart";
+import { EnergyPath, EnergyStrip } from "./EnergyPath";
 
 const COLORS = ["#15191E", "#1E4FA8", "#C2570C"];
 const DIRS: [string, string][] = [["up", "עולה"], ["down", "יורד"], ["same", "לא משתנה"]];
+const DIR_LABEL: Record<string, string> = Object.fromEntries(DIRS);
 const EXPECT: [string, string][] = [["up", "יעלה"], ["down", "ירד"], ["same", "לא ישתנה"], ["unsure", "לא בטוח"]];
 const READING_STATES = ["HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"];
 const HINT_STATES = READING_STATES;
@@ -87,13 +89,14 @@ export function Station({ id }: { id: string }) {
 
       <nav className="stepper" aria-label="שלבי התרגיל">
         {v.steps.map((label, i) => (
-          <div key={label} className={`step ${i === v.step ? "cur" : i < v.step ? "done" : ""}`}>
+          <div key={label} className={`step ${i === v.step ? "cur" : i < v.step ? "done" : ""}`} aria-current={i === v.step ? "step" : undefined}>
             <span className="step-n">{i + 1}</span><span>{label}</span>
           </div>
         ))}
         <div className="step-ex">{ex.number}</div>
       </nav>
 
+      <div className="sr-only" aria-live="polite">{`שלב ${v.step + 1} מתוך ${v.steps.length}: ${v.steps[v.step]}.${v.paused ? " המורה השהה את העבודה." : ""}${v.held ? " עוצרים לדיון." : ""}${v.state === "OBSERVE" && v.visible_t >= ex.stop_s ? " ההקלטה הגיעה לרגע העצירה." : ""}`}</div>
       {offline && <div className="offline" role="alert">מתחבר מחדש לשרת… העבודה שלכם שמורה.</div>}
       {v.paused && <div className="paused">המורה השהה את העבודה. המתינו להוראות.</div>}
       {v.held && !v.paused && <div className="held">כל הכבוד, הגעתם לנקודת הדיון. המורה עוצרת כאן את הכיתה: חשבו מה תגידו, ובקרוב ממשיכים.</div>}
@@ -121,6 +124,7 @@ function Theory({ v, act }: P) {
   return (
     <section className="panel center theory">
       <div className="lead">{ex.number}</div>
+      <EnergyPath />
       <div className="cards">
         {ex.cards.map((c) => (
           <article key={c.id} className={`kcard ${hl === c.id ? "hl" : ""}`}>
@@ -131,9 +135,10 @@ function Theory({ v, act }: P) {
           </article>
         ))}
       </div>
+      <Glossary items={v.glossary} />
       <div className="check">
         <div className="check-q">שאלת הבנה: {ex.check.question}</div>
-        <div className="chips">
+        <div className="chips answers">
           {ex.check.choices.map((c, i) => (
             <button key={c} className={`chip-btn ${v.theory_answer?.choice === i ? "sel" : ""}`}
                     onClick={() => act(api.theory(v.id, i))}>{c}</button>
@@ -149,11 +154,60 @@ function Theory({ v, act }: P) {
   );
 }
 
+function sketchDirection(pts: [number, number][], stop: number): string {
+  const before = pts.filter(([t]) => t < stop).map(([, y]) => y);
+  const after = pts.filter(([t]) => t >= stop).map(([, y]) => y);
+  if (!before.length || !after.length) return "";
+  const d = after.reduce((a, b) => a + b, 0) / after.length - before.reduce((a, b) => a + b, 0) / before.length;
+  return d > 0.1 ? "up" : d < -0.1 ? "down" : "same";
+}
+
+/** Draw the expected curve with a finger (UI plan, item 14). Time runs left to right like the graphs. */
+function SketchPad({ duration, stop, pts, onChange }: { duration: number; stop: number; pts: [number, number][]; onChange: (p: [number, number][]) => void }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const drawing = useRef(false);
+  const W = 680, H = 120, X0 = 8, X1 = 672, Y0 = 10, Y1 = 110;
+  const at = (e: React.PointerEvent): [number, number] => {
+    const r = ref.current!.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W, py = ((e.clientY - r.top) / r.height) * H;
+    const t = Math.max(0, Math.min(duration, ((px - X0) / (X1 - X0)) * duration));
+    const y = Math.max(0, Math.min(1, (Y1 - py) / (Y1 - Y0)));
+    return [Math.round(t * 10) / 10, Math.round(y * 1000) / 1000];
+  };
+  const x = (t: number) => X0 + (t / duration) * (X1 - X0);
+  return (
+    <svg ref={ref} className="sketch" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ direction: "ltr" }}
+         role="img" aria-label="ציור התחזית: גררו אצבע משמאל לימין"
+         onPointerDown={(e) => { drawing.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); onChange([at(e)]); }}
+         onPointerMove={(e) => {
+           if (!drawing.current) return;
+           const p = at(e);
+           // keep one value per moment in time, left to right
+           onChange([...pts.filter(([t]) => Math.abs(t - p[0]) > duration / 120), p].sort((a, b) => a[0] - b[0]));
+         }}
+         onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }}>
+      <rect x={X0} y={Y0} width={X1 - X0} height={Y1 - Y0} fill="#FAFBFC" stroke="var(--border)" />
+      <line x1={x(stop)} x2={x(stop)} y1={Y0} y2={Y1} stroke="var(--primary)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+      {pts.length > 1 && <polyline points={pts.map(([t, y]) => `${x(t)},${Y1 - y * (Y1 - Y0)}`).join(" ")} fill="none"
+                                   stroke="#8A63D2" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+    </svg>
+  );
+}
+
 function Predict({ v, act }: P) {
   const [dirs, setDirs] = useState<Record<string, string>>(v.prediction?.directions ?? {});
   const [text, setText] = useState(v.prediction?.text ?? "");
+  const [sketch, setSketch] = useState<Record<string, [number, number][]>>(v.prediction?.sketch ?? {});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const ex = v.exercise;
+  const draw = (k: string, p: [number, number][]) => {
+    setSketch({ ...sketch, [k]: p });
+    const d = sketchDirection(p, ex.stop_s);
+    if (d && !touched[k]) setDirs((cur) => ({ ...cur, [k]: d }));     // the drawing picks the direction
+  };
   const submit = async () => {
-    await act(api.predict(v.id, dirs, text));
+    const drawn = Object.fromEntries(Object.entries(sketch).filter(([, p]) => p.length > 1));
+    await act(api.predict(v.id, dirs, text, drawn));
     await act(api.advance(v.id));
   };
   return (
@@ -161,13 +215,23 @@ function Predict({ v, act }: P) {
       <div className="lead">תחזית</div>
       <p className="prompt">{v.mentor}</p>
       {v.exercise.predict_channels.map((c) => (
-        <div key={c.key} className="pred-row">
-          <span className="pred-name">{c.name}</span>
-          <div className="chips">
-            {DIRS.map(([k, label]) => (
-              <button key={k} className={`chip-btn ${dirs[c.key] === k ? "sel" : ""}`}
-                      onClick={() => setDirs({ ...dirs, [c.key]: k })}>{label}</button>
-            ))}
+        <div key={c.key} className="pred-block">
+          <div className="pred-row">
+            <span className="pred-name">{c.name}</span>
+            <div className="chips">
+              {DIRS.map(([k, label]) => (
+                <button key={k} className={`chip-btn ${dirs[c.key] === k ? "sel" : ""}`}
+                        onClick={() => { setDirs({ ...dirs, [c.key]: k }); setTouched({ ...touched, [c.key]: true }); }}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="sketch-wrap">
+            <div className="sketch-k muted sm">
+              <span>ציירו באצבע מה יקרה ל{c.name} לאורך ההקלטה (לא חובה). הקו המקווקו = רגע העצירה.</span>
+              {(sketch[c.key]?.length ?? 0) > 1 && <button className="secondary auto sm-btn" onClick={() => setSketch({ ...sketch, [c.key]: [] })}>נקו ציור</button>}
+            </div>
+            <SketchPad duration={ex.duration} stop={ex.stop_s} pts={sketch[c.key] ?? []} onChange={(p) => draw(c.key, p)} />
+            <div className="sketch-axis muted sm" dir="ltr"><span>שנייה 0</span><span>שנייה {ex.duration}</span></div>
           </div>
         </div>
       ))}
@@ -228,12 +292,16 @@ function Investigate({ v, act }: P) {
           <div className="legend">
             <span><i className="sw before" />חלון לפני · שניות <bdi dir="ltr">{windows.before[0]}–{windows.before[1]}</bdi></span>
             <span><i className="sw after" />חלון אחרי · שניות <bdi dir="ltr">{windows.after[0]}–{windows.after[1]}</bdi></span>
+            {v.prediction?.sketch && Object.keys(v.prediction.sketch).some((k) => keys.includes(k)) && (
+              <span><i className="sw sketch-sw" />התחזית שציירתם</span>
+            )}
             <span className="legend-hint">{canRead ? "גררו על הגרף כדי לבחור שנייה, ואז שמרו קריאה" : "ציר זמן משותף · שניות מתחילת ההרצה"}</span>
           </div>
+          <EnergyStrip open={v.groups.filter((g) => g.channels.some((c) => c.open)).map((g) => g.id)} />
           {keys.map((k, i) => (
             <Chart key={k} name={v.series[k].name} unit={v.series[k].unit} points={v.series[k].points}
                    duration={ex.duration} visibleT={v.visible_t} windows={windows} color={COLORS[i % 3]}
-                   cursor={cur} onCursor={canRead ? setCursor : undefined}
+                   cursor={cur} onCursor={canRead ? setCursor : undefined} sketch={v.prediction?.sketch?.[k]}
                    runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
           ))}
           <div className="xaxis" dir="ltr">
@@ -291,8 +359,10 @@ function Tray({ v, act }: P) {
 
 function Mentor({ v, act, error }: P & { error: string | null }) {
   const ex = v.exercise;
+  const draftKey = `lm-draft-${v.id}`;
   const [cited, setCited] = useState<string[]>([]);
-  const [text, setText] = useState("");
+  const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
+  const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
   const hyp = ex.hypotheses.find((h) => h.code === v.hypothesis);
   const hintsLeft = v.hints.quota - v.hints.used;
 
@@ -357,18 +427,22 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
 
       {v.state === "REASON" && (
         <div className="stack">
-          <div className="muted sm">צטטו קריאות (לפחות שתיים)</div>
-          <div className="cite-list">
-            {v.readings.map((r) => (
-              <label key={r.id} className="cite">
-                <input type="checkbox" checked={cited.includes(r.id)}
-                       onChange={(e) => setCited(e.target.checked ? [...cited, r.id] : cited.filter((c) => c !== r.id))} />
-                {r.name} · <span dir="ltr">{r.value === null ? "חסר" : `${fmt(r.value)} ${r.unit}`}</span> · ש׳ {r.t}
-              </label>
-            ))}
+          <div className="muted sm">על אילו קריאות הנימוק נשען? (לפחות שתיים · {cited.length} נבחרו)</div>
+          <div className="cite-chips" role="group" aria-label="קריאות לנימוק">
+            {v.readings.map((r) => {
+              const on = cited.includes(r.id);
+              return (
+                <button key={r.id} className={`cite-chip ${on ? "on" : ""}`} aria-pressed={on}
+                        onClick={() => setCited(on ? cited.filter((c) => c !== r.id) : [...cited, r.id])}>
+                  <span aria-hidden="true">{on ? "✓" : "+"}</span> {r.name} · <bdi dir="ltr">{r.value === null ? "חסר" : `${fmt(r.value)} ${r.unit}`}</bdi> · שנייה {r.t}
+                </button>
+              );
+            })}
           </div>
           <label className="field-label" htmlFor="reason">נימוק (עד 300 תווים)</label>
-          <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ומתי?" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ומתי?" value={text} onChange={(e) => setText(e.target.value)}
+                    onFocus={(e) => { const el = e.currentTarget; setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 300); }} />
+          <div className="muted sm">הטיוטה נשמרת בטאבלט גם אם הדף נסגר.</div>
           <button className="primary big" onClick={() => act(api.reason(v.id, text, cited))}>שלחו נימוק</button>
         </div>
       )}
@@ -378,9 +452,23 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
       {v.state === "EXIT" && <ExitForm v={v} act={act} />}
 
       {v.state === "CLOSED" && (
-        <div className="stack">
-          <div className="note ok">התרגיל הושלם.</div>
-          <div className="muted sm">נאספו {v.readings.length} קריאות · נעשה שימוש ב־{v.hints.used} רמזים</div>
+        <div className="stack summary">
+          <div className="note ok"><b>סיימתם את התרגיל.</b></div>
+          {v.summary && <>
+            <div className="sum-row"><span className="muted sm">מה גיליתם</span><b>{v.summary.cause}</b></div>
+            {v.summary.decisive.length > 0 && (
+              <div className="sum-row"><span className="muted sm">הראיות שהכריעו</span><span>{v.summary.decisive.join(" · ")}</span></div>
+            )}
+            {v.summary.prediction_checks.length > 0 && (
+              <div className="sum-row"><span className="muted sm">התחזית שלכם מול מה שקרה</span>
+                {v.summary.prediction_checks.map((c) => (
+                  <span key={c.channel}>{c.match ? "✓" : "✗"} {c.channel}: ניבאתם ״{DIR_LABEL[c.predicted]}״, ובפועל ״{DIR_LABEL[c.actual]}״</span>
+                ))}
+              </div>
+            )}
+            <div className="sum-row"><span className="muted sm">הדרך</span><span>{v.summary.attempts} ניסיונות נימוק · {v.summary.hints} רמזים · {v.readings.length} קריאות</span></div>
+            <div className="note">{v.summary.tip}</div>
+          </>}
         </div>
       )}
 
@@ -454,3 +542,13 @@ const ERRORS: Record<string, string> = {
   "empty question": "כתבו שאלה קודם.",
 };
 function translate(e: string) { return ERRORS[e] ?? e; }
+
+function Glossary({ items }: { items: { term: string; def: string }[] }) {
+  if (!items?.length) return null;
+  return (
+    <details className="glossary">
+      <summary>מילון מונחים</summary>
+      <dl>{items.map((x) => <div key={x.term}><dt>{x.term}</dt><dd>{x.def}</dd></div>)}</dl>
+    </details>
+  );
+}

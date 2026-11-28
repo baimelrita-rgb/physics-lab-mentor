@@ -28,6 +28,12 @@ def channels() -> dict:
 
 
 @lru_cache
+def glossary() -> list[dict]:
+    f = CONTENT / "glossary.yaml"
+    return _load("glossary.yaml")["terms"] if f.exists() else []
+
+
+@lru_cache
 def channel_index() -> dict[str, dict]:
     out = {}
     for g in channels()["groups"]:

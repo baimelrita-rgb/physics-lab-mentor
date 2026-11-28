@@ -13,10 +13,12 @@ type Props = {
   color: string;
   /** Reading cursor (seconds). Dragging on the chart moves it; nothing is saved until the student taps "save". */
   cursor: number | null; onCursor?: (t: number) => void;
+  /** The group's own finger sketch from the prediction step, y from 0 (low) to 1 (high). */
+  sketch?: [number, number][];
   runs?: { from: number; label: string }[];
 };
 
-export function Chart({ name, unit, points, duration, visibleT, windows, color, cursor, onCursor, runs = [] }: Props) {
+export function Chart({ name, unit, points, duration, visibleT, windows, color, cursor, onCursor, sketch, runs = [] }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const vals = points.map((p) => p.value).filter((v): v is number => v !== null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -82,7 +84,7 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
                 style={{ left: `${curLeft}%` }}>{curText}</span>
         )}
         <svg ref={ref} style={{ direction: "ltr" }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
-             className={onCursor ? "draggable" : ""} role="img" aria-label={`${name} לאורך זמן`}
+             className={onCursor ? "draggable" : ""} role="img" aria-label={describe(name, unit, points, visibleT)}
              onPointerDown={(e) => { if (!onCursor) return; dragging.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); move(e); }}
              onPointerMove={(e) => { if (dragging.current) move(e); }}
              onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}>
@@ -95,6 +97,10 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
           {runs.slice(1).map((r) => (
             <line key={r.from} x1={x(r.from - 0.5)} y1={Y0 - 4} x2={x(r.from - 0.5)} y2={Y1} stroke="var(--muted)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
           ))}
+          {sketch && sketch.length > 1 && (
+            <polyline points={sketch.map(([t, v]) => `${x(t)},${Y1 - v * (Y1 - Y0)}`).join(" ")} fill="none"
+                      stroke="#8A63D2" strokeWidth={2.5} strokeDasharray="7 5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          )}
           {segs.map((s, i) => (
             <polyline key={i} points={s.pts} fill="none" stroke={s.stale ? "var(--muted)" : color}
                       strokeWidth={2.5} strokeDasharray={s.stale ? "6 5" : undefined} vectorEffect="non-scaling-stroke" />
@@ -126,4 +132,14 @@ export function qualityLabel(q: string, age: number): string {
   if (q === "missing") return "חסר";
   if (q === "stale") return `ישן · ${age} ש׳`;
   return "ok";
+}
+
+/** What a screen reader says for a graph: first and last value, and where it changed most. */
+function describe(name: string, unit: string, points: Point[], upto: number): string {
+  const pts = points.filter((p) => p.value !== null && p.t <= upto) as { t: number; value: number }[];
+  if (pts.length < 2) return `${name}: אין עדיין נתונים`;
+  let jump = 1;
+  for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i].value - pts[i - 1].value) > Math.abs(pts[jump].value - pts[jump - 1].value)) jump = i;
+  const a = pts[0], b = pts[pts.length - 1];
+  return `${name}: בשנייה ${a.t} ${fmt(a.value)} ${unit}, בשנייה ${b.t} ${fmt(b.value)} ${unit}. השינוי הגדול ביותר סביב שנייה ${pts[jump].t}.`;
 }
