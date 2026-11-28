@@ -160,7 +160,7 @@ async function backgroundGroups(code) {
   await click('text=הכנת שיעור חדש', 1000);
 
   await say('אשף בחמישה צעדים', 'האשף מוביל מבחירת כיתה ועד פתיחת השיעור. עם ברירות המחדל זה לוקח פחות משתי דקות.', { ring: '.stepper', point: false });
-  await type('input[placeholder="למשל י׳2"]', CLASS, 70);
+  await click(`.prep-row .chip-btn:has-text("${CLASS}")`, 600);   // existing classes are offered as chips
   const n = p.locator('input[type=number]');
   await click(n, 150); await p.keyboard.press('Control+A'); await p.keyboard.type('4', { delay: 80 });
   await say('צעד 1 · כיתה ועמדות', 'בוחרים כיתה, תאריך ומספר קבוצות. העמדה מוצגת עם הרכיבים שלה. כרגע היא עובדת עם הקלטות.', { ring: '.picker-list' });
@@ -247,13 +247,13 @@ async function backgroundGroups(code) {
   await click('text=עברו לנימוק', 900);
 
   await say('נימוק', 'כותבים נימוק ומסמנים על אילו קריאות הוא מבוסס.', { ring: '#reason' });
-  for (const c of await p.locator('.cite-chip:not(.on)').all()) await click(c, 200);
+  for (const c of await p.locator('.cite-chip').all()) { if (!(await c.getAttribute('class')).includes(' on')) await click(c, 200); }
   await type('#reason', 'המהירות ירדה כי התדר ירד', 45);
   await click('text=שלחו נימוק', 1300);
   await say('הכוונה, לא תשובה', 'מנוע האבחון מזהה שהקריאות לא תומכות בנימוק, ומחזיר את הקבוצה לבדוק. המורה תראה במסך שלה את התפיסה השגויה.', { ring: '.note.warn' });
   await click('text=עברו לנימוק', 900);
   await click('.mentor >> text=מומנט העומס השתנה', 600);
-  for (const c of await p.locator('.cite-chip:not(.on)').all()) await click(c, 200);
+  for (const c of await p.locator('.cite-chip').all()) { if (!(await c.getAttribute('class')).includes(' on')) await click(c, 200); }
   await type('#reason', 'תדר היציאה נשאר 50 Hz והמומנט עלה מ־0.65 ל־1.55', 35);
   await click('text=שלחו נימוק', 1400);
   await say('בדיקה חוזרת', 'נימוק נכון לא מסיים את התרגיל. ההקלטה ממשיכה, והקבוצה בודקת שהמסקנה מחזיקה גם בחלון חדש.', {});
