@@ -4,15 +4,16 @@ import { fmt } from "./Chart";
 import qrcode from "qrcode-generator";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
+  "סכנה בעמדה": ["#A12B2B", "#fff"], "פנייה רגישה": ["#A12B2B", "#fff"],
   "בטיחות": ["#A12B2B", "#FFFFFF"], "יד מורמת": ["#1E4FA8", "#FFFFFF"], "תקוע": ["#FDECEC", "#A12B2B"], "רמז 3": ["#FFF1E0", "#9A4A06"], "הושלם": ["#E7F4E8", "#2E6B31"],
 };
 // Urgency is never shown by colour alone (UI plan, item 12): every flag has a symbol and a word.
-const FLAG_ICON: Record<string, string> = { "בטיחות": "⚠", "יד מורמת": "✋", "תקוע": "⏳", "רמז 3": "!", "הושלם": "✓" };
+const FLAG_ICON: Record<string, string> = { "סכנה בעמדה": "⚠", "פנייה רגישה": "!", "בטיחות": "⚠", "יד מורמת": "✋", "תקוע": "⏳", "רמז 3": "!", "הושלם": "✓" };
 const ALERT_STYLE: Record<string, [string, string]> = {
   hand: ["#E4ECFA", "#1E4FA8"],
   stuck: ["#FDECEC", "#A12B2B"], hint3: ["#FFF1E0", "#9A4A06"], misconception: ["#F3F5F8", "#3A4450"],
   offtopic: ["#F3F5F8", "#3A4450"], safety: ["#FDECEC", "#A12B2B"], safety_warn: ["#FFF1E0", "#9A4A06"],
-  distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], duplicate_member: ["#FFF1E0", "#9A4A06"],
+  hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], duplicate_member: ["#FFF1E0", "#9A4A06"],
 };
 const shade = (v: number | null): [string, string] =>
   v === 2 ? ["#DCEFDD", "#2E6B31"] : v === 1 ? ["#FFF1D6", "#8A5A00"] : v === 0 ? ["#F3F5F8", "#5A6573"] : ["#fff", "#5F6B78"];
@@ -222,6 +223,12 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
     <div className="t-page">
       <TeacherHeader />
       <div className="t-wrap">
+        {live.alerts.filter((a) => a.kind === "hazard").map((a) => (
+          <div key={`hz-${a.session}`} className="t-safety t-distress" role="alert">
+            <b>סכנה בעמדה · {a.station}:</b> {a.text} <span className="sm">{a.suggest}</span>
+            <button className="primary" onClick={async () => { await teacherApi.action(a.session!, "hold_release"); refresh(); }}>בדקתי, אפשר להמשיך</button>
+          </div>
+        ))}
         {live.alerts.filter((a) => a.kind === "distress").map((a) => (
           <div key={a.session} className="t-safety t-distress" role="alert">
             <b>פנייה רגישה · {a.station}:</b> {a.text} <span className="sm">{a.suggest}</span>
@@ -395,7 +402,7 @@ function LessonSummary({ live }: { live: Live }) {
 function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refresh: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const run = async (p: Promise<unknown>) => { try { await p; setErr(null); refresh(); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); } };
-  const border = c.urgency === -2 ? "#A12B2B" : c.urgency === -1 ? "#1E4FA8" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
+  const border = c.urgency <= -2 ? "#A12B2B" : c.urgency === -1 ? "#1E4FA8" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
   return (
     <article className="t-card" style={{ borderColor: border, borderWidth: c.urgency < 2 ? (c.urgency < 0 ? 3 : 2) : 1 }}>
       <div className="t-card-top"><b>{c.label}</b><span className="muted sm">{c.paused ? "מושהה" : `שלב ${c.step + 1} מתוך 8`}</span></div>
@@ -404,7 +411,7 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
       <div className="sm">השערה אחרונה: <b>{c.hypothesis_label ?? "—"}</b></div>
       <div className="t-card-top sm muted">
         <span>רמזים: {c.hints_used} מתוך {c.quota}</span>
-        {c.flag && <span className="t-flag" style={{ background: FLAG_STYLE[c.flag][0], color: FLAG_STYLE[c.flag][1] }}><span aria-hidden="true">{FLAG_ICON[c.flag]} </span>{c.flag}</span>}
+        {c.flag && <span className="t-flag" style={{ background: (FLAG_STYLE[c.flag] ?? FLAG_STYLE["בטיחות"])[0], color: (FLAG_STYLE[c.flag] ?? FLAG_STYLE["בטיחות"])[1] }}><span aria-hidden="true">{FLAG_ICON[c.flag]} </span>{c.flag}</span>}
       </div>
       <div className="t-card-actions">
         <button onClick={onOpen}>פתח יומן</button>

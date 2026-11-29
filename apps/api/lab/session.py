@@ -49,6 +49,11 @@ def _sketch_direction(pts: list, stop_s: float) -> str:
     return "up" if d > 0.1 else "down" if d < -0.1 else "same"
 
 
+def _briefing(ex: dict) -> list[dict]:
+    from .wellbeing import briefing
+    return briefing(ex.get("station_type", "ST-MOT-VFD"))
+
+
 def _station_view(ex: dict) -> dict:
     """Brain 2: the screens draw the station type of this exercise (title, energy path)."""
     from . import brains
@@ -89,6 +94,9 @@ class Session:
     pinned: dict = field(default_factory=dict)
     hand_at: float = 0.0                                    # "we need the teacher" pressed at (0 = not raised)
     concern: dict | None = None                             # distress or offensive words seen in free text (QA A-09)
+    hold: dict | None = None                                # station on hold: hazard words or "problem at the station" (A1, L9)
+    require_safety_ack: bool = False                        # lesson sessions confirm the station's safety briefing first (U7)
+    safety_ack: bool = False
     pace_limit: int = -1                                    # teacher holds the class: last step allowed (-1 = none)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
@@ -144,6 +152,8 @@ class Session:
                                     "type": type_, **payload}, ensure_ascii=False) + "\n")
 
     def _require(self, *states: str):
+        if self.hold:
+            raise GuardError("station on hold")
         if self.state not in states:
             raise GuardError(f"not allowed in {self.state}")
         if self.paused:
@@ -230,8 +240,27 @@ class Session:
         self._log("teacher.message", text=text)
 
     # ---------- actions ----------
+    # ---------- safety at the station (improvement plan A1, L9, U7) ----------
+    def acknowledge_safety(self):
+        if not self.safety_ack:
+            self.safety_ack = True
+            self._log("student.safety_ack")
+
+    def report_problem(self, text: str = ""):
+        """The red "problem at the station" button, or hazard words in any free text."""
+        if not self.hold:
+            self.hold = {"at": self.clock(), "text": text.strip()[:200], "source": "words" if text.strip() else "button"}
+            self._log("student.hazard", source=self.hold["source"], text=self.hold["text"])
+
+    def release_hold(self):
+        if self.hold:
+            self._log("teacher.hold_released", waited_s=round(self.clock() - self.hold["at"]))
+            self.hold = None
+
     def answer_theory(self, choice: int) -> bool:
         self._require("THEORY")
+        if self.require_safety_ack and not self.safety_ack:
+            raise GuardError("confirm the safety briefing first")
         ok = diagnosis.check_theory(self.key, choice)
         self.theory_answer = {"choice": choice, "correct": ok}
         self._log("theory.answered", choice=choice, correct=ok)
@@ -319,7 +348,10 @@ class Session:
         """QA A-09: words of distress or offensive language in free text reach the teacher at once,
         whatever the AI provider. Returns the kind found, or None."""
         from .wellbeing import scan
-        kind = scan(text)
+        kind = scan(text, self.ex.get("station_type", "ST-MOT-VFD"))
+        if kind == "hazard":
+            self.report_problem(text)
+            return kind
         if kind and not (self.concern or {}).get("kind") == "distress":
             self.concern = {"kind": kind, "at": self.clock(), "text": text.strip()[:200], "where": where}
             self._log("student.concern", kind=kind, where=where)
@@ -338,12 +370,13 @@ class Session:
         text = text.strip()[:300]
         if not text:
             raise GuardError("empty question")
-        if self._check_wellbeing(text, "ask") == "distress":
-            from .wellbeing import DISTRESS_REPLY
-            entry = {"q": text, "a": DISTRESS_REPLY, "chips": [], "intent": "distress", "source": "static",
+        kind = self._check_wellbeing(text, "ask")
+        if kind in ("distress", "hazard"):
+            from .wellbeing import reply
+            entry = {"q": text, "a": reply(kind), "chips": [], "intent": kind, "source": "static",
                      "state": self.state, "classification": None}
             self.asks.append(entry)
-            self.mentor_reply = {"text": DISTRESS_REPLY, "chips": []}
+            self.mentor_reply = {"text": entry["a"], "chips": []}
             self._log("student.asked", **entry, failures=[])
             return entry
         if self.tutor:
@@ -369,7 +402,8 @@ class Session:
         self._require("REASON")
         if len(text.strip()) < 3:                       # QA I-04: the teacher should read a reason, not blanks
             raise GuardError("write a short reason")
-        self._check_wellbeing(text, "reason")
+        if self._check_wellbeing(text, "reason") == "hazard":
+            raise GuardError("station on hold")
         cited = [r for r in self.readings if r["id"] in cited_ids]
         if len(cited) < MIN_READINGS and self.hypothesis != "H-INSUFFICIENT":
             raise GuardError(f"cite at least {MIN_READINGS} readings")
@@ -389,7 +423,8 @@ class Session:
         return self.feedback
 
     def submit_exit(self, text: str):
-        self._check_wellbeing(text, "exit")
+        if self._check_wellbeing(text, "exit") == "hazard":
+            raise GuardError("station on hold")
         self._require("EXIT")
         if not text.strip():
             raise GuardError("empty answer")
@@ -534,6 +569,9 @@ class Session:
                       "sources": self.hint_sources},
             "note_from_teacher": self.teacher_message,
             "hand": bool(self.hand_at),
+            "hold": bool(self.hold),
+            "safety": {"required": self.require_safety_ack, "acked": self.safety_ack,
+                       "briefing": _briefing(ex)},
             "summary": self.summary(),
             "glossary": content.glossary(),
             "station": _station_view(ex),

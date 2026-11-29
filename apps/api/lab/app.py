@@ -174,6 +174,7 @@ class NewLesson(BaseModel):
     deduction: str = "none"
     planned: bool = False
     setup_ack: bool = True
+    safety_briefing: bool = True
 
 
 class Scores(BaseModel):
@@ -232,6 +233,8 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
                     label=label.strip()[:30] or "עמדה", lesson_id=lesson.id if lesson else None, tutor=TUTOR)
     if lesson:
         s.hint_quota, s.allow_ask, s.pace_limit = lesson.hint_quota, lesson.allow_ask, lesson.pace_limit
+        from .wellbeing import briefing
+        s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(s.ex.get("station_type", "ST-MOT-VFD")))
         s.members = list(members or [])
     SESSIONS[s.id] = s
     STORE.save_session(s)
@@ -500,6 +503,7 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
     lesson = Lesson(body.exercise_id, owner=user if user not in (DEMO_USER, "script") else "",
                     class_name=body.class_name.strip()[:40], date=body.date[:10], stations=body.stations,
                     hint_quota=body.hint_quota, allow_ask=body.allow_ask, deduction=body.deduction,
+                    safety_briefing=body.safety_briefing,
                     planned=body.planned, tenant_id=_tenant(user))
     lesson.code = _new_code()
     LESSONS[lesson.id] = lesson
@@ -913,7 +917,7 @@ def session_detail(sid: str, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     s = _teacher_session(sid, user)
-    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done"):
+    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done", "hold_release"):
         raise HTTPException(404, "unknown action")
     if action == "release":                     # the group moves to another tablet: next device claims it
         with session_lock(sid):
@@ -933,6 +937,8 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
                 s.hand_done()
             elif action == "concern_done":
                 s.concern_done()
+            elif action == "hold_release":
+                s.release_hold()
             else:
                 s.send_message(body.text if body else "")
         except GuardError as e:
@@ -1029,6 +1035,21 @@ class Hand(BaseModel):
 @app.post("/api/sessions/{sid}/hand")
 def hand(sid: str, body: Hand):
     return _run(sid, lambda s: s.raise_hand(body.raised))
+
+
+class Problem(BaseModel):
+    text: str = ""
+
+
+@app.post("/api/sessions/{sid}/safety_ack")
+def safety_ack(sid: str):
+    return _run(sid, lambda s: s.acknowledge_safety())
+
+
+@app.post("/api/sessions/{sid}/problem")
+def problem(sid: str, body: Problem):
+    """The red "problem at the station" button (improvement plan U7)."""
+    return _run(sid, lambda s: s.report_problem(body.text))
 
 
 @app.post("/api/sessions/{sid}/exit")

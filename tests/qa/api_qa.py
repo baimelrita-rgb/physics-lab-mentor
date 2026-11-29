@@ -116,6 +116,7 @@ def join(srv: Server, code: str, label="קבוצה", members=()) -> tuple[httpx.
     g = srv.client()
     r = g.post("/api/join", json={"code": code, "label": label, "members": list(members)})
     assert r.status_code == 200, f"join {r.status_code} {r.text[:80]}"
+    g.post(f"/api/sessions/{r.json()['id']}/safety_ack")      # the group confirms the safety briefing (U7)
     return g, r.json()
 
 

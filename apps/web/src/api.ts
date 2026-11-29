@@ -42,6 +42,8 @@ export type View = {
   hypothesis: string | null;
   exit_answer: string | null;
   hand: boolean;
+  hold: boolean;
+  safety: { required: boolean; acked: boolean; briefing: { icon: string; text: string }[] };
   held: boolean;
   glossary: { term: string; def: string }[];
   station: StationType;
@@ -53,6 +55,7 @@ export type TeacherExercise = ExerciseItem & { title: string; subtitle: string }
 export type LessonSettings = {
   exercise_id: string; class_name: string; date: string; stations: number;
   hint_quota: number; allow_ask: boolean; deduction: "none" | "per_hint"; planned: boolean; setup_ack: boolean;
+  safety_briefing?: boolean;
 };
 export type LessonItem = {
   id: string; code: string; exercise_id: string; number: string; title: string; joined: number; stations: number;
@@ -162,6 +165,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   hand: (id: string, raised: boolean) => call<View>("POST", `/sessions/${id}/hand`, { raised }),
+  safetyAck: (id: string) => call<View>("POST", `/sessions/${id}/safety_ack`),
+  problem: (id: string, text = "") => call<View>("POST", `/sessions/${id}/problem`, { text }),
   exercises: () => call<ExerciseItem[]>("GET", "/exercises"),
   create: (exercise_id: string, label = "עמדה 1") => call<View>("POST", "/sessions", { exercise_id, label }),
   join: (code: string, label: string, members: string[] = []) => call<View>("POST", "/join", { code, label, members }),
@@ -227,6 +232,6 @@ export const teacherApi = {
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
-  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done", text?: string) =>
+  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`, text !== undefined ? { text } : undefined),
 };

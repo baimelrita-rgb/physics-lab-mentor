@@ -31,6 +31,7 @@ def test_end_lesson_blocks_new_joins_but_groups_finish(c):
     assert after["lesson"]["closed"] is True
     assert c.post("/api/join", json={"code": code, "label": "ב"}).status_code == 404
     assert c.get(f"/api/join/{code}").status_code == 404                  # names no longer exposed
+    c.post(f"/api/sessions/{sid}/safety_ack")
     assert c.post(f"/api/sessions/{sid}/theory", json={"choice": 0}).status_code == 200   # may finish
     assert appmod.LESSONS[lid].closed_at > 0
 

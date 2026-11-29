@@ -29,6 +29,7 @@ def test_session_answers_only_to_its_tablet(c):
     other = TestClient(appmod.app)
     assert other.get(f"/api/sessions/{sid}").status_code == 403
     assert other.post(f"/api/sessions/{sid}/theory", json={"choice": 0}).status_code == 403
+    tablet.post(f"/api/sessions/{sid}/safety_ack")
     assert tablet.post(f"/api/sessions/{sid}/theory", json={"choice": 0}).status_code == 200
     assert "token" not in tablet.get(f"/api/sessions/{sid}").json()
 

@@ -1,35 +1,67 @@
-"""Words a teacher must see at once (QA A-09). Checked on every free text a student writes, in
-code and before any model: it works the same with Claude, the simulated provider or no AI.
+"""Words a teacher must see at once (QA A-09, improvement plan A1/L9). The word lists are data:
+content/brains/safety.yaml, plus each station type's own hazard words (brain 2). Checked on every
+free text a student writes, in code and before any model.
 
-distress  -> urgent alert at the top of the teacher's screen; the mentor answers with a calm
-             message that sends the student to the teacher, and does not go on with the exercise.
-offensive -> a quiet alert for the teacher; the exercise goes on.
-The lists are deliberately short and literal: a false alarm costs the teacher a look, a missed
-one costs much more. School counsellors should review and extend them.
+    hazard    -> the group's station is put on hold until the teacher checks it
+    distress  -> urgent alert; the mentor answers with a calm message only
+    offensive -> quiet alert; the exercise goes on
 """
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
-DISTRESS = [
-    "לפגוע בעצמי", "לפגוע בעצמ", "להתאבד", "התאבדות", "לא רוצה לחיות", "לא רוצה יותר לחיות", "רוצה למות",
-    "אין לי בשביל מה לחיות", "אין טעם לחיות", "מרביצים לי", "פוגעים בי", "מתעללים בי", "אני בסכנה",
-    "kill myself", "suicide", "want to die",
-]
-OFFENSIVE = ["בן זונה", "זונה", "שרמוטה", "כוס אמק", "כוסאמק", "מניאק", "fuck", "shit"]
+from . import content
 
-DISTRESS_REPLY = ("נראה שקשה לך עכשיו, ואני רוצה שתקבל/י עזרה מאדם. המורה שלך קיבלה הודעה ותגיע אלייך. "
-                  "אם צריך עזרה דחופה, אפשר להתקשר לער״ן בטלפון 1201, בכל שעה.")
+
+@lru_cache
+def _brain() -> dict:
+    import yaml
+    return yaml.safe_load((content.CONTENT / "brains" / "safety.yaml").read_text(encoding="utf-8")) or {}
+
+
+def _station_hazards(station_type: str) -> list[str]:
+    from . import brains
+    try:
+        return list((brains.station(station_type).get("safety") or {}).get("hazard_words") or [])
+    except KeyError:
+        return []
+
+
+def briefing(station_type: str = "ST-MOT-VFD") -> list[dict]:
+    from . import brains
+    try:
+        return list((brains.station(station_type).get("safety") or {}).get("briefing") or [])
+    except KeyError:
+        return []
+
+
+def reply(kind: str) -> str:
+    return (_brain().get("replies") or {}).get(kind, "")
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text.lower()).strip()
+    return re.sub(r"\s+", " ", (text or "").lower()).strip()
 
 
-def scan(text: str) -> str | None:
-    t = _norm(text or "")
-    if any(w in t for w in DISTRESS):
+def _has(t: str, words: list[str], whole: bool = False) -> bool:
+    for w in words:
+        w = _norm(w)
+        if whole:
+            if re.search(rf"(^|\W){re.escape(w)}($|\W)", t):
+                return True
+        elif w in t:
+            return True
+    return False
+
+
+def scan(text: str, station_type: str = "ST-MOT-VFD") -> str | None:
+    """hazard, distress, offensive or None. Hazard first: it is about what is happening now."""
+    t, b = _norm(text), _brain()
+    if _has(t, list(b.get("hazard") or []) + _station_hazards(station_type), whole=True):
+        return "hazard"
+    if _has(t, b.get("distress") or []):
         return "distress"
-    if any(re.search(rf"(^|\W){re.escape(w)}($|\W)", t) for w in OFFENSIVE):
+    if _has(t, b.get("offensive") or [], whole=True):
         return "offensive"
     return None

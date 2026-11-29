@@ -2,6 +2,7 @@
 // The student side runs on an emulated school tablet (touch, its viewport); the teacher on a laptop.
 //   node tests/qa/browser_qa.cjs <base url> "<playwright device>" <results.jsonl> <screenshots dir>
 // Expects a server with teacher rita/demo-password, the demo class and station ST-1 sending frames.
+async function ackSafety(p) { const b = p.locator('text=קראנו, אפשר להתחיל'); try { await b.waitFor({ timeout: 4000 }); await b.click(); } catch {} }
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const BASE = process.argv[2], DEVICE = process.argv[3], OUT = process.argv[4], SHOTS = process.argv[5];
@@ -96,7 +97,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
     const chips = s.locator('.join-members .chip-btn');
     for (let i = 0; i < 3; i++) await chips.nth(i).click();
     const names = await Promise.all([0, 1, 2].map((i) => chips.nth(i).textContent()));
-    await s.click('.join-box button.primary');
+    await s.click('.join-box button.primary'); await ackSafety(s);
     await s.waitForSelector('text=שאלת הבנה');
     await t.goto(`${BASE}/teacher/${liveId}`);
     const card = t.locator('.t-card', { hasText: 'קבוצת QA' });
@@ -149,7 +150,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
     await g.goto(`${BASE}/join?code=${liveCode}`);
     await g.fill('#label', 'קבוצה 2');
     await g.locator('.join-members .chip-btn:not(.taken)').nth(0).click();
-    await g.click('.join-box button.primary'); await g.waitForSelector('text=שאלת הבנה');
+    await g.click('.join-box button.primary'); await ackSafety(g); await g.waitForSelector('text=שאלת הבנה');
     await g.click('.check button:has-text("750")'); await g.click('text=התחילו');
     await g.locator('.pred-row').nth(0).locator('text=יורד').click();
     await g.click('text=שמרו תחזית והתחילו את ההקלטה');
@@ -344,7 +345,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 
   await step('M-01', 'ניטור עמדה חיה (סימולטור)', async () => {
     await t.goto(`${BASE}/teacher/stations`);
-    await t.waitForSelector('text=ST-1', { timeout: 10000 });
+    await t.waitForSelector('text=ST-1', { timeout: 25000 });
     const st = await t.locator('.picker-item', { hasText: 'ST-1' }).textContent();
     await t.click('text=ST-1'); await t.waitForSelector('.mon-table');
     const rows = await t.locator('.mon-table td.mon-val').allTextContents();

@@ -62,6 +62,31 @@ export function Station({ id }: { id: string }) {
   if (!v) return <div className="loading">טוען…</div>;
   const ex = v.exercise;
 
+  // Safety first (improvement plan U7, L9): a hold covers the whole screen until the teacher checks
+  // the station; before step 1 the group confirms the station's safety briefing.
+  if (v.hold) return (
+    <div className="hold-screen" role="alertdialog" aria-labelledby="hold-title">
+      <div className="hold-sign" aria-hidden="true">✋</div>
+      <h1 id="hold-title">עצרו</h1>
+      <p>הרחיקו ידיים מהעמדה ואל תגעו בה.</p>
+      <p>המורה קיבל/ה הודעה ובדרך אליכם. העבודה תמשיך אחרי שהמורה יבדוק את העמדה.</p>
+    </div>
+  );
+  if (v.safety?.required && !v.safety.acked && v.state === "THEORY") return (
+    <div className="safety-screen">
+      <section className="panel safety-card" aria-labelledby="safety-title">
+        <h1 id="safety-title">לפני שמתחילים: בטיחות בעמדה</h1>
+        <ul className="safety-list">
+          {v.safety.briefing.map((b) => (
+            <li key={b.text}><span className="safety-icon" aria-hidden="true">{b.icon}</span><span>{b.text}</span></li>
+          ))}
+        </ul>
+        <button className="primary big" onClick={() => act(api.safetyAck(v.id))}>קראנו, אפשר להתחיל</button>
+        <ProblemButton id={v.id} act={act} />
+      </section>
+    </div>
+  );
+
   return (
     <div className="station">
       <header className="topbar">
@@ -375,9 +400,10 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
       {v.state !== "CLOSED" && (
         <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand}
                 onClick={() => act(api.hand(v.id, !v.hand))}>
-          <span aria-hidden="true">✋</span> {v.hand ? "המורה בדרך · לחצו לביטול" : "צריכים את המורה"}
+          <span aria-hidden="true">✋</span> {v.hand ? "ביקשתם את המורה · לחצו לביטול" : "צריכים את המורה"}
         </button>
       )}
+      {v.state !== "CLOSED" && <ProblemButton id={v.id} act={act} />}
 
       {hyp && v.state !== "HYPOTHESIZE" && (
         <div className="box">
@@ -551,5 +577,16 @@ function Glossary({ items }: { items: { term: string; def: string }[] }) {
       <summary>מילון מונחים</summary>
       <dl>{items.map((x) => <div key={x.term}><dt>{x.term}</dt><dd>{x.def}</dd></div>)}</dl>
     </details>
+  );
+}
+
+/** The red "problem at the station" button (improvement plan U7): smell, smoke, noise, someone hurt. */
+function ProblemButton({ id, act }: { id: string; act: (p: Promise<View>) => void }) {
+  return (
+    <button className="problem-btn" onClick={() => {
+      if (confirm("לעצור את העבודה בעמדה ולקרוא למורה עכשיו?")) act(api.problem(id));
+    }}>
+      <span aria-hidden="true">⚠</span> בעיה בעמדה
+    </button>
   );
 }

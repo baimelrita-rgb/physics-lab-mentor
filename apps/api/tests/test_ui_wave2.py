@@ -25,6 +25,7 @@ def test_pace_holds_class_and_late_joiners():
     g, sid = _join(code)
     assert t.post(f"/api/teacher/lessons/{lid}/pace", json={"step": 0}).json()["pace_limit"] == 0
     assert g.get(f"/api/sessions/{sid}").json()["held"] is True
+    g.post(f"/api/sessions/{sid}/safety_ack")
     g.post(f"/api/sessions/{sid}/theory", json={"choice": 0})
     r = g.post(f"/api/sessions/{sid}/advance")
     assert r.status_code == 409 and "held" in r.text

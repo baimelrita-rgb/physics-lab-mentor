@@ -31,5 +31,14 @@ roles:
   case_temperature: [motor_temp_c]
   vibration: [vibration_rms_mm_s]
 
+# Safety for people at this station (improvement plan U7): the group confirms the briefing before
+# step 1; hazard_words are added to the general list in content/brains/safety.yaml.
+safety:
+  briefing:
+    - {icon: "⟳", text: "הציר מסתובב. לא נוגעים בציר, בבלם או במצמד בזמן ריצה."}
+    - {icon: "✂", text: "שיער ארוך אסוף, בלי שרוולים רחבים, צעיפים או שרשראות ליד העמדה."}
+    - {icon: "⏻", text: "מפעילים ועוצרים רק בלחצנים של העמדה. ריח, עשן או רעש חריג: מתרחקים וקוראים למורה."}
+  hazard_words: [המנוע חם מאוד, הבלם חם, רעש חזק מהמנוע, המנוע רועד, הציר נתקע]
+
 # What a group usually looks at first when something changes on this station.
 symptom_roles: [shaft_speed]

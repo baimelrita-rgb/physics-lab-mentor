@@ -46,6 +46,7 @@ class Lesson:
     closed_at: float = 0.0      # when the lesson ended (by the teacher or automatically)
     tenant_id: str = "default"  # school / network (MVP package 4); the teacher's tenant
     pace_limit: int = -1        # hold the class at this step for a discussion (-1 = free pace)
+    safety_briefing: bool = True  # groups confirm the station's safety briefing before step 1 (U7)
     snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
     def __post_init__(self):
@@ -123,6 +124,11 @@ def alerts(s: Session) -> list[dict]:
                             f" ({where}, שנייה {e['t']}). ערך הסף מוצע וממתין לאישור תלם.",
                     "suggest": ("בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. "
                                 "בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית.")})
+    if s.hold:
+        said = f"כתבו: ״{s.hold['text']}״" if s.hold["text"] else "לחצו על ״בעיה בעמדה״"
+        out.append({"kind": "hazard", "title": "סכנה בעמדה",
+                    "text": f"{s.label} {said}. העבודה בעמדה נעצרה.",
+                    "suggest": "גשו לעמדה עכשיו. ודאו שהמנוע עצור ושאיש לא נוגע בציר. רק אחרי בדיקה לחצו ״בדקתי, אפשר להמשיך״."})
     if s.concern:
         if s.concern["kind"] == "distress":
             out.append({"kind": "distress", "title": "פנייה רגישה",
@@ -158,7 +164,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"distress": -3, "safety": -2, "hand": -1, "stuck": 0, "hint3": 1}
+URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "hand": -1, "stuck": 0, "hint3": 1}
 
 
 def deduction(s: Session, policy: str) -> int:
@@ -169,7 +175,7 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
     al = alerts(s)
     urgency = min([URGENCY.get(a["kind"], 2) for a in al], default=3)
     hyp = content.exercises()["hypotheses"].get(s.hypothesis) if s.hypothesis else None
-    flag = {-3: "פנייה רגישה", -2: "בטיחות", -1: "יד מורמת", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
+    flag = {-4: "סכנה בעמדה", -3: "פנייה רגישה", -2: "בטיחות", -1: "יד מורמת", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
     scores = s.teacher_scores or rubric(s)
     return {
         "id": s.id, "label": s.label, "members": s.members, "index": index, "state": s.state, "stage": STATE_LABEL[s.state],
@@ -255,7 +261,8 @@ def confirm_suggested(s: Session) -> dict | None:
 def attention(s: Session) -> tuple[int, int]:
     """(needs the teacher now, safety) for the header badge."""
     kinds = {a["kind"] for a in alerts(s)}
-    return int(bool(kinds & {"hand", "stuck", "safety", "distress"})), int(bool(kinds & {"safety", "distress"}))
+    return (int(bool(kinds & {"hand", "stuck", "safety", "distress", "hazard"})),
+            int(bool(kinds & {"safety", "distress", "hazard"})))
 
 
 RUBRIC_HELP = {

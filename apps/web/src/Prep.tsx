@@ -16,7 +16,7 @@ export function LessonPrep() {
   const [classes, setClasses] = useState<string[]>([]);
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
-    hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false,
+    hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false, safety_briefing: true,
   });
   const set = (p: Partial<LessonSettings>) => setS((x) => ({ ...x, ...p }));
 
@@ -153,6 +153,10 @@ export function LessonPrep() {
               <label className="prep-check">
                 <input type="checkbox" checked={s.setup_ack} onChange={(e) => set({ setup_ack: e.target.checked })} />
                 עברתי על ההגדרה והבטיחות
+              </label>
+              <label className="prep-check">
+                <input type="checkbox" checked={s.safety_briefing !== false} onChange={(e) => set({ safety_briefing: e.target.checked })} />
+                הקבוצות יאשרו תדריך בטיחות קצר בטאבלט לפני שמתחילים
               </label>
             </section>
           </>
