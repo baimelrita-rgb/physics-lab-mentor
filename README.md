@@ -1,7 +1,7 @@
 # מנטור מעבדה לפיזיקה
 
 מערכת הדרכה למעבדת פיזיקה: מנטור AI שמלווה תלמידים בעמדת ניסוי (עמדה 1: מנוע תלת־פאזי עם וסת תדר), ומסך מורה לשיעור חי.
-המאגר מרכז את מסמכי האפיון והעיצוב שהופקו לפרויקט. עדיין אין בו קוד.
+המאגר מכיל את הקוד (שרת, מסכים, תוכן, בדיקות) ואת כל מסמכי האפיון, התכנון והבדיקות של הפרויקט. **מי שממשיך את העבודה מתחיל ב־[HANDOFF.md](HANDOFF.md).**
 
 ## מצב הפיתוח
 
@@ -210,6 +210,17 @@ python3 tools/simulator/station_agent.py --run E04 --speed 2
 | מסמך ארכיטקטורה טכנית | [docs/02-technical-architecture.md](docs/02-technical-architecture.md) |
 | מסמך UI ו־UX | [docs/03-ui-ux.md](docs/03-ui-ux.md) |
 | תכנית פיתוח ודיזיין טכני | [docs/04-dev-plan-technical-design.md](docs/04-dev-plan-technical-design.md) |
+| סקירת תוכן התרגילים (נוצר אוטומטית) | [docs/05-content-review.md](docs/05-content-review.md) |
+| תוכנית שיפורים ל־MVP (חבילות 1–12) | [docs/06-mvp-improvement-plan.md](docs/06-mvp-improvement-plan.md) |
+| סקירת ארכיטקטורה | [docs/07-architecture-review.md](docs/07-architecture-review.md) |
+| סקירת UI/UX | [docs/08-ui-ux-review.md](docs/08-ui-ux-review.md) |
+| תוכנית שיפורי UI (24 פריטים, בוצעו) | [docs/09-ui-improvement-plan.md](docs/09-ui-improvement-plan.md) |
+| תוכנית בדיקות (QA) | [docs/10-qa-plan.md](docs/10-qa-plan.md) |
+| דוח הרצת בדיקות | [docs/11-qa-report.md](docs/11-qa-report.md) |
+| ארכיטקטורת שלושת המוחות ומחולל התרגילים | [docs/12-three-brains-architecture.md](docs/12-three-brains-architecture.md) |
+| עשרה מורים מנסים את המערכת (מבחן משתמשים) | [docs/13-teacher-study-report.md](docs/13-teacher-study-report.md) |
+| תכנית שיפורים בעקבות מבחן המורים (הבא בתור) | [docs/14-improvement-plan-after-teacher-study.md](docs/14-improvement-plan-after-teacher-study.md) |
+| דוחות המורים המלאים | [docs/ux-study/reports/](docs/ux-study/reports/) |
 
 ## עיצוב מסכים
 
@@ -241,4 +252,3 @@ python3 tools/simulator/station_agent.py --run E04 --speed 2
 
 - המסמכים יוצאו ל־Markdown ממסמכי Claude Docs. תרשימים מוטמעים לא עברו ומסומנים במקומם בהערה `[embedded content: …]` או `[תוכן מוטמע: …]`.
 - בתכנית הפיתוח שני סעיפים עדיין בהכנה: תלויות ונתיב קריטי, וסיכונים / DoD / RACI.
-- קובץ ה־CSV של ההרצות התקינות (Normal, הרצות N01–N03) עדיין אינו במאגר.
