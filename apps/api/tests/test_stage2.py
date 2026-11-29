@@ -39,8 +39,10 @@ def test_stuck_alert_and_card_order(recs, monkeypatch):
     lesson = teacher.Lesson("EX-01")
     lesson.session_ids = [a.id, b.id]
     live = teacher.live(lesson, {a.id: a, b.id: b})
-    assert [c["label"] for c in live["cards"]] == ["עמדה 2", "עמדה 1"]
-    assert live["cards"][0]["flag"] == "תקוע"
+    # Improvement plan A2: cards keep their place; urgency goes to the attention strip.
+    assert [c["label"] for c in live["cards"]] == ["עמדה 1", "עמדה 2"]
+    assert live["attention"] == [b.id]
+    assert live["cards"][1]["flag"] == "תקוע"
     assert live["alerts"][0]["suggest"]
 
 

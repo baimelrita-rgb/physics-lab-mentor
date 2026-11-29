@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from . import content, envelope
-from .session import HINT_QUOTA, STEP_OF, STEPS, Session
+from .session import HINT_STATES, HINT_QUOTA, STEP_OF, STEPS, Session
 
 # A station is "stuck" after this long in one investigation step (UI doc: max_dwell).
 STUCK_SECONDS = float(os.environ.get("STUCK_SECONDS", "300"))
@@ -181,7 +181,9 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
         "id": s.id, "label": s.label, "members": s.members, "index": index, "state": s.state, "stage": STATE_LABEL[s.state],
         "step": STEP_OF[s.state], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
-        "flag": flag, "urgency": urgency, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None,
+        "flag": flag, "urgency": urgency,
+        "hints_total": len(s.ex["hints"]), "can_hint": s.state in HINT_STATES,
+        "next_hint": s.ex["hints"][s.hints_used] if s.state in HINT_STATES and s.hints_used < len(s.ex["hints"]) else None, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None,
         "deduction": deduction(s, policy),
         "total": max(0, sum(x for x in scores if x is not None) - deduction(s, policy)),
     }
@@ -190,8 +192,10 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
 def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
     ss = [sessions[i] for i in lesson.session_ids if i in sessions]
     cards = [card(s, i + 1, lesson.deduction) for i, s in enumerate(ss)]
-    # Order: safety, stuck, quota used up, then station number (UI doc · live lesson).
-    cards.sort(key=lambda c: (c["urgency"], c["index"]))
+    # Cards keep their place (group number), so a button never moves under the teacher's finger
+    # (improvement plan A2, two teachers' hints reached the wrong group). Urgency goes to a separate
+    # strip: `attention`, most urgent first.
+    attention = [c["id"] for c in sorted(cards, key=lambda c: (c["urgency"], c["index"])) if c["urgency"] <= 1]
     counts: dict[str, set] = {}
     for s in ss:
         for m in misconceptions_of(s):
@@ -204,7 +208,9 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
                    "stop_s": ex["stop_s"], "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
                    "closed": lesson.closed},
         "cards": cards,
-        "alerts": [dict(a, station=c["label"], session=c["id"]) for c in cards for a in c["alerts"]],
+        "attention": attention,
+        "alerts": sorted((dict(a, station=c["label"], session=c["id"]) for c in cards for a in c["alerts"]),
+                         key=lambda a: URGENCY.get(a["kind"], 2)),
         "rubric_aspects": RUBRIC,
         "misconceptions": sorted(({"id": m, "label": MISCONCEPTIONS[m], "count": len(v)} for m, v in counts.items()),
                                  key=lambda x: -x["count"]),

@@ -662,3 +662,10 @@ a.secondary.link-btn { color: var(--text); }
 .safety-list li { display: flex; gap: 14px; align-items: center; font-size: 20px; line-height: 1.5; padding: 12px 14px;
   border: 1px solid #D8DEE5; border-radius: 12px; background: #fff; }
 .safety-icon { font-size: 30px; width: 44px; text-align: center; flex: none; }
+
+/* Improvement plan wave 1 · teacher commands (A2, U6) */
+.t-attention { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.t-att-chip { border: 2px solid #A12B2B; border-radius: 999px; padding: 4px 12px; background: #fff; color: #15191E; min-height: 36px; }
+.t-hint-panel { border-top: 1px solid #D8DEE5; padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.t-hint-panel textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #B9C3CE; border-radius: 8px; resize: vertical; }
+.t-hint-actions { display: flex; gap: 8px; }

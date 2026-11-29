@@ -118,10 +118,11 @@ export type Card = {
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
   hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
+  hints_total: number; can_hint: boolean; next_hint: string | null;
 };
 export type Live = {
   lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string };
-  cards: Card[]; alerts: Alert[]; rubric_aspects: string[];
+  cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string }[]; rubric_help: Record<string, string>;
   confirm_result?: { confirmed: string[]; review: { id: string; label: string; reason: string }[] };
@@ -232,6 +233,7 @@ export const teacherApi = {
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
-  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string) =>
-    call<Detail>("POST", `/teacher/sessions/${sid}/${action}`, text !== undefined ? { text } : undefined),
+  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string, expect?: string) =>
+    call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,
+      text !== undefined || expect !== undefined ? { text: text ?? "", expect: expect ?? "" } : undefined),
 };

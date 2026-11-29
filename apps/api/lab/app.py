@@ -211,7 +211,8 @@ class Reason(BaseModel):
 
 
 class Text(BaseModel):
-    text: str
+    text: str = ""
+    expect: str = ""        # the group name the teacher saw on the button (improvement plan A2)
 
 
 @app.get("/api/exercises")
@@ -925,6 +926,8 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
             s._log("teacher.released_device")
             STORE.save_session(s)
         return _detail(s)
+    if body and body.expect and body.expect != s.label:
+        raise HTTPException(409, f"הכרטיס השתנה: הפעולה לא נשלחה ל{s.label}. נסו שוב מהכרטיס של {body.expect}.")
     with session_lock(sid):
         try:
             if action == "pause":
@@ -932,7 +935,7 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
             elif action == "resume":
                 s.resume()
             elif action == "hint":
-                s.teacher_hint()
+                s.teacher_hint(body.text if body else "")
             elif action == "hand_done":
                 s.hand_done()
             elif action == "concern_done":

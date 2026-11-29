@@ -220,7 +220,18 @@ class Session:
             self.paused, self._paused_at = False, None
             self._log("teacher.resumed")
 
-    def teacher_hint(self) -> str:
+    def teacher_hint(self, text: str = "") -> str:
+        """The next hint of the ladder, or a hint in the teacher's own words (improvement plan U6).
+        Outside the hint steps a teacher's own words go as a message."""
+        text = text.strip()[:200]
+        if text:
+            if self.state not in HINT_STATES:
+                self.send_message(text)
+                return text
+            self.hint_sources.append("teacher")
+            self.hint_texts.append(text)
+            self._log("hint.given", level=self.hints_used, by="teacher", source="own", text=text)
+            return text
         if self.state not in HINT_STATES:
             raise GuardError(f"no hints in {self.state}")
         if self.hints_used >= len(self.ex["hints"]):

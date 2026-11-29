@@ -301,6 +301,17 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
           <section className="t-cards-wrap" aria-label="עמדות ותלמידים">
             <div className="t-h">עמדות ותלמידים</div>
             {!live.cards.length && <div className="panel t-empty">עדיין אין עמדות. בעמדה פותחים את מסך ההצטרפות ומקלידים את הקוד <b dir="ltr">{L.code}</b>.</div>}
+            {!!live.attention?.length && (
+              <div className="t-attention" aria-label="קבוצות שדורשות תשומת לב">
+                <span className="sm muted">דורשות תשומת לב:</span>
+                {live.attention.map((id) => {
+                  const c = live.cards.find((x) => x.id === id);
+                  return c ? <button key={id} className="t-att-chip" onClick={() => setOpen(id)}>
+                    <b>{c.label}</b>{c.flag && <span className="sm"> · {FLAG_ICON[c.flag] ?? ""} {c.flag}</span>}
+                  </button> : null;
+                })}
+              </div>
+            )}
             <div className="t-cards">
               {live.cards.map((c) => <StationCard key={c.id} c={c} onOpen={() => setOpen(c.id)} refresh={refresh} />)}
             </div>
@@ -401,6 +412,8 @@ function LessonSummary({ live }: { live: Live }) {
 
 function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refresh: () => void }) {
   const [err, setErr] = useState<string | null>(null);
+  const [hintOpen, setHintOpen] = useState(false);
+  const [own, setOwn] = useState("");
   const run = async (p: Promise<unknown>) => { try { await p; setErr(null); refresh(); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); } };
   const border = c.urgency <= -2 ? "#A12B2B" : c.urgency === -1 ? "#1E4FA8" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
   return (
@@ -415,10 +428,26 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
       </div>
       <div className="t-card-actions">
         <button onClick={onOpen}>פתח יומן</button>
-        <button onClick={() => run(teacherApi.action(c.id, "hint"))} disabled={c.hints_used >= c.quota}>תן רמז</button>
-        <button onClick={() => run(teacherApi.action(c.id, c.paused ? "resume" : "pause"))}>{c.paused ? "המשך" : "השהה"}</button>
+        <button onClick={() => setHintOpen(!hintOpen)} aria-expanded={hintOpen}>{c.can_hint ? "תן רמז" : "הודעה"}</button>
+        <button onClick={() => run(teacherApi.action(c.id, c.paused ? "resume" : "pause", undefined, c.label))}>{c.paused ? "המשך" : "השהה"}</button>
       </div>
-      {err && <div className="note warn sm">{err === "no hints in THEORY" || err.startsWith("no hints in") ? "רמז זמין רק משלב ההשערה." : err}</div>}
+      {hintOpen && (
+        <div className="t-hint-panel">
+          {c.can_hint && (c.next_hint
+            ? <div className="sm"><span className="muted">רמז {c.hints_used + 1} מתוך {c.hints_total}:</span> {c.next_hint}</div>
+            : <div className="sm muted">הקבוצה קיבלה את כל רמזי הסולם. אפשר לכתוב רמז משלכם.</div>)}
+          <textarea rows={2} maxLength={200} value={own} onChange={(e) => setOwn(e.target.value)}
+                    placeholder={c.can_hint ? "או כתבו רמז במילים שלכם (לא חובה)" : "הודעה לקבוצה (הרמזים נפתחים משלב ההשערה)"} />
+          <div className="t-hint-actions">
+            <button className="primary" disabled={!own.trim() && !(c.can_hint && c.next_hint)}
+                    onClick={async () => { await run(teacherApi.action(c.id, "hint", own.trim(), c.label)); setOwn(""); setHintOpen(false); }}>
+              שלחו ל{c.label}
+            </button>
+            <button onClick={() => { setHintOpen(false); setOwn(""); }}>ביטול</button>
+          </div>
+        </div>
+      )}
+      {err && <div className="note warn sm">{err}</div>}
     </article>
   );
 }
