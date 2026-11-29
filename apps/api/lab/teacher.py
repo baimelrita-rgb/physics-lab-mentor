@@ -58,12 +58,21 @@ def evidence_channels(s: Session) -> set[str]:
     return {c for item in key["evidence"] for c in item["any_of"]}
 
 
+def _cited_channel(s: Session, channel: str) -> bool:
+    cited = {c for a in s.attempts for c in a.get("cited", [])}
+    return any(r["channel"] == channel and r["id"] in cited for r in s.readings) or channel in s.open_channels
+
+
 def misconceptions_of(s: Session) -> list[str]:
     out = [a["misconception"] for a in s.attempts if a.get("misconception")]
     # Misconceptions the classifier found in the student's own words (teacher information only).
     for item in [a.get("classification") for a in s.attempts] + [q.get("classification") for q in s.asks]:
         m = (item or {}).get("misconception")
         if m and m != "none" and (item or {}).get("intent") != "unclear" and m not in out:
+            # Improvement plan L2: the group's own work outweighs a word match. A group that cited a
+            # steady output frequency and holds another hypothesis does not believe the frequency fell.
+            if m == "M-01" and s.hypothesis != "H-FREQ" and _cited_channel(s, "f_drive_hz"):
+                continue
             out.append(m)
     # Brain 1: M-01 is also detected when H-FREQ is chosen without an output-frequency channel open.
     if s.hypothesis == "H-FREQ" and "f_drive_hz" not in s.open_channels and "M-01" not in out:
@@ -71,36 +80,15 @@ def misconceptions_of(s: Session) -> list[str]:
     return out
 
 
+def _rubric_detail(s: Session) -> list[dict]:
+    from .grading import rubric_detail
+    return rubric_detail(s)
+
+
 def rubric(s: Session) -> list[int | None]:
-    """Suggested score per aspect, 0-2, or None while it cannot be judged yet. The teacher confirms."""
-    ev = evidence_channels(s) - set(s.ex["initial_channels"])
-    passed = any(a["passed"] for a in s.attempts)
-
-    pred = None
-    if STEP_OF[s.state] > 1:
-        dirs = (s.prediction or {}).get("directions", {})
-        pred = 2 if (set(dirs) & evidence_channels(s)) and s.hypothesis else (1 if s.prediction else 0)
-
-    test = None
-    if s.state in INVESTIGATION | {"RECHECK", "EXIT", "CLOSED"}:
-        opens = [o for o in s.channel_opens if o["channel"] in ev]
-        if not ev:
-            test = 2
-        elif opens:
-            test = 2 if opens[0]["hints_used"] < 2 else 1
-        elif s.state not in ("HYPOTHESIZE", "EVIDENCE"):
-            test = 0
-
-    quality = None
-    if s.attempts:
-        bad = [a for a in s.attempts if a.get("misconception") in ("M-02", "M-03")]
-        quality = 0 if bad and not passed else (1 if bad else 2)
-
-    concl = None
-    if s.attempts:
-        rechecked = any(r["t"] > s.ex["stop_s"] for r in s.readings) and s.state in ("EXIT", "CLOSED")
-        concl = (2 if rechecked else 1) if passed else 0
-    return [pred, test, quality, concl]
+    """Suggested score per aspect (rubric v2, lab/grading.py). The teacher confirms."""
+    from .grading import rubric as _r
+    return _r(s)
 
 
 CHANNEL_NAME = lambda k: content.channel_index()[k]["name"]  # noqa: E731
@@ -168,7 +156,8 @@ URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "hand": -1, "stuck": 0, "
 
 
 def deduction(s: Session, policy: str) -> int:
-    return s.hint_sources.count("student") if policy == "per_hint" else 0
+    from .grading import deduction as _d
+    return _d(s, policy)
 
 
 def card(s: Session, index: int, policy: str = "none") -> dict:
@@ -176,7 +165,10 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
     urgency = min([URGENCY.get(a["kind"], 2) for a in al], default=3)
     hyp = content.exercises()["hypotheses"].get(s.hypothesis) if s.hypothesis else None
     flag = {-4: "סכנה בעמדה", -3: "פנייה רגישה", -2: "בטיחות", -1: "יד מורמת", 0: "תקוע", 1: "רמז 3"}.get(urgency) or ("הושלם" if s.state == "CLOSED" else None)
-    scores = s.teacher_scores or rubric(s)
+    from .grading import rubric_detail, total
+    detail = rubric_detail(s)
+    scores = s.teacher_scores or [d["score"] for d in detail]
+    tot = total(scores, s, policy)
     return {
         "id": s.id, "label": s.label, "members": s.members, "index": index, "state": s.state, "stage": STATE_LABEL[s.state],
         "step": STEP_OF[s.state], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
@@ -184,8 +176,8 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
         "flag": flag, "urgency": urgency,
         "hints_total": len(s.ex["hints"]), "can_hint": s.state in HINT_STATES,
         "next_hint": s.ex["hints"][s.hints_used] if s.state in HINT_STATES and s.hints_used < len(s.ex["hints"]) else None, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None,
-        "deduction": deduction(s, policy),
-        "total": max(0, sum(x for x in scores if x is not None) - deduction(s, policy)),
+        "deduction": tot["deduction"], "total": tot["total"], "total_formula": tot["formula"],
+        "rubric_why": [d["why"] for d in detail],
     }
 
 
@@ -244,6 +236,7 @@ def detail(s: Session) -> dict:
         "readings": s.readings, "attempts": [{k: v for k, v in a.items() if k != "detail"} | {"missing": a["detail"]["missing_evidence"]}
                                               for a in s.attempts],
         "exit_answer": s.exit_answer, "rubric": rubric(s), "rubric_aspects": RUBRIC,
+        "rubric_why": [d["why"] for d in _rubric_detail(s)],
         "confirmed_scores": s.teacher_scores, "teacher_note": s.teacher_note,
         "asks": s.asks, "hints": [{"level": i + 1, "text": t, "by": s.hint_sources[i]} for i, t in enumerate(s.hint_texts)],
         "timeline": [event(e) for e in s.events],
@@ -272,10 +265,10 @@ def attention(s: Session) -> tuple[int, int]:
 
 
 RUBRIC_HELP = {
-    "השערה ותחזית": "2: תחזית על ערוץ שמבדיל בין ההשערות · 1: תחזית בלי קשר להשערה · 0: אין תחזית",
-    "בחירת בדיקה": "2: פתחו את ערוץ הראיה בלי רמז · 1: אחרי רמז · 0: לא פתחו",
-    "איכות ראיה": "2: קריאות לפני ואחרי השינוי בערוצים הנכונים · 1: חלקי · 0: אין",
-    "מסקנה ובדיקה חוזרת": "2: נימוק נכון ובדיקה חוזרת · 1: נכון אחרי ניסיון נוסף או בלי בדיקה חוזרת · 0: לא הגיעו",
+    "השערה ותחזית": "2: תחזית נכונה והשערה סופית נכונה, בלי רמז לפניה · 1: רק אחת מהן, או שתיהן אחרי רמז · 0: אף אחת",
+    "בחירת בדיקה": "2: פתחו ערוץ שמכריע בין ההשערות לפני כל רמז · 1: פתחו אותו אחרי רמז · 0: לא פתחו",
+    "איכות ראיה": "2: הקריאות מכסות את כל פריטי הראיה · 1: חלק מהם · 0: אף אחד, או קריאה פגומה שנלקחה כתקינה",
+    "מסקנה ובדיקה חוזרת": "2: נימוק נתמך שמתאר את מה שנמדד ובדיקה חוזרת · 1: נתמך אבל חסר אחד מהשניים · 0: לא נתמך",
 }
 
 
@@ -304,11 +297,12 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session]) -> str:
             continue
         sug = rubric(s)
         final = s.teacher_scores or sug
+        from .grading import total
         w.writerow([csv_safe(x) for x in [s.label, s.exercise_id, STATE_LABEL[s.state], hyp.get(s.hypothesis, "") if s.hypothesis else "",
                     s.hints_used, len(s.readings), len(s.attempts),
                     *["" if x is None else x for x in sug],
                     *(s.teacher_scores or [""] * len(RUBRIC)),
-                    deduction(s, lesson.deduction),
-                    max(0, sum(x for x in final if x is not None) - deduction(s, lesson.deduction)), "כן" if s.teacher_scores else "לא",
+                    total(final, s, lesson.deduction)["deduction"],
+                    total(final, s, lesson.deduction)["total"], "כן" if s.teacher_scores else "לא",
                     " ".join(misconceptions_of(s)), s.exit_answer or "", s.teacher_note, s.content_version]])
     return "\ufeff" + buf.getvalue()

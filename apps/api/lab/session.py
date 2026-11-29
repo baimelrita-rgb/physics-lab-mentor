@@ -411,14 +411,17 @@ class Session:
 
     def submit_reason(self, text: str, cited_ids: list[str]) -> dict:
         self._require("REASON")
+        from .grading import is_reason
         if len(text.strip()) < 3:                       # QA I-04: the teacher should read a reason, not blanks
             raise GuardError("write a short reason")
+        if not is_reason(text) and self.hypothesis != "H-INSUFFICIENT":
+            raise GuardError("write a reason in words")  # improvement plan L1: "חחח" is not a reason
         if self._check_wellbeing(text, "reason") == "hazard":
             raise GuardError("station on hold")
         cited = [r for r in self.readings if r["id"] in cited_ids]
         if len(cited) < MIN_READINGS and self.hypothesis != "H-INSUFFICIENT":
             raise GuardError(f"cite at least {MIN_READINGS} readings")
-        res = diagnosis.evaluate(self.key, self.redirects, self.hypothesis, cited)
+        res = diagnosis.evaluate(self.key, self.redirects, self.hypothesis, cited, text)
         text = text.strip()[:300]
         # The classifier only informs the teacher; the decision above stays deterministic.
         cls = self.tutor.classify(self, text) if (self.tutor and text) else None
@@ -505,10 +508,9 @@ class Session:
         return [{"t": t, **{k: v for k, v in self._point(channel, t).items() if k in ("value", "quality", "age_s")}}
                 for t in range(0, upto + 1)]
 
-    def summary(self) -> dict | None:
-        """Short wrap-up for the group once the exercise is done (UI plan, item 17)."""
-        if self.state != "CLOSED":
-            return None
+    def prediction_checks(self) -> list[dict]:
+        """Each predicted direction against what the recording really did (before vs after window).
+        Used by the group's summary and by the rubric (improvement plan L1)."""
         idx = content.channel_index()
         win = self.ex["windows"]
 
@@ -524,7 +526,14 @@ class Session:
                 continue
             span = max(abs(a), 1e-9)
             real = "up" if (b - a) / span > 0.02 else "down" if (b - a) / span < -0.02 else "same"
-            checks.append({"channel": idx[ch]["name"], "predicted": said, "actual": real, "match": said == real})
+            checks.append({"key": ch, "channel": idx[ch]["name"], "predicted": said, "actual": real, "match": said == real})
+        return checks
+
+    def summary(self) -> dict | None:
+        """Short wrap-up for the group once the exercise is done (UI plan, item 17)."""
+        if self.state != "CLOSED":
+            return None
+        checks = self.prediction_checks()
         passed = next((a for a in self.attempts if a.get("passed")), None)
         decisive = [f"{r['name']} בשנייה {r['t']}" for r in self.readings if passed and r["id"] in passed.get("cited", [])]
         if len([a for a in self.attempts if not a.get("passed")]) >= 1:

@@ -563,10 +563,12 @@ const ERRORS: Record<string, string> = {
   "no hints left": "נוצלו כל הרמזים.",
   "channel is not open": "פתחו את הערוץ קודם.",
   "that second is not visible yet": "השנייה הזו עוד לא הוצגה.",
-  "paused by teacher": "המורה השהה את העבודה.",
-  "held for class discussion": "המורה עוצרת כאן את הכיתה לדיון. ממשיכים כשהיא משחררת.",
+  "paused by teacher": "העבודה הושהתה על ידי המורה.",
+  "held for class discussion": "הכיתה עוצרת כאן לדיון. ממשיכים אחרי הדיון.",
   "empty question": "כתבו שאלה קודם.",
   "write a short reason": "כתבו נימוק קצר במילים שלכם לפני השליחה.",
+  "write a reason in words": "כתבו במילים מה ראיתם בקריאות, למשל איזה ערוץ השתנה ואיך.",
+  "station on hold": "העמדה מושהית עד לבדיקה של המורה.",
 };
 function translate(e: string) { return ERRORS[e] ?? e; }
 

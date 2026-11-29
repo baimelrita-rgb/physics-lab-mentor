@@ -118,6 +118,7 @@ export type Card = {
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
   hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
+  rubric_why: string[]; total_formula: string; deduction: number;
   hints_total: number; can_hint: boolean; next_hint: string | null;
 };
 export type Live = {
@@ -135,7 +136,7 @@ export type Detail = {
   theory_answer: { choice: number; correct: boolean } | null;
   hypothesis_label: string | null; readings: Reading[];
   attempts: { text: string; outcome: string; message: string; passed: boolean; misconception: string | null; missing: string[] }[];
-  exit_answer: string | null; rubric: (number | null)[]; rubric_aspects: string[];
+  exit_answer: string | null; rubric: (number | null)[]; rubric_aspects: string[]; rubric_why?: string[];
   asks: { q: string; a: string; intent: string; source: string; state: string }[];
   confirmed_scores: number[] | null; teacher_note: string;
   hints: { level: number; text: string; by: string }[];

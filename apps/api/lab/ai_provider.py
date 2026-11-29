@@ -76,6 +76,19 @@ CHIPS = {"probe": ["נבדוק ערוץ נוסף", "נשווה לפני ואחר
          "confirm": ["נמשיך לבדיקה"]}
 
 
+NEGATION = ("לא", "נשאר", "נשארה", "קבוע", "קבועה", "יציב", "יציבה", "אותו", "בלי שינוי", "השתנה")
+
+
+def says_frequency_dropped(text: str) -> bool:
+    """M-01 from free text (improvement plan L2): a clause that names the frequency and a drop, with no
+    negation in that clause. "התדר לא ירד, המומנט עלה" and "המהירות ירדה, התדר נשאר 50" do not count."""
+    for clause in re.split(r"[,.;!?\n]|\s(?:אבל|כי|וכי|אז|ו?ה?מומנט)\s", text):
+        if "תדר" in clause and any(w in clause for w in ("האט", "ירד", "נמוך", "נפל")):
+            if not any(re.search(rf"(^|\s|ה){n}($|\s)", clause) for n in NEGATION):
+                return True
+    return False
+
+
 def _pick(options: list[str], seed: str) -> str:
     return options[int(hashlib.sha256(seed.encode()).hexdigest(), 16) % len(options)]
 
@@ -116,7 +129,7 @@ class SimulatedProvider(Provider):
                     break
         if "אפס" in text:
             mis = "M-02"
-        elif "תדר" in text and any(w in text for w in ("האט", "ירד", "נמוך")):
+        elif says_frequency_dropped(text):
             mis = "M-01"
         return {"intent": intent, "hypothesis_code": code, "misconception": mis, "confidence": 0.8}
 

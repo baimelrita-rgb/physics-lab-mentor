@@ -669,3 +669,9 @@ a.secondary.link-btn { color: var(--text); }
 .t-hint-panel { border-top: 1px solid #D8DEE5; padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
 .t-hint-panel textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #B9C3CE; border-radius: 8px; resize: vertical; }
 .t-hint-actions { display: flex; gap: 8px; }
+
+/* Rubric v2: tap a score to see why (improvement plan A4/U-rubric) */
+.t-cell { all: unset; display: block; width: 100%; min-height: 32px; line-height: 32px; text-align: center; cursor: pointer; border-radius: 6px; }
+.t-cell:focus-visible { outline: 2px solid var(--accent, #2563eb); }
+.t-cell.sel { box-shadow: inset 0 0 0 2px currentColor; }
+.t-why { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2, #f1f5f9); border-inline-start: 3px solid var(--accent, #2563eb); }

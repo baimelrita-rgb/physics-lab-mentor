@@ -348,19 +348,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 {review.review.length > 0 && <> לבדיקה ידנית: {review.review.map((x) => `${x.label} (${x.reason})`).join(" · ")}</>}
               </div>
             )}
-            <table className="t-rubric">
-              <thead><tr><th>עמדה</th>{live.rubric_aspects.map((a) => <th key={a} title={live.rubric_help?.[a]}>{a}</th>)}<th>סה״כ</th></tr></thead>
-              <tbody>
-                {live.cards.map((c) => (
-                  <tr key={c.id}>
-                    <td className="b">{c.label}</td>
-                    {c.rubric.map((v, i) => <td key={i} style={{ background: shade(v)[0], color: shade(v)[1] }}>{v ?? "—"}</td>)}
-                    <td className="b">{c.total}/8{c.confirmed ? " ✓" : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="muted sm">0 = טרם הודגם · 1 = עם רמז · 2 = עצמאי · — = עוד לא ניתן לשפוט · ✓ = אושר בידי המורה</div>
+            <RubricTable live={live} />
             <details className="sm"><summary className="muted">מה קובע 0, 1 ו־2 בכל היבט</summary>
               <ul className="t-help">{live.rubric_aspects.map((a) => <li key={a}><b>{a}:</b> {live.rubric_help?.[a]}</li>)}</ul>
             </details>
@@ -552,6 +540,45 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
   );
 }
 
+// Each cell is a button: on a tablet there is no hover, so a tap shows why the system suggested it.
+function RubricTable({ live }: { live: Live }) {
+  const [open, setOpen] = useState<{ id: string; i: number } | null>(null);
+  const card = open ? live.cards.find((c) => c.id === open.id) : null;
+  return (
+    <>
+      <table className="t-rubric">
+        <thead><tr><th>עמדה</th>{live.rubric_aspects.map((a) => <th key={a} title={live.rubric_help?.[a]}>{a}</th>)}<th>סה״כ</th></tr></thead>
+        <tbody>
+          {live.cards.map((c) => (
+            <tr key={c.id}>
+              <td className="b">{c.label}</td>
+              {c.rubric.map((v, i) => (
+                <td key={i} style={{ background: shade(v)[0], color: shade(v)[1] }}>
+                  <button className={`t-cell ${open?.id === c.id && open.i === i ? "sel" : ""}`} aria-label={`${c.label} · ${live.rubric_aspects[i]}: ${v ?? "—"}. למה?`}
+                          onClick={() => setOpen(open?.id === c.id && open.i === i ? null : { id: c.id, i })}>{v ?? "—"}</button>
+                </td>
+              ))}
+              <td className="b">
+                <button className={`t-cell ${open?.id === c.id && open.i === -1 ? "sel" : ""}`} aria-label={`${c.label} · סה״כ ${c.total} מתוך 8`}
+                        onClick={() => setOpen(open?.id === c.id && open.i === -1 ? null : { id: c.id, i: -1 })}>{c.total}/8{c.confirmed ? " ✓" : ""}</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {card && open && (
+        <div className="t-why sm" role="status">
+          <b>{card.label} · {open.i === -1 ? "סה״כ" : live.rubric_aspects[open.i]}:</b>{" "}
+          {open.i === -1
+            ? `${card.total_formula}${card.deduction ? " (ניכוי של נקודה לכל רמז שהקבוצה ביקשה)" : ""}${card.confirmed ? " · אושר בידי המורה" : " · הצעה, לאישורך"}`
+            : card.rubric_why?.[open.i] ?? ""}
+        </div>
+      )}
+      <div className="muted sm">0 = לא הודגם · 1 = חלקי או עם רמז · 2 = מלא ועצמאי · — = עוד לא ניתן לשפוט · ✓ = אושר בידי המורה · הקישו על ציון כדי לראות למה</div>
+    </>
+  );
+}
+
 function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }) {
   const [scores, setScores] = useState<number[]>(d.confirmed_scores ?? d.rubric.map((x) => x ?? 0));
   const [note, setNote] = useState(d.teacher_note);
@@ -562,7 +589,7 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
       <table className="t-rubric"><tbody>
         {d.rubric_aspects.map((a, i) => (
           <tr key={a}>
-            <td>{a}<div className="muted sm">הצעת המערכת: {d.rubric[i] ?? "—"}</div></td>
+            <td>{a}<div className="muted sm">הצעת המערכת: {d.rubric[i] ?? "—"}{d.rubric_why?.[i] ? ` · ${d.rubric_why[i]}` : ""}</div></td>
             <td>
               <div className="chips">
                 {[0, 1, 2].map((v) => (

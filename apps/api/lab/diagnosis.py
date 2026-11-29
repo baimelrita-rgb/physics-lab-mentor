@@ -48,7 +48,10 @@ def _satisfied(item: dict, readings: list[dict]) -> bool:
     )
 
 
-def evaluate(key: dict, redirects: dict, hypothesis: str | None, cited: list[dict]) -> Result:
+QUALITY_WORDS = ("חסר", "ריק", "אין", "ישן", "קפוא", "התעדכן", "מתעדכן", "תקוע", "נעלם", "נתון")
+
+
+def evaluate(key: dict, redirects: dict, hypothesis: str | None, cited: list[dict], text: str = "") -> Result:
     """key / redirects come from the session's pinned content version."""
     missing = [i["label"] for i in key["evidence"] if not _satisfied(i, cited)]
     bad_quality = [r for r in cited if r["quality"] != "ok"]
@@ -61,7 +64,10 @@ def evaluate(key: dict, redirects: dict, hypothesis: str | None, cited: list[dic
         return Result("misconception", redirects[mid], False, mid, detail)
 
     if hypothesis == "H-INSUFFICIENT":
-        if bad_quality:
+        # Improvement plan L1: valid only when the group cites the very faulty reading of this exercise
+        # and says in words that it is missing or old (not any bad reading with any text).
+        fault_items = [i for i in key["evidence"] if i.get("quality")]
+        if any(_satisfied(i, cited) for i in fault_items) and any(w in (text or "") for w in QUALITY_WORDS):
             return Result("insufficient_valid", MSG["insufficient_valid"], True, None, detail)
         return Result("insufficient_unjustified", MSG["insufficient_unjustified"], False, None, detail)
 

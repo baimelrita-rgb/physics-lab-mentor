@@ -6,6 +6,7 @@ import time
 from . import content
 from .classview import FINISHED, NO_CLASS, _avg, final_scores
 from .session import Session
+from .grading import total
 from .teacher import MISCONCEPTIONS, RUBRIC, STATE_LABEL, Lesson, misconceptions_of
 
 
@@ -65,7 +66,7 @@ def detail(lessons, sessions, class_name: str, roster: list[dict], student_id: s
             "number": int(s.exercise_id.split("-")[-1]), "title": exs["exercises"][s.exercise_id]["title"],
             "group": s.label, "partners": [names.get(m, "?") for m in s.members if m != student_id],
             "stage": STATE_LABEL[s.state], "finished": s.state in FINISHED,
-            "scores": sc, "confirmed": s.teacher_scores is not None, "total": sum(x for x in sc if x is not None),
+            "scores": sc, "confirmed": s.teacher_scores is not None, "total": total(sc, s, l.deduction)["total"],
             "hints": s.hints_used,
             "misconceptions": [{"id": m, "label": MISCONCEPTIONS.get(m, m)} for m in misconceptions_of(s)],
             "teacher_note": s.teacher_note,
