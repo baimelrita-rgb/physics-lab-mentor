@@ -43,6 +43,8 @@ export type View = {
   exit_answer: string | null;
   hand: boolean;
   hold: boolean;
+  contradiction: { text: string; channel: string } | null;
+  min_readings: number;
   safety: { required: boolean; acked: boolean; briefing: { icon: string; text: string }[] };
   held: boolean;
   glossary: { term: string; def: string }[];
@@ -167,6 +169,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   hand: (id: string, raised: boolean) => call<View>("POST", `/sessions/${id}/hand`, { raised }),
+  keepHypothesis: (id: string) => call<View>("POST", `/sessions/${id}/contradiction/keep`),
   safetyAck: (id: string) => call<View>("POST", `/sessions/${id}/safety_ack`),
   problem: (id: string, text = "") => call<View>("POST", `/sessions/${id}/problem`, { text }),
   exercises: () => call<ExerciseItem[]>("GET", "/exercises"),

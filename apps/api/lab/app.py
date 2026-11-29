@@ -1044,6 +1044,12 @@ class Problem(BaseModel):
     text: str = ""
 
 
+@app.post("/api/sessions/{sid}/contradiction/keep")
+def keep_hypothesis(sid: str):
+    """After the "does this fit your hypothesis?" question the group keeps it (plan L5)."""
+    return _run(sid, lambda s: s.dismiss_contradiction())
+
+
 @app.post("/api/sessions/{sid}/safety_ack")
 def safety_ack(sid: str):
     return _run(sid, lambda s: s.acknowledge_safety())

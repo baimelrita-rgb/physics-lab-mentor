@@ -141,6 +141,7 @@ misconceptions:
     text: כל האטה נובעת מירידת תדר
     concept: C-FREQ-SPEED
     redirect: לפני שמסיקים שהתדר ירד, כדאי לבדוק מה הווסת מדווח. איזה ערוץ מראה את תדר היציאה?
+    asks_channel: f_drive_hz   # once this channel is open, the mentor asks what it shows instead (plan L4)
   M-02:
     short: ערך חסר פירושו אפס
     text: ערך חסר פירושו אפס או פאזה מנותקת

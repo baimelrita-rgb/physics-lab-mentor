@@ -100,6 +100,11 @@ def _aspect_prediction(s: Session) -> tuple[int | None, str]:
     h_txt = "השערה נכונה" if hyp else "השערה שגויה"
     if pred and hyp and not hinted:
         return 2, f"{p_txt} ו{h_txt}, בלי רמז"
+    # Plan L5: changing to the right hypothesis because the data contradicted the old one, without a
+    # hint, is exactly the thinking the lesson teaches.
+    last = _last(s, "hypothesis.chosen")
+    if hyp and not hinted and last is not None and s.events[last].get("after_contradiction"):
+        return 2, f"תיקנו את ההשערה בעקבות סתירה בנתונים, בלי רמז ({p_txt})"
     if not pred and not hyp:
         return 0, f"{p_txt} ו{h_txt}"
     return 1, f"{p_txt} ו{h_txt}" + (", אחרי רמז" if hinted else "")

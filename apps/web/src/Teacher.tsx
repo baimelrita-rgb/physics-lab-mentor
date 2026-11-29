@@ -447,7 +447,7 @@ const INTENT: Record<string, string> = {
 const EVENT_LABEL: Record<string, string> = {
   "session.opened": "הצטרפות", "state.changed": "מעבר שלב", "theory.answered": "שאלת הבנה",
   "prediction.submitted": "תחזית", "hypothesis.chosen": "השערה", "channel.opened": "פתיחת ערוץ",
-  "channel.closed": "סגירת ערוץ", "reading.saved": "קריאה נשמרה", "hint.given": "רמז",
+  "channel.closed": "סגירת ערוץ", "contradiction.seen": "סתירה בין ציפייה למדידה", "contradiction.kept": "השאירו את ההשערה", "reading.saved": "קריאה נשמרה", "hint.given": "רמז",
   "reason.evaluated": "נימוק", "exit.answered": "שאלת יציאה", "teacher.paused": "השהיה",
   "teacher.resumed": "המשך", "teacher.message": "הודעת מורה", "student.asked": "שאלה למנטור", "teacher.scored": "ציון אושר",
 };
@@ -615,7 +615,8 @@ function describe(e: Record<string, unknown>): string {
   if (e.type === "channel.opened") return `: ${e.channel} (ציפייה: ${e.expectation ?? "—"})`;
   if (e.type === "reading.saved") return `: ${e.name} ${e.value ?? "חסר"} ש׳${e.t}`;
   if (e.type === "hint.given") return ` ${e.level}${e.by === "teacher" ? " (מהמורה)" : ""}`;
-  if (e.type === "hypothesis.chosen") return `: ${e.code}`;
+  if (e.type === "hypothesis.chosen") return `: ${e.code}${e.after_contradiction ? " (אחרי סתירה)" : ""}`;
+  if (e.type === "contradiction.seen") { const d: Record<string, string> = { up: "עלייה", down: "ירידה", same: "ללא שינוי" }; return `: ${e.name} · ציפו ל${d[String(e.expected)] ?? e.expected}, נמדד: ${d[String(e.actual)] ?? e.actual}`; }
   if (e.type === "reason.evaluated") return `: ${e.outcome}`;
   if (e.type === "teacher.message") return `: ״${e.text}״`;
   return "";

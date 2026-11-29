@@ -675,3 +675,14 @@ a.secondary.link-btn { color: var(--text); }
 .t-cell:focus-visible { outline: 2px solid var(--accent, #2563eb); }
 .t-cell.sel { box-shadow: inset 0 0 0 2px currentColor; }
 .t-why { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2, #f1f5f9); border-inline-start: 3px solid var(--accent, #2563eb); }
+
+/* Wave 1 step 4: evidence UX (U1, U2, L5, L6) */
+.cb-do { font-weight: 700; font-size: 0.85em; color: var(--accent, #2563eb); }
+.cb-btn.done .cb-do { color: #15803d; }
+.saved-toast { animation: lm-fade 2.8s ease forwards; margin-top: 6px; }
+@keyframes lm-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.tray-count { margin-inline-start: 8px; font-size: 0.85em; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; }
+.tray-count.ok { background: #dcfce7; color: #166534; }
+.hyp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.contradiction p { margin: 0 0 6px; }
+@media (prefers-reduced-motion: reduce) { .saved-toast { animation-duration: 0.01s; animation-delay: 3s; } }

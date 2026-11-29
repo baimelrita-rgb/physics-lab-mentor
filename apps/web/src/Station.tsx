@@ -141,7 +141,7 @@ export function Station({ id }: { id: string }) {
   );
 }
 
-type P = { v: View; act: (p: Promise<View>) => void };
+type P = { v: View; act: (p: Promise<View>) => Promise<void> | void };
 
 function Theory({ v, act }: P) {
   const ex = v.exercise;
@@ -273,6 +273,7 @@ function Investigate({ v, act }: P) {
   const ex = v.exercise;
   const [asking, setAsking] = useState<string | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const keys = Object.keys(v.series).slice(-3);
   const canRead = READING_STATES.includes(v.state) && !v.paused;
   const cur = canRead ? Math.max(0, Math.min(v.visible_t, cursor ?? v.visible_t)) : null;
@@ -343,20 +344,29 @@ function Investigate({ v, act }: P) {
               <div className="cb-t"><span className="muted sm">שנייה</span><b>{cur}</b></div>
               <button className="cb-step" aria-label="שנייה קדימה" onClick={() => step(1)}>+1</button>
             </div>
-            <div className="cb-k">שמירת<br />קריאה</div>
+            <div className="cb-k">שמרו קריאה<br /><span className="muted sm">בשנייה {cur}</span></div>
             <div className="cb-save">
               {keys.map((k) => {
                 const p = valueAt(k);
+                const val = !p ? "—" : p.value === null ? "חסר" : `${fmt(p.value)} ${v.series[k].unit}`;
+                const dup = v.readings.some((r) => r.channel === k && r.t === cur);
                 return (
-                  <button key={k} className="cb-btn" aria-label={`שמרו קריאה: ${v.series[k].name} בשנייה ${cur}`} onClick={() => act(api.reading(v.id, k, cur))}>
+                  <button key={k} className={`cb-btn ${dup ? "done" : ""}`} aria-label={`שמרו קריאה: ${v.series[k].name} בשנייה ${cur}`}
+                          onClick={async () => {
+                            if (dup) { setSaved(`הקריאה הזו כבר שמורה: ${v.series[k].name} בשנייה ${cur}`); return; }
+                            await act(api.reading(v.id, k, cur));
+                            setSaved(`נשמר: ${v.series[k].name} ${val} בשנייה ${cur}`);
+                          }}>
+                    <span className="cb-do">{dup ? "✓ שמור" : "＋ שמרו"}</span>
                     <span>{v.series[k].name}</span>
-                    <bdi dir="ltr" className="cb-val">{!p ? "—" : p.value === null ? "חסר" : `${fmt(p.value)} ${v.series[k].unit}`}</bdi>
+                    <bdi dir="ltr" className="cb-val">{val}</bdi>
                   </button>
                 );
               })}
             </div>
           </div>
         )}
+        {saved && canRead && <div className="note ok sm saved-toast" role="status" onAnimationEnd={() => setSaved(null)}>{saved}</div>}
         <Tray v={v} act={act} />
       </section>
     </>
@@ -367,7 +377,13 @@ function Tray({ v, act }: P) {
   if (!READING_STATES.includes(v.state) && !v.readings.length) return null;
   return (
     <div className="panel tray">
-      <div className="tray-title">קריאות שאספתם</div>
+      <div className="tray-title">קריאות שאספתם
+        {READING_STATES.includes(v.state) && v.min_readings > 0 && (
+          <span className={`tray-count ${v.readings.length >= v.min_readings ? "ok" : ""}`}>
+            {v.readings.length >= v.min_readings ? `${v.readings.length} קריאות ✓` : `${v.readings.length} מתוך ${v.min_readings} לפחות`}
+          </span>
+        )}
+      </div>
       {!v.readings.length && <span className="muted">עדיין אין קריאות.</span>}
       {v.readings.map((r) => (
         <span key={r.id} className={`reading q-${r.quality}`}>
@@ -390,6 +406,8 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
   const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
   const hyp = ex.hypotheses.find((h) => h.code === v.hypothesis);
   const hintsLeft = v.hints.quota - v.hints.used;
+  const [changing, setChanging] = useState(false);
+  const readingsMissing = Math.max(0, v.min_readings - v.readings.length);
 
   return (
     <aside className="panel mentor" aria-label="מנטור">
@@ -408,7 +426,34 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
       {hyp && v.state !== "HYPOTHESIZE" && (
         <div className="box">
           <div className="muted sm">ההשערה שלכם</div>
-          <div>{hyp.label}</div>
+          <div className="hyp-row">
+            <span>{hyp.label}</span>
+            {v.state === "EVIDENCE" && !changing && (
+              <button className="secondary auto sm" onClick={() => setChanging(true)}>שנו השערה</button>
+            )}
+          </div>
+          {v.state === "EVIDENCE" && changing && (
+            <div className="stack">
+              <div className="muted sm">הקריאות שאספתם נשארות.</div>
+              <div className="chips">
+                {ex.hypotheses.map((h) => (
+                  <button key={h.code} className={`chip-btn ${v.hypothesis === h.code ? "sel" : ""}`}
+                          onClick={async () => { await act(api.hypothesis(v.id, h.code)); setChanging(false); }}>{h.label}</button>
+                ))}
+              </div>
+              <button className="secondary auto sm" onClick={() => setChanging(false)}>ביטול</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {v.contradiction && (
+        <div className="note warn contradiction" role="status">
+          <p>{v.contradiction.text}</p>
+          <div className="chips">
+            <button className="chip-btn" onClick={() => setChanging(true)}>שנו השערה</button>
+            <button className="chip-btn" onClick={() => act(api.keepHypothesis(v.id))}>נשארים עם ההשערה</button>
+          </div>
         </div>
       )}
 
@@ -500,7 +545,12 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
 
       <div className="mentor-foot">
         {v.state === "EVIDENCE" && (
-          <button className="primary big" onClick={() => act(api.advance(v.id))}>עברו לנימוק</button>
+          <>
+            <button className="primary big" disabled={readingsMissing > 0} onClick={() => act(api.advance(v.id))}>עברו לנימוק</button>
+            {readingsMissing > 0 && (
+              <div className="muted sm">{readingsMissing === 1 ? "חסרה עוד קריאה אחת" : `חסרות עוד ${readingsMissing} קריאות`} כדי לעבור לנימוק: בחרו שנייה בגרף ולחצו ״שמרו״.</div>
+            )}
+          </>
         )}
         {v.state === "RECHECK" && (
           <button className="primary big" onClick={() => act(api.advance(v.id))}>בדקתי, המשך</button>

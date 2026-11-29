@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import content, diagnosis
+from . import content, diagnosis, guidance
 from .ingest import Recording
 
 STATES = ["THEORY", "PREDICT", "OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON",
@@ -97,6 +97,7 @@ class Session:
     hold: dict | None = None                                # station on hold: hazard words or "problem at the station" (A1, L9)
     require_safety_ack: bool = False                        # lesson sessions confirm the station's safety briefing first (U7)
     safety_ack: bool = False
+    contradiction: dict | None = None                       # expectation vs measured direction (plan L5)
     pace_limit: int = -1                                    # teacher holds the class: last step allowed (-1 = none)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
@@ -311,8 +312,10 @@ class Session:
         self._require("HYPOTHESIZE", "EVIDENCE", "REASON")
         if code not in self.ex["hypothesis_options"]:
             raise GuardError("unknown hypothesis")
+        after = self.contradiction
         self.hypothesis = code
-        self._log("hypothesis.chosen", code=code)
+        self.contradiction = None
+        self._log("hypothesis.chosen", code=code, after_contradiction=bool(after))
 
     def open_channel(self, key: str, expectation: str | None = None):
         self._require("OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK")
@@ -322,6 +325,18 @@ class Session:
             self.open_channels.append(key)
             self.channel_opens.append({"channel": key, "hints_used": self.hints_used})
             self._log("channel.opened", channel=key, expectation=expectation, hints_used=self.hints_used)
+            # Plan L5: a mismatch between what the group expected and what was measured becomes a question.
+            if expectation and self.state in ("EVIDENCE", "REASON") and self.visible_t() >= self.ex["windows"]["after"][1]:
+                c = guidance.contradiction(key, expectation, self.direction(key))
+                if c:
+                    self.contradiction = c
+                    self._log("contradiction.seen", **{k: v for k, v in c.items() if k != "text"})
+
+    def dismiss_contradiction(self):
+        """The group keeps its hypothesis after the question (that is allowed: it is a question)."""
+        if self.contradiction:
+            self._log("contradiction.kept", channel=self.contradiction["channel"], hypothesis=self.hypothesis)
+            self.contradiction = None
 
     def close_channel(self, key: str):
         if key in self.open_channels and key not in self.ex["initial_channels"]:
@@ -334,6 +349,9 @@ class Session:
             raise GuardError("channel is not open")
         if not 0 <= t <= self.visible_t():
             raise GuardError("that second is not visible yet")
+        same = next((r for r in self.readings if r["channel"] == channel and r["t"] == t), None)
+        if same:                                       # plan L6: one reading per channel and second
+            return same
         r = {"id": f"r{next(self._ids)}", "channel": channel, "t": t, **self._point(channel, t)}
         self.readings.append(r)
         self._log("reading.saved", **r)
@@ -426,7 +444,16 @@ class Session:
         # The classifier only informs the teacher; the decision above stays deterministic.
         cls = self.tutor.classify(self, text) if (self.tutor and text) else None
         move = {"supported": "confirm", "insufficient_valid": "confirm", "misconception": "redirect"}.get(res.outcome, "probe")
-        said = self._say(move, res.message, text)
+        approved = res.message
+        if res.outcome == "misconception" and res.misconception:
+            approved = guidance.redirect(res.misconception, approved, self.open_channels)
+        elif res.outcome in ("unsupported", "not_matching") and res.teacher.get("missing_evidence"):
+            # Plan L4: say what is missing, a little clearer on each rejection, never the cause.
+            level = 1 + sum(1 for a in self.attempts if a.get("outcome") in ("unsupported", "not_matching"))
+            items = [i for i in self.key["evidence"] if i["label"] in res.teacher["missing_evidence"]]
+            approved = f"{approved} " + guidance.missing_message(items, level, self.ex.get("station_type", "ST-MOT-VFD"),
+                                                                list(self.key.get("leak_terms", [])))
+        said = self._say(move, approved, text)
         attempt = {"text": text, "cited": cited_ids, "hypothesis": self.hypothesis,
                    **res.student_view(), "message": said["text"], "source": said["source"],
                    "misconception": res.misconception, "classification": cls, "detail": res.teacher}
@@ -512,22 +539,29 @@ class Session:
         """Each predicted direction against what the recording really did (before vs after window).
         Used by the group's summary and by the rubric (improvement plan L1)."""
         idx = content.channel_index()
+        checks = []
+        for ch, said in ((self.prediction or {}).get("directions") or {}).items():
+            real = self.direction(ch)
+            if real is None:
+                continue
+            checks.append({"key": ch, "channel": idx[ch]["name"], "predicted": said, "actual": real, "match": said == real})
+        return checks
+
+    def direction(self, ch: str) -> str | None:
+        """What the recording really did on this channel: mean of the "after" window against the
+        "before" window, with a 2% dead band. None when a window has no good value."""
         win = self.ex["windows"]
 
-        def mean(ch, w):
-            vals = [self._point(ch, t)["value"] for t in range(w[0], min(w[1], self.recording.duration) + 1)]
+        def mean(w):
+            vals = [self._point(ch, t)["value"] for t in range(w[0], min(w[1], len(self.recording.samples) - 1) + 1)]
             vals = [v for v in vals if v is not None]
             return sum(vals) / len(vals) if vals else None
 
-        checks = []
-        for ch, said in ((self.prediction or {}).get("directions") or {}).items():
-            a, b = mean(ch, win["before"]), mean(ch, win["after"])
-            if a is None or b is None:
-                continue
-            span = max(abs(a), 1e-9)
-            real = "up" if (b - a) / span > 0.02 else "down" if (b - a) / span < -0.02 else "same"
-            checks.append({"key": ch, "channel": idx[ch]["name"], "predicted": said, "actual": real, "match": said == real})
-        return checks
+        a, b = mean(win["before"]), mean(win["after"])
+        if a is None or b is None:
+            return None
+        rel = (b - a) / max(abs(a), 1e-9)
+        return "up" if rel > 0.02 else "down" if rel < -0.02 else "same"
 
     def summary(self) -> dict | None:
         """Short wrap-up for the group once the exercise is done (UI plan, item 17)."""
@@ -590,6 +624,9 @@ class Session:
             "note_from_teacher": self.teacher_message,
             "hand": bool(self.hand_at),
             "hold": bool(self.hold),
+            "contradiction": {"text": self.contradiction["text"], "channel": self.contradiction["channel"]}
+                             if self.contradiction and self.state in ("EVIDENCE", "REASON") else None,
+            "min_readings": 0 if self.hypothesis == "H-INSUFFICIENT" else MIN_READINGS,
             "safety": {"required": self.require_safety_ack, "acked": self.safety_ack,
                        "briefing": _briefing(ex)},
             "summary": self.summary(),
