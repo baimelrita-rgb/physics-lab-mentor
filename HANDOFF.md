@@ -188,6 +188,7 @@ tools/tutorial/make_video.sh
 
 ## 9. מסמכים
 
+- `docs/17-improvement-plan-round-2.md`: תכנית שיפורים אחרי הסבב השני, בלי חלקי ה־AI (גלים 3–6).
 - `docs/16-teacher-study-2.md`: סבב שני של מבחן המורים (6.3/10), ממצאים ותכנית תיקון לפי עדיפות.
 - `docs/15-ai-assistant-plan.md`: AI גלוי, עוזר הערכה, סיכום אישי, חיבור המפתח.
 
