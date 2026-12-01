@@ -124,6 +124,7 @@ class Session:
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
+    ui: dict = field(default_factory=dict)                  # round 2, 5.1: what the tablet shows survives a refresh
     moved_at: float = 0.0                                    # the group continued on another tablet (round 2, 4.7)
     merged_label: str = ""
     lesson_closed: bool = False                             # the teacher ended the lesson (round 2, 4.3)
@@ -588,10 +589,27 @@ class Session:
         never reaches the student's screen, only whether it was right."""
         if self.state != "CLOSED" or not self.ex.get("extension"):
             raise GuardError("no extension question")
+        import math
+        if not math.isfinite(float(value)):                 # round 2, 5.5: no server error on "1e309"
+            raise GuardError("not a number")
+        if (self.extension_answer or {}).get("correct"):
+            return                                          # a right answer is not overwritten
+        tries = (self.extension_answer or {}).get("tries", 0)
+        if tries >= 3:
+            raise GuardError("no tries left")
         k = self.key.get("extension") or {}
         ok = abs(float(value) - float(k["answer"])) <= float(k.get("tolerance", 0))
-        self.extension_answer = {"value": float(value), "correct": ok}
+        self.extension_answer = {"value": float(value), "correct": ok, "tries": tries + 1, "left": 2 - tries}
         self._log("extension.answered", value=float(value), correct=ok)
+
+    UI_KEYS = ("safety", "cards", "card", "predict")
+
+    def save_ui(self, key: str, value):
+        """Round 2, 5.1: small screen state (safety ticks, cards read, a prediction not sent yet)."""
+        import json
+        if key not in self.UI_KEYS or len(json.dumps(value, ensure_ascii=False)) > 2000:
+            raise GuardError("bad ui state")
+        self.ui[key] = value
 
     def exit_check_of(self, text: str) -> dict:
         """{ok, concepts, wrong}: which concepts of the key the answer uses, and known wrong ideas."""
@@ -750,20 +768,25 @@ class Session:
             if items:
                 groups.append({"id": g["id"], "title": g["title"], "channels": items})
         mentor = {
-            "THEORY": ex["goal"], "PREDICT": ex["predict"]["prompt"], "OBSERVE": ex["observe_prompt"],
-            "RECHECK": ex["recheck_prompt"], "EXIT": ex["exit_question"],
+            # Round 2, 5.4: the exercise's goal can name the answer (EX-05), so the tablet never gets it.
+            "THEORY": "קראו את הכרטיסים, וענו על שאלת ההבנה.", "PREDICT": ex["predict"]["prompt"], "OBSERVE": ex["observe_prompt"],
+            "RECHECK": ex["recheck_prompt"],
+            "EXIT": (ex.get("exit_question_simple") if self.simple else None) or ex["exit_question"],
         }.get(self.state, MENTOR_TEXT.get(self.state, ""))
         return {
             "id": self.id, "state": self.state, "state_rev": self.state_rev, "paused": self.paused,
             "step": STEP_OF[self.state], "steps": STEPS,
             # The student sees only the exercise number: names can give the answer away (teacher decision).
             "exercise": {"id": self.exercise_id, "number": exercise_number(self.exercise_id),
-                         "goal": ex["goal"], "status": ex["status"], "stop_s": ex["stop_s"],
+                         "status": ex["status"], "stop_s": ex["stop_s"],
                          "duration": self.recording.duration, "windows": ex["windows"],
                          "cards": [{"id": k, **{**cats["knowledge_cards"][k], "body": (cats["knowledge_cards"][k].get("simple") if self.simple else None) or cats["knowledge_cards"][k]["body"]}}
                                   for k in ex["cards"]],
                          "check": {"question": ex["check"]["question"], "choices": ex["check"]["choices"],
-                                   "highlight_card": ex["check"]["highlight_card"]},
+                                   "highlight_card": ex["check"]["highlight_card"],
+                                   # after the second wrong answer, how to get to it (never the answer itself)
+                                   "explain": ex["check"].get("explain") if self.theory_tries >= 2 and not
+                                              (self.theory_answer or {}).get("correct") else None},
                          "predict_channels": [{"key": k, "name": idx[k]["name"], "gender": idx[k].get("gender", "m")}
                                               for k in ex["predict"]["channels"]],
                          "hypotheses": [{"code": h, "label": hyp_names[h], "explain": _explain(h)} for h in ex["hypothesis_options"]]},
@@ -794,6 +817,8 @@ class Session:
                               "items": [{**i, "result": self.station_check.get(i["key"])} for i in self.check_items()]},
             "summary": self.summary(),
             "lesson_closed": self.lesson_closed, "stopped": self.stopped,
+            "ui": self.ui, "theory_tries": self.theory_tries,
+            "chat": [{"q": a["q"], "a": a["a"]} for a in self.asks[-3:]],     # round 2, 5.2: the question above the answer
             "merged_into": {"id": self.merged_into, "label": self.merged_label} if self.merged_into else None,
             "reflection": ({k: self.reflection[k] for k in ("report", "source", "source_label")}
                            if self.reflection and self.state == "CLOSED" else None),

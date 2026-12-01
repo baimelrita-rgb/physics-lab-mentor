@@ -28,10 +28,10 @@ export type Reflection = { did_well: string; improve: string; reflect_question: 
 export type View = {
   id: string; state: string; state_rev: number; paused: boolean; step: number; steps: string[];
   exercise: {
-    id: string; number: string; goal: string; status: string; stop_s: number;
+    id: string; number: string; status: string; stop_s: number;
     duration: number; windows: Record<string, [number, number]>;
-    cards: { id: string; title: string; body: string; formula?: string }[];
-    check: { question: string; choices: string[]; highlight_card: string };
+    cards: { id: string; title: string; body: string; formula?: string; formula_note?: string }[];
+    check: { question: string; choices: string[]; highlight_card: string; explain?: string | null };
     predict_channels: { key: string; name: string; gender: "m" | "f" | "fpl" }[];
     hypotheses: { code: string; label: string; explain: string }[];
   };
@@ -41,12 +41,13 @@ export type View = {
   series: Record<string, { name: string; unit: string; points: Point[] }>;
   readings: Reading[];
   hints: { used: number; quota: number; left?: number; given: string[]; sources: string[]; why?: WhyInfo[] };
+  ui?: Record<string, unknown>; theory_tries?: number; chat?: { q: string; a: string }[];
   lesson_closed?: boolean; stopped?: boolean; merged_into?: { id: string; label: string } | null;
   note_from_teacher: string | null;
   mentor_reply: ({ text: string; chips: string[] } & Partial<WhyInfo>) | null;
   can_ask: boolean;
   simple?: boolean;
-  extension?: { question: string; unit: string; answered: { value: number; correct: boolean } | null } | null;
+  extension?: { question: string; unit: string; answered: { value: number; correct: boolean; left?: number } | null } | null;
   practice: boolean;        // practice without a lesson: the screen may offer a way back home
   label: string;
   mentor: string;
@@ -139,7 +140,7 @@ export type Card = {
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
   questions?: { definition: number; confusion: number };
-  phase?: number; phase_label?: string; locked?: boolean; finished?: boolean;
+  phase?: number; phase_label?: string; locked?: boolean; finished?: boolean; simple?: boolean;
   hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
   rubric_why: string[]; total_formula: string; deduction: number;
@@ -219,6 +220,8 @@ export const api = {
   hint: (id: string) => call<View>("POST", `/sessions/${id}/hints`),
   ask: (id: string, text: string) => call<View>("POST", `/sessions/${id}/ask`, { text }),
   reflection: (id: string) => call<View>("POST", `/sessions/${id}/reflection`),
+  /** Round 2, 5.1: screen state kept on the server, so a refresh does not lose it. Fire and forget. */
+  ui: (id: string, key: string, value: unknown) => { call<{ ok: boolean }>("POST", `/sessions/${id}/ui`, { key, value }).catch(() => {}); },
   status: () => call<{ llm: boolean; llm_configured: boolean; model_phrase: string; demo: boolean; teacher_accounts: boolean; ai_provider: string; ai_label: string }>("GET", "/status"),
   reason: (id: string, text: string, cited: string[]) => call<View>("POST", `/sessions/${id}/reason`, { text, cited }),
   extension: (id: string, value: number) => call<View>("POST", `/sessions/${id}/extension`, { value }),

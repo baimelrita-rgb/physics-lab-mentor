@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { countF, countM } from "./texts";
 import { ApiError, teacherApi, type LessonSettings, type Preview, type PrepStation, type TeacherExercise } from "./api";
 import { TeacherHeader } from "./Teacher";
 import { EnvelopeCheck, ExerciseFlow, Scenario, StationSetup } from "./PrepVisual";
@@ -193,15 +194,15 @@ export function LessonPrep() {
                   {n === 0 ? "בלי רמזים" : n}{n === 3 ? " (ברירת מחדל)" : ""}</button>
               ))}
             </div>
-            <p className="muted sm">המורה יכול לתת רמז מהמסך שלו גם אחרי שהמכסה נגמרה.</p>
+            <p className="muted sm">אפשר לשלוח רמז ממסך המורה גם אחרי שהמכסה של הקבוצה נגמרה.</p>
             <div className="t-h sm2">ניכוי</div>
             <div className="chips">
               <button className={`chip-btn ${s.deduction === "none" ? "sel" : ""}`} onClick={() => set({ deduction: "none" })}>ללא ניכוי</button>
               <button className={`chip-btn ${s.deduction === "per_hint" ? "sel" : ""}`} onClick={() => set({ deduction: "per_hint" })}>נקודה לכל רמז שהתלמיד ביקש</button>
             </div>
             <div className="prep-summary">
-              <b>סיכום:</b> {s.class_name || "כיתה לא צוינה"} · {s.date} · {s.stations} קבוצות ·{" "}
-              {exercises.find((e) => e.id === s.exercise_id)?.number} · {s.hint_quota} רמזים ·{" "}
+              <b>סיכום:</b> {s.class_name || "כיתה לא צוינה"} · {s.date} · {countF(s.stations, "קבוצה", "קבוצות")} ·{" "}
+              {exercises.find((e) => e.id === s.exercise_id)?.number} · {countM(s.hint_quota, "רמז", "רמזים")} ·{" "}
               {s.allow_ask ? "עם שאלה פתוחה" : "רמז בלבד"} · {s.deduction === "none" ? "ללא ניכוי" : "ניכוי לכל רמז"}
             </div>
             <div className="prep-finish">

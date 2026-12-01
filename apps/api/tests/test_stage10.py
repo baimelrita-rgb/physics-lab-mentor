@@ -43,8 +43,10 @@ def test_rules(c):
     assert "שלושה" in msgs and "שאלה" in msgs
     assert not c.put("/api/teacher/content/EX-01", json={"changes": {"check_answer": 7}}).json()["saved"]
     assert c.put("/api/teacher/content/EX-01", json={"changes": {"recording": "E01"}}).status_code == 422
-    # Draft content with a hint that is not a question cannot be approved.
-    assert c.post("/api/teacher/content/EX-04/approve").status_code == 409
+    # A hint that is not a question is refused (round 2 fixed the draft exercises that had one).
+    from lab import content, editor
+    ex = dict(content.exercises()["exercises"]["EX-04"], hints=["א?", "ב.", "ג?"])
+    assert any("שאלה" in e["message"] for e in editor.validate("EX-04", ex, content.answer_key()["EX-04"]))
 
 
 def test_student_api_follows_edits_but_never_key(c):

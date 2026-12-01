@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, ApiError, type Reading, type View, type WhyInfo } from "./api";
 import { Chart, fmt, qualityLabel } from "./Chart";
 import { HomeLink } from "./HomeLink";
+import { countF, countM } from "./texts";
 
 const PHASES = ["הכנה", "רקע", "תחזית וצפייה", "חקירה", "סיכום"];
 const HINT_STATES = ["HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"];
@@ -70,13 +71,20 @@ function withTerms(text: string, glossary: { term: string; def: string }[]): Rea
     const g = terms.find((x) => x.term === part);
     if (!g || used.has(g.term)) return part;
     used.add(g.term);                     // one underline per term per text is enough
-    return (
-      <details key={i} className="term">
-        <summary>{part}</summary>
-        <span className="tip-pop" role="note"><b>{g.term}:</b> {g.def}</span>
-      </details>
-    );
+    return <Term key={i} word={part} term={g.term} def={g.def} />;
   });
+}
+
+/** Round 2, 5.6: an inline button, not <details>: a block element there swallowed the space after the
+ * word ("לעומסהמכני") and broke the line before a comma. */
+function Term({ word, term, def }: { word: string; term: string; def: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="term-w">
+      <button type="button" className="term-b" aria-expanded={open} onClick={() => setOpen(!open)}>{word}</button>
+      {open && <span className="tip-pop term-pop" role="note" onClick={() => setOpen(false)}><b>{term}:</b> {def}</span>}
+    </span>
+  );
 }
 
 type BarItem = { ok: boolean; text: string; optional?: boolean; bad?: boolean };
@@ -267,9 +275,9 @@ export function Station({ id }: { id: string }) {
           )}
         </div>
       </header>
-      <div className="sr-only" aria-live="polite">{`שלב ${phase + 1} מתוך 5: ${PHASES[phase]}.${v.paused ? " המורה השהה את העבודה." : ""}${v.held ? " עוצרים לדיון." : ""}`}</div>
+      <div className="sr-only" aria-live="polite">{`שלב ${phase + 1} מתוך 5: ${PHASES[phase]}.${v.paused ? " המורה עצר/ה את העבודה." : ""}${v.held ? " עוצרים לדיון." : ""}`}</div>
       {offline && <div className="offline" role="alert">מתחבר מחדש לשרת… העבודה שלכם שמורה.</div>}
-      {v.held && !v.paused && <div className="held">כל הכבוד, הגעתם לנקודת הדיון. המורה עוצרת כאן את הכיתה: חשבו מה תגידו, ובקרוב ממשיכים.</div>}
+      {v.held && !v.paused && <div className="held">כל הכבוד, הגעתם לנקודת הדיון. המורה עוצר/ת כאן את הכיתה: חשבו מה תגידו, ובקרוב ממשיכים.</div>}
 
       <div className="s2-body">
         {v.paused && (
@@ -310,7 +318,7 @@ export function Why({ why, q = "למה שאלת את זה?" }: { why?: Partial<W
     <div className="s2-why">
       <div className="s2-why-row">
         <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{q}</button>
-        <span className={`s2-src ${why.source}`}>{why.source_label}</span>
+        {why.source === "llm" && !String(why.source_label).includes("מדומה") && <span className={`s2-src ${why.source}`}>ניסוח של המנטור</span>}
       </div>
       {open && <p className="s2-why-text">{why.why}</p>}
     </div>
@@ -358,7 +366,13 @@ function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thin
     <aside className="s2-aside" aria-label="מנטור ועזרה">
       <div className="s2-aside-scroll">
         <div className="s2-aside-k">המנטור</div>
+        {/* Round 2, 5.2: the group's own question above the answer, and the two before it. */}
+        {v.mentor_reply && (v.chat ?? []).slice(0, -1).map((m, k) => (
+          <div key={k} className="s2-chat-old"><p className="s2-chat-q">{m.q}</p><p className="s2-a">{m.a}</p></div>
+        ))}
+        {v.mentor_reply && v.chat?.length ? <p className="s2-chat-q">{v.chat[v.chat.length - 1].q}</p> : null}
         {thinking ? <Typing /> : <p className="s2-bubble">{v.mentor_reply?.text ?? tip}</p>}
+        {v.simple && !thinking && <ReadAloud text={v.mentor_reply?.text ?? tip} />}
         {!thinking && v.mentor_reply && <Why why={v.mentor_reply} />}
         {!thinking && v.mentor_reply && v.mentor_reply.chips.length > 0 && (
           <div className="s2-chips">
@@ -416,12 +430,17 @@ function AskBox({ v, act }: { v: View; act: Act }) {
 
 function SafetyScreen({ v, act, error, parts }: P & { parts: number }) {
   const rules = v.safety.briefing;
-  const [ok, setOk] = useState<boolean[]>(rules.map(() => false));
+  const [ok, setOkRaw] = useState<boolean[]>(() => {
+    const kept = v.ui?.safety as boolean[] | undefined;
+    return rules.map((_, i) => !!kept?.[i]);
+  });
+  const setOk = (n: boolean[]) => { setOkRaw(n); api.ui(v.id, "safety", n); };
   const count = ok.filter(Boolean).length;
   return (
     <ScreenFrame kicker={`הכנה · חלק 1 מתוך ${parts}`} title="בטיחות בעמדה" lead="קראו כל כלל בקול, ולחצו ״הבנו״."
       items={[{ ok: count === rules.length, text: `סמנו ״הבנו״ בכל ${rules.length} הכללים · ${count} מתוך ${rules.length}` }]}
       goLabel={parts > 1 ? "המשך: בדיקת העמדה" : "המשך: רקע"} go={() => act(api.safetyAck(v.id))} error={error}>
+      {v.simple && <ReadAloud text={rules.map((r) => r.text).join(". ")} />}
       <ul className="s2-list">
         {rules.map((r, i) => (
           <li key={r.text} className="s2-row">
@@ -443,9 +462,9 @@ function CheckScreen({ v, act, error, parts, onDone }: P & { parts: number; onDo
   const set = (key: string, r: "ok" | "bad" | null) => act(api.stationCheck(v.id, key, r));
   return (
     <ScreenFrame kicker={`הכנה · חלק ${parts} מתוך ${parts}`} title="בדיקת העמדה"
-      lead={<>המורה הכין את העמדה. הסתכלו על הצגים בעמדה, והשוו כל ערך לערך הצפוי.
+      lead={<>העמדה הוכנה לשיעור. הסתכלו על הצגים בעמדה, והשוו כל ערך לערך הצפוי.
         <Tip label="מה מותר לעשות בעמדה">לא לוחצים על שום כפתור בעמדה: רק מסתכלים על הצגים. ערך קרוב לצפוי, בהפרש קטן, נחשב תואם.</Tip></>}
-      items={bad.length ? [{ ok: false, bad: true, text: `${bad.map((b) => b.what).join(", ")} לא תואם: המורה קיבל הודעה. אחרי התיקון סמנו שוב.` }]
+      items={bad.length ? [{ ok: false, bad: true, text: `${bad.map((b) => b.what).join(", ")} לא תואם: המורה קיבל/ה הודעה. אחרי התיקון סמנו שוב.` }]
         : [{ ok: done === items.length, text: `סמנו את ${items.length} הבדיקות · ${done} מתוך ${items.length}` }]}
       goLabel="המשך: רקע" go={onDone} error={error}>
       {v.station && (
@@ -481,10 +500,16 @@ function CheckScreen({ v, act, error, parts, onDone }: P & { parts: number; onDo
 
 function TheoryScreen({ v, act, error }: P) {
   const ex = v.exercise;
-  const [i, setI] = useState(0);
-  const [seen, setSeen] = useState<boolean[]>(() => ex.cards.map((_, k) => k === 0 || !!v.theory_answer?.correct));
-  const [wrong, setWrong] = useState(0);
-  const go = (k: number) => { const n = Math.max(0, Math.min(ex.cards.length - 1, k)); setI(n); setSeen((s) => s.map((x, j) => x || j === n)); };
+  const kept = (v.ui?.cards as boolean[] | undefined) ?? [];
+  const [i, setI] = useState(() => Math.min(Number(v.ui?.card ?? 0), ex.cards.length - 1));
+  const [seen, setSeen] = useState<boolean[]>(() => ex.cards.map((_, k) => k === 0 || !!kept[k] || !!v.theory_answer?.correct));
+  const [wrong, setWrong] = useState(() => (v.theory_answer && !v.theory_answer.correct ? v.theory_tries ?? 0 : 0));
+  const go = (k: number) => {
+    const n = Math.max(0, Math.min(ex.cards.length - 1, k));
+    setI(n);
+    setSeen((s) => { const next = s.map((x, j) => x || j === n); api.ui(v.id, "cards", next); return next; });
+    api.ui(v.id, "card", n);
+  };
   const card = ex.cards[i];
   const answered = v.theory_answer;
   const allSeen = seen.every(Boolean);
@@ -499,7 +524,8 @@ function TheoryScreen({ v, act, error }: P) {
         <div className="s2-card-head"><h2>{card.title}</h2><span className="muted">כרטיס {i + 1} מתוך {ex.cards.length}</span></div>
         <p className="s2-card-body">{withTerms(card.body, v.glossary)}</p>
         {v.simple && <div><ReadAloud text={`${card.title}. ${card.body}`} /></div>}
-        {card.formula && <div className="s2-formula" dir="ltr">{card.formula}</div>}
+        {card.formula && !v.simple && <div className="s2-formula" dir="ltr">{card.formula}</div>}
+        {card.formula_note && !v.simple && <div className="muted sm">{card.formula_note}</div>}
         <div className="s2-card-nav">
           <button type="button" className="s2-ghost" disabled={i === 0} onClick={() => go(i - 1)}>→ הכרטיס הקודם</button>
           <span className="s2-dots" aria-hidden="true">{ex.cards.map((_, k) => <i key={k} className={k === i ? "cur" : seen[k] ? "seen" : ""} />)}</span>
@@ -508,6 +534,7 @@ function TheoryScreen({ v, act, error }: P) {
       </article>
       <section className="s2-q" aria-labelledby="q">
         <h2 id="q">שאלת הבנה: {ex.check.question}</h2>
+        {v.simple && <ReadAloud text={`${ex.check.question} ${ex.check.choices.join(". ")}`} />}
         <div className="s2-opts">
           {ex.check.choices.map((c, k) => {
             const sel = answered?.choice === k;
@@ -521,6 +548,7 @@ function TheoryScreen({ v, act, error }: P) {
           <div className="note warn">לא בדיוק. קראו שוב את כרטיס {hl + 1} (״{ex.cards[hl]?.title}״) ונסו שוב.
             {hl >= 0 && hl !== i && <button type="button" className="s2-link" onClick={() => go(hl)}>לכרטיס</button>}</div>
         )}
+        {ex.check.explain && <div className="note info"><b>איך מגיעים לתשובה:</b> {ex.check.explain}</div>}
         {answered?.correct && <div className="note ok">נכון.</div>}
       </section>
     </ScreenFrame>
@@ -530,8 +558,11 @@ function TheoryScreen({ v, act, error }: P) {
 /* ---------------------------------------------------------------- 3 · prediction and observation */
 
 function PredictScreen({ v, act, error }: P) {
-  const [dirs, setDirs] = useState<Record<string, string>>(v.prediction?.directions ?? {});
-  const [text, setText] = useState(v.prediction?.text ?? "");
+  const draft = v.ui?.predict as { dirs?: Record<string, string>; text?: string } | undefined;
+  const [dirs, setDirsRaw] = useState<Record<string, string>>(v.prediction?.directions ?? draft?.dirs ?? {});
+  const [text, setTextRaw] = useState(v.prediction?.text ?? draft?.text ?? "");
+  const setDirs = (d: Record<string, string>) => { setDirsRaw(d); api.ui(v.id, "predict", { dirs: d, text }); };
+  const setText = (t: string) => { setTextRaw(t); api.ui(v.id, "predict", { dirs, text: t }); };
   const idx = chanIndex(v);
   const chans = v.exercise.predict_channels;
   const chosen = chans.filter((c) => dirs[c.key]).length;
@@ -541,6 +572,7 @@ function PredictScreen({ v, act, error }: P) {
       items={[{ ok: chosen === chans.length, text: `בחרו תחזית לכל אחד מ־${chans.length} הערכים · ${chosen} מתוך ${chans.length}` }]}
       goLabel="שמרו ובואו נצפה" error={error}
       go={async () => { if (await act(api.predict(v.id, dirs, text))) await act(api.advance(v.id)); }}>
+      {v.simple && <ReadAloud text={v.mentor} />}
       <ul className="s2-list">
         {chans.map((c) => (
           <li key={c.key} className="s2-row">
@@ -886,6 +918,7 @@ function ExitScreen({ v, act, error }: P) {
       goLabel="שלחו וסיימו" go={() => act(api.exit(v.id, text))}>
       <section className="s2-panel grow">
         <label htmlFor="exit" className="s2-exit-q">{withTerms(v.mentor, v.glossary)}</label>
+        {v.simple && <ReadAloud text={v.mentor} />}
         <textarea id="exit" rows={5} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
       </section>
     </ScreenFrame>
@@ -902,9 +935,9 @@ function ExtensionCard({ v, act }: { v: View; act: Act }) {
       <div className="muted">שאלת הרחבה (לא חובה)</div>
       <b>{e.question}</b>
       {e.answered ? (
-        <div className={`note ${e.answered.correct ? "ok" : "warn"}`}>{e.answered.correct ? "נכון! חישבתם נכון." : `יצא לכם ${e.answered.value}${e.unit}. בדקו את החישוב ונסו שוב.`}</div>
+        <div className={`note ${e.answered.correct ? "ok" : "warn"}`}>{e.answered.correct ? "נכון! חישבתם נכון." : e.answered.left ? `יצא לכם ${e.answered.value}${e.unit}. בדקו את החישוב ונסו שוב (${e.answered.left === 1 ? "נשאר ניסיון אחד" : `נשארו ${e.answered.left} ניסיונות`}).` : `יצא לכם ${e.answered.value}${e.unit}. נגמרו הניסיונות: שאלו את המורה איך מחשבים.`}</div>
       ) : null}
-      {!e.answered?.correct && (
+      {!e.answered?.correct && (e.answered?.left ?? 1) > 0 && (
         <div className="s2-ask">
           <label htmlFor="ext" className="sr-only">התשובה שלכם</label>
           <input id="ext" inputMode="decimal" dir="ltr" value={val} placeholder={`התשובה ב־${e.unit || "מספר"}`} onChange={(ev) => setVal(ev.target.value.replace(/[^\d.,-]/g, ""))} />
@@ -925,7 +958,7 @@ function ReflectionCard({ v, act }: { v: View; act: Act }) {
   return (
     <section className="s2-panel s2-reflect" aria-label="הסיכום האישי שלכם">
       <div className="s2-why-row"><div className="muted">הסיכום האישי שלכם</div>
-        {v.reflection && <span className={`s2-src ${v.reflection.source}`}>{v.reflection.source_label}</span>}</div>
+        </div>
       {!r ? <Typing /> : (
         <>
           <p><b>מה עשיתם טוב:</b> {r.did_well}</p>
@@ -960,7 +993,7 @@ function SummaryScreen({ v, act }: P) {
           <ReflectionCard v={v} act={act} />
           <ExtensionCard v={v} act={act} />
           <div className="s2-alert info"><b>בפעם הבאה:</b> {s.tip.replace(/^בפעם הבאה:\s*/, "")}</div>
-          <p className="muted">הדרך: {s.attempts} {s.attempts === 1 ? "ניסיון נימוק" : "ניסיונות נימוק"} · {s.hints} רמזים · {v.readings.length} קריאות</p>
+          <p className="muted">הדרך: {countM(s.attempts, "ניסיון נימוק", "ניסיונות נימוק")} · {countM(s.hints, "רמז", "רמזים")} · {countF(v.readings.length, "קריאה", "קריאות")}</p>
         </div>
       )}
     </ScreenFrame>

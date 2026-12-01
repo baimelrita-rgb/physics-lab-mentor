@@ -4,7 +4,7 @@ import { fmt } from "./Chart";
 import qrcode from "qrcode-generator";
 import { HomeLink } from "./HomeLink";
 import { GroupAssist } from "./AssistPanel";
-import { exerciseName, mentorHelp, mentorLabel } from "./texts";
+import { exerciseName, mentorHelp, mentorLabel, countF } from "./texts";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
   "סכנה בעמדה": ["#A12B2B", "#fff"], "פנייה רגישה": ["#A12B2B", "#fff"],
@@ -61,7 +61,7 @@ export function TeacherHome() {
               <div className="muted sm">שיעור חי עכשיו</div>
               <div className="today-title">{now.number} · {now.title}</div>
               <div className="sm">{meta(now)} · קוד <b dir="ltr">{now.code}</b> · הצטרפו {now.joined}</div>
-              {(now.safety || now.attention) ? <div className={`note ${now.safety ? "warn" : ""} sm`}>{now.safety ? "⚠ התראת בטיחות" : `${now.attention} קבוצות מחכות למורה`}</div> : null}
+              {(now.safety || now.attention) ? <div className={`note ${now.safety ? "warn" : ""} sm`}>{now.safety ? "⚠ התראת בטיחות" : `${countF(now.attention ?? 0, "קבוצה", "קבוצות")} ${now.attention === 1 ? "מחכה" : "מחכות"} למורה`}</div> : null}
               <a className="primary link-btn" href={`/teacher/${now.id}`}>לשיעור החי</a>
             </section>
           ) : (
@@ -264,7 +264,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
         {live.closes_in_s != null && live.closes_in_s <= 1800 && (
           <div className="note warn t-closing" role="status">
             <b>השיעור ייסגר אוטומטית בעוד {Math.max(1, Math.ceil(live.closes_in_s / 60))} דקות.</b>{" "}
-            {live.working ? `${live.working} קבוצות עדיין עובדות.` : ""}
+            {live.working ? `${countF(live.working, "קבוצה", "קבוצות")} עדיין ${live.working === 1 ? "עובדת" : "עובדות"}.` : ""}
             <button className="secondary auto sm-btn" onClick={async () => setLive(await teacherApi.extend(lessonId))}>הוסיפו שעה</button>
           </div>
         )}
@@ -411,7 +411,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
             </div>
             {review && (
               <div className={`note ${review.review.length ? "warn" : "ok"} sm`}>
-                אושרו {review.confirmed.length} קבוצות.
+                אושרו {countF(review.confirmed.length, "קבוצה", "קבוצות")}.
                 {review.review.length > 0 && <> לבדיקה ידנית: {review.review.map((x) => `${x.label} (${x.reason})`).join(" · ")}</>}
               </div>
             )}
@@ -492,6 +492,7 @@ function StationCard({ c, closed, onOpen, refresh }: { c: Card; closed?: boolean
     <article className="t-card" style={{ borderColor: border, borderWidth: c.urgency < 2 ? (c.urgency < 0 ? 3 : 2) : 1 }}>
       <div className="t-card-top"><b>{c.label}</b><span className="muted sm">{c.paused ? "מושהה" : `שלב ${(c.phase ?? 0) + 1} מתוך 5 · ${c.phase_label ?? c.stage}`}</span></div>
       {!!c.member_names?.length && <div className="t-members sm">{c.member_names.join(" · ")}</div>}
+      {c.simple && <span className="t-info-tag sm">תצוגה פשוטה</span>}
       <div className="t-card-stage"><span className="t-stage">{c.stage}</span>{!closed && !c.finished && <span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span>}</div>
       <div className="sm">השערה אחרונה: <b>{c.hypothesis_label ?? "—"}</b></div>
       <div className="t-card-top sm muted">
@@ -854,7 +855,7 @@ function Projector({ live, joinUrl, onClose, onRemove }: { live: Live; joinUrl: 
           <div className="proj-k">קוד השיעור</div>
           <div className="proj-code" dir="ltr">{L.code}</div>
           <div className="proj-url" dir="ltr">{joinUrl.replace(/^https?:\/\//, "")}</div>
-          <div className="proj-k">תרגיל {L.exercise_id.split("-").pop()?.replace(/^0/, "")} · {live.cards.length} קבוצות הצטרפו</div>
+          <div className="proj-k">תרגיל {L.exercise_id.split("-").pop()?.replace(/^0/, "")} · {countF(live.cards.length, "קבוצה", "קבוצות")} {live.cards.length === 1 ? "הצטרפה" : "הצטרפו"}</div>
         </div>
       </div>
       <div className="proj-steps" aria-label="כמה קבוצות בכל שלב">

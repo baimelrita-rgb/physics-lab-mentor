@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { countM } from "./texts";
 import { StudentAssist } from "./AssistPanel";
 import { ApiError, teacherApi, type StudentDetail, type StudentsOverview } from "./api";
 import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
@@ -182,7 +183,7 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
                 <span className="sm">תרגיל {s.number} · {s.title}</span>
                 <a className="sm" href={`/teacher/${s.lesson}`}>לשיעור</a>
               </div>
-              <div className="muted sm">{s.group}{s.partners.length ? ` · עם ${s.partners.join(", ")}` : ""} · {s.finished ? "סיים" : `הגיע עד ${s.stage}`} · {s.hints} רמזים</div>
+              <div className="muted sm">{s.group}{s.partners.length ? ` · עם ${s.partners.join(", ")}` : ""} · {s.finished ? "סיים/ה" : `הגיע/ה עד ${s.stage}`} · {countM(s.hints, "רמז", "רמזים")}</div>
               <div className="st-scores">
                 {s.scores.map((v, i) => { const [bg, fg] = heat(v); return <span key={i} title={d.aspects[i]} style={{ background: bg, color: fg }}>{v ?? "—"}</span>; })}
                 <b className="sm">{s.total}/8{s.confirmed ? " · אושר" : " · מוצע"}</b>

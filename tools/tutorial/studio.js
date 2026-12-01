@@ -260,7 +260,7 @@ async function chapter(id, fn) {
     await tap('te', 'button:has-text("טיפלתי")', 600).catch(() => {});
     await tap('st', '.s2-go', 1200);
     await say('רקע', 'כרטיס ידע אחד בכל פעם. מילה עם קו מנוקד היא מונח מהמילון: מקישים עליה ומקבלים הגדרה קצרה.', { ring: ['st', '.s2-card'] });
-    await tap('st', '.term summary', 1800);
+    await tap('st', '.term-b', 1800);
     await tap('st', '.s2-title', 300);
     await tap('st', '.s2-next', 900); await tap('st', '.s2-next', 900);
     await say('שאלת הבנה', 'תשובה שגויה מקבלת הפניה לכרטיס הרלוונטי, ולא את התשובה הנכונה.', { ring: ['st', '.s2-q'] });

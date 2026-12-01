@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { countF, countM } from "./texts";
 import { authApi, teacherApi, type ClassData, type TrendRow } from "./api";
 import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
 
@@ -84,7 +85,7 @@ export function ClassView() {
                 {d.lessons.map((l) => (
                   <a key={l.id} className="cv-lesson" href={`/teacher/${l.id}`}>
                     <b dir="ltr">{l.date.slice(5).split("-").reverse().join(".")}</b>
-                    <span>תרגיל {l.number}</span><span className="muted sm">{l.groups} קבוצות</span>
+                    <span>תרגיל {l.number}</span><span className="muted sm">{countF(l.groups, "קבוצה", "קבוצות")}</span>
                   </a>
                 ))}
               </div>
@@ -128,7 +129,7 @@ export function ClassView() {
                       <b>{m.label}</b>
                       {m.direction && <span className={`cv-trend ${m.direction}`}>{m.direction === "down" ? "↘ יורדת" : m.direction === "up" ? "↗ עולה" : "→ יציבה"}</span>}
                     </div>
-                    <div className="muted sm">{m.groups} קבוצות: {m.group_names.join(", ")}</div>
+                    <div className="muted sm">{countF(m.groups, "קבוצה", "קבוצות")}: {m.group_names.join(", ")}</div>
                     <div className="cv-spark" aria-label="שיעור הקבוצות בכל שיעור">
                       {m.trend.map((t) => (
                         <div key={t.lesson} className="cv-spark-col" title={`${t.date}: ${pct(t.share)}`}>
@@ -158,7 +159,7 @@ export function ClassView() {
                         <span className="cv-stage-v" dir="ltr">{mmss(s.median_s ?? 0)}</span>
                         <span className="cv-badges">
                           {s.stuck > 0 && <span className="cv-badge stuck">{s.stuck} תקוע</span>}
-                          {s.hints > 0 && <span className="cv-badge">{s.hints} רמזים</span>}
+                          {s.hints > 0 && <span className="cv-badge">{countM(s.hints, "רמז", "רמזים")}</span>}
                         </span>
                       </div>
                     ));

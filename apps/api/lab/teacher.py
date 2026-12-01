@@ -194,7 +194,7 @@ def alerts(s: Session) -> list[dict]:
     off = [q for q in s.asks[s.offtopic_seen:] if q["intent"] == "off_topic"]
     if off:
         out.append({"kind": "offtopic", "title": "מחוץ לתחום",
-                    "text": f"{s.label} שאל שאלה שאינה קשורה לתרגיל. הוחזר לתרגיל.",
+                    "text": f"{s.label}: שאלה שאינה קשורה לתרגיל. המנטור החזיר את הקבוצה לתרגיל.",
                     "suggest": "בדקו אם הקבוצה תקועה ומחפשת דרך לצאת מהמשימה."})
     for m in misconceptions_of(s)[-1:]:
         out.append({"kind": "misconception", "title": "תפיסה שגויה",
@@ -263,7 +263,7 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
                       "confusion": sum(1 for q in s.asks if q["intent"] == "confusion")}, "state": s.state, "stage": step_name(s),
         "step": STEP_OF[s.state], "phase": s.phase(), "phase_label": PHASES[s.phase()], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
-        "flag": flag, "urgency": urgency,
+        "flag": flag, "urgency": urgency, "simple": s.simple,
         "hints_total": len(s.ex["hints"]), "can_hint": s.state in HINT_STATES,
         "next_hint": s.ex["hints"][s.hints_used] if s.state in HINT_STATES and s.hints_used < len(s.ex["hints"]) else None, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None, "locked": s.scores_locked, "finished": s.state == "CLOSED",
         "deduction": tot["deduction"], "total": tot["total"], "total_formula": tot["formula"],

@@ -23,6 +23,9 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
   const vals = points.map((p) => p.value).filter((v): v is number => v !== null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (!vals.length) { lo = 0; hi = 1; }
+  // Round 2, 5.4: the axis labels show the highest and lowest measured values, not the padded frame
+  // (a padded "1,543" above a 1,500 synchronous speed looked like impossible data).
+  const dataLo = lo, dataHi = hi;
   const span = Math.max(hi - lo, MIN_SPAN[unit] ?? 1);
   const mid = (hi + lo) / 2;
   lo = mid - span * 0.6; hi = mid + span * 0.6;
@@ -74,8 +77,8 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
         </div>
       </div>
       <div className="strip-body">
-        <span className="ylab top" dir="ltr">{fmt(hi)}</span>
-        <span className="ylab bottom" dir="ltr">{fmt(lo)}</span>
+        <span className="ylab top" dir="ltr" title="הערך הגבוה שנמדד">{fmt(dataHi)}</span>
+        <span className="ylab bottom" dir="ltr" title="הערך הנמוך שנמדד">{fmt(dataLo)}</span>
         {runs.map((r) => (
           <span key={r.label} className="runlab" style={{ left: `${((X0 + (r.from / duration) * (X1 - X0)) / W) * 100 + 1}%` }}>{r.label}</span>
         ))}

@@ -1170,6 +1170,23 @@ def get_session(sid: str):
     return _session(sid).student_view()
 
 
+class UiState(BaseModel):
+    key: str
+    value: dict | list | str | int | bool | None = None
+
+
+@app.post("/api/sessions/{sid}/ui")
+def save_ui(sid: str, body: UiState):
+    s = _session(sid)
+    with session_lock(sid):
+        try:
+            s.save_ui(body.key, body.value)
+        except GuardError as e:
+            raise HTTPException(422, str(e))
+        STORE.save_session(s)
+    return {"ok": True}
+
+
 @app.post("/api/sessions/{sid}/advance")
 def advance(sid: str):
     return _run(sid, lambda s: s.advance())

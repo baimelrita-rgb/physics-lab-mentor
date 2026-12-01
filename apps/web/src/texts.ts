@@ -11,3 +11,8 @@ export function mentorLabel(provider: string | undefined | null, live: boolean |
 export const mentorHelp = (provider: string | undefined | null) =>
   provider === "claude" ? "המנטור והמחולל עובדים עם Claude. כל ניסוח נבדק לפני שהוא מגיע לתלמידים."
   : "המנטור עונה בטקסטים שאושרו מראש. כדי שינסח לפי מה שהקבוצה כתבה, מגדירים חיבור ל־Claude (למנהל המערכת).";
+
+
+/** Round 2, 5.6: "רמז אחד", "שני רמזים", "3 רמזים" (masculine) and "קבוצה אחת", "שתי קבוצות" (feminine). */
+export const countM = (n: number, one: string, many: string) => n === 1 ? `${one} אחד` : n === 2 ? `שני ${many}` : `${n} ${many}`;
+export const countF = (n: number, one: string, many: string) => n === 1 ? `${one} אחת` : n === 2 ? `שתי ${many}` : `${n} ${many}`;
