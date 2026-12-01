@@ -917,3 +917,11 @@ a.secondary.link-btn { color: var(--text); }
 .t-info-tag { background: var(--primary-soft); color: var(--primary); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
 .rejoin { display: flex; flex-direction: column; gap: 8px; }
 .rejoin .s2-pair { gap: 10px; }
+
+.t-exp { position: relative; display: inline-block; }
+.t-exp > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 0 14px; min-height: 44px; background: #fff; }
+.t-exp > summary::-webkit-details-marker { display: none; }
+.t-exp-pop { position: absolute; z-index: 30; inset-inline-start: 0; top: 48px; min-width: 300px; background: #fff; border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 6px; display: flex; flex-direction: column; }
+.t-exp-pop a { padding: 10px 12px; border-radius: 8px; color: var(--text); text-decoration: none; display: flex; flex-direction: column; }
+.t-exp-pop a:hover { background: var(--primary-soft); }

@@ -195,7 +195,7 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
         "flag": flag, "urgency": urgency,
         "hints_total": len(s.ex["hints"]), "can_hint": s.state in HINT_STATES,
-        "next_hint": s.ex["hints"][s.hints_used] if s.state in HINT_STATES and s.hints_used < len(s.ex["hints"]) else None, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None,
+        "next_hint": s.ex["hints"][s.hints_used] if s.state in HINT_STATES and s.hints_used < len(s.ex["hints"]) else None, "hand_since": int(s.clock() - s.hand_at) if s.hand_at else None, "alerts": al, "rubric": scores, "confirmed": s.teacher_scores is not None, "locked": s.scores_locked, "finished": s.state == "CLOSED",
         "deduction": tot["deduction"], "total": tot["total"], "total_formula": tot["formula"],
         "rubric_why": [d["why"] for d in detail],
     }
@@ -258,6 +258,7 @@ def detail(s: Session) -> dict:
         "exit_answer": s.exit_answer, "rubric": rubric(s), "rubric_aspects": RUBRIC,
         "rubric_why": [d["why"] for d in _rubric_detail(s)],
         "confirmed_scores": s.teacher_scores, "teacher_note": s.teacher_note,
+        "locked": s.scores_locked, "finished": s.state == "CLOSED",
         "asks": s.asks, "hints": [{"level": i + 1, "text": t, "by": s.hint_sources[i]} for i, t in enumerate(s.hint_texts)],
         "timeline": [event(e) for e in s.events],
     }
@@ -292,37 +293,74 @@ RUBRIC_HELP = {
 }
 
 
+class ScoreError(ValueError):
+    """A grade the teacher may not save as sent (plan U8)."""
+
+
 def confirm_scores(s: Session, scores: list, note: str = ""):
     if len(scores) != len(RUBRIC) or any(x not in (0, 1, 2) for x in scores):
         raise ValueError("four scores, each 0, 1 or 2")
+    if s.scores_locked:
+        raise ScoreError("grade is locked")
+    note = note.strip()[:300]
+    sug = rubric(s)
+    changed = [i for i, (a, b) in enumerate(zip(scores, sug)) if a != b]      # an aspect not judged yet counts as a change
+    if changed and not note:       # a grade that differs from the suggestion carries the teacher's reason
+        raise ScoreError("write a note for a changed score")
     s.teacher_scores = list(scores)
-    s.teacher_note = note.strip()[:300]
-    s._log("teacher.scored", scores=s.teacher_scores, suggested=rubric(s), note=s.teacher_note)
+    s.teacher_note = note
+    s._log("teacher.scored", scores=s.teacher_scores, suggested=sug, changed=[RUBRIC[i] for i in changed], note=note)
 
 
-def export_csv(lesson: Lesson, sessions: dict[str, Session]) -> str:
-    """Lesson grades as CSV (UTF-8 with BOM so Excel shows Hebrew)."""
+def set_lock(s: Session, locked: bool):
+    """Lock a grade so it is not changed by mistake. Allowed for a group that has not finished too."""
+    if locked and s.teacher_scores is None:
+        confirm_scores(s, [x if x is not None else 0 for x in rubric(s)], s.teacher_note or "נעול לפני שהקבוצה סיימה")
+    s.scores_locked = locked
+    s._log("teacher.grade_locked" if locked else "teacher.grade_unlocked")
+
+
+def _final(s: Session, lesson: Lesson):
+    from .grading import total
+    sug = rubric(s)
+    final = s.teacher_scores or sug
+    return sug, total(final, s, lesson.deduction)
+
+
+def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", names: dict[str, str] | None = None) -> str:
+    """Lesson grades as CSV (UTF-8 with BOM so Excel shows Hebrew). by="group": a row per group with the
+    detail. by="student": a row per student, ready for a grade book: name, class, date, grade out of 8,
+    note, confirmed (plan U8). The scale is in the header; no technical columns."""
     import csv
     import io
+    from .security import csv_safe
     hyp = content.exercises()["hypotheses"]
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["עמדה", "תרגיל", "שלב אחרון", "השערה", "רמזים", "קריאות", "ניסיונות נימוק",
-                *[f"{a} (מוצע)" for a in RUBRIC], *[f"{a} (מאושר)" for a in RUBRIC],
-                "ניכוי רמזים", "סה״כ", "ציון אושר", "תפיסות שגויות", "שאלת יציאה", "הערת מורה", "גרסת תוכן"])
-    from .security import csv_safe
+    ex = content.exercises()["exercises"].get(lesson.exercise_id, {})
+    if by == "student":
+        w.writerow(["שם", "כיתה", "תאריך", "קבוצה", "ציון (מתוך 8)", "הערת מורה", "ציון אושר", "סיימו את התרגיל"])
+        for sid in lesson.session_ids:
+            s = sessions.get(sid)
+            if not s:
+                continue
+            _, t = _final(s, lesson)
+            for m in s.members or [None]:
+                nm = (names or {}).get(m, "") if m else "(ללא שמות)"
+                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, s.label, t["total"],
+                            s.teacher_note, "כן" if s.teacher_scores else "לא", "כן" if s.state == "CLOSED" else "לא"]])
+        return "\ufeff" + buf.getvalue()
+    w.writerow(["קבוצה", "תרגיל", "שלב אחרון", "השערה", "רמזים", "קריאות", "ניסיונות נימוק",
+                *[f"{a} (מוצע, מתוך 2)" for a in RUBRIC], *[f"{a} (מאושר, מתוך 2)" for a in RUBRIC],
+                "ניכוי רמזים", "סה״כ (מתוך 8)", "ציון אושר", "הערת מורה", "סיימו", "גרסת תוכן"])
     for sid in lesson.session_ids:
         s = sessions.get(sid)
         if not s:
             continue
-        sug = rubric(s)
-        final = s.teacher_scores or sug
-        from .grading import total
-        w.writerow([csv_safe(x) for x in [s.label, s.exercise_id, STATE_LABEL[s.state], hyp.get(s.hypothesis, "") if s.hypothesis else "",
+        sug, t = _final(s, lesson)
+        w.writerow([csv_safe(x) for x in [s.label, ex.get("title", ""), STATE_LABEL[s.state], hyp.get(s.hypothesis, "") if s.hypothesis else "",
                     s.hints_used, len(s.readings), len(s.attempts),
-                    *["" if x is None else x for x in sug],
-                    *(s.teacher_scores or [""] * len(RUBRIC)),
-                    total(final, s, lesson.deduction)["deduction"],
-                    total(final, s, lesson.deduction)["total"], "כן" if s.teacher_scores else "לא",
-                    " ".join(misconceptions_of(s)), s.exit_answer or "", s.teacher_note, s.content_version]])
+                    *["" if x is None else x for x in sug], *(s.teacher_scores or [""] * len(RUBRIC)),
+                    t["deduction"], t["total"], "כן" if s.teacher_scores else "לא", s.teacher_note,
+                    "כן" if s.state == "CLOSED" else "לא", s.content_version]])
     return "\ufeff" + buf.getvalue()

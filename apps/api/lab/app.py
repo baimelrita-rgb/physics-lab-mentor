@@ -154,6 +154,10 @@ class Merge(BaseModel):
     into: str
 
 
+class Locked(BaseModel):
+    locked: bool
+
+
 class RosterAdd(BaseModel):
     class_name: str
     names: list[str]
@@ -947,10 +951,12 @@ def station_monitor(station_id: str, user: str = Depends(require_teacher)):
 
 
 @app.get("/api/teacher/lessons/{lid}/export.csv")
-def export(lid: str, user: str = Depends(require_teacher)):
+def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
     lesson = _lesson(lid, user)
-    return Response(teacher.export_csv(lesson, SESSIONS), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="lesson-{lesson.code}-grades.csv"'})
+    if by not in ("group", "student"):
+        raise HTTPException(422, "by must be group or student")
+    return Response(teacher.export_csv(lesson, SESSIONS, by, _names(lesson)), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="lesson-{lesson.code}-grades-{by}.csv"'})
 
 
 @app.post("/api/teacher/sessions/{sid}/scores")
@@ -959,8 +965,19 @@ def confirm(sid: str, body: Scores, user: str = Depends(require_teacher)):
     with session_lock(sid):
         try:
             teacher.confirm_scores(s, body.scores, body.note)
+        except teacher.ScoreError as e:
+            raise HTTPException(409, {"code": "SCORE_REFUSED", "detail": str(e)})
         except ValueError as e:
             raise HTTPException(422, str(e))
+        STORE.save_session(s)
+    return _detail(s)
+
+
+@app.post("/api/teacher/sessions/{sid}/lock")
+def lock_grade(sid: str, body: Locked, user: str = Depends(require_teacher)):
+    s = _teacher_session(sid, user)
+    with session_lock(sid):
+        teacher.set_lock(s, body.locked)
         STORE.save_session(s)
     return _detail(s)
 

@@ -96,7 +96,7 @@ def test_teacher_confirms_scores_and_exports_csv():
     assert text.startswith("﻿") and "קבוצה ג" in text and "עבודה יפה" in text
     import csv, io
     rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
-    assert rows[1][rows[0].index("סה״כ")] == "4" and rows[1][rows[0].index("ציון אושר")] == "כן"
+    assert rows[1][next(i for i, h in enumerate(rows[0]) if h.startswith("סה״כ"))] == "4" and rows[1][rows[0].index("ציון אושר")] == "כן"
 
 
 def test_student_never_sees_exercise_names(recs):

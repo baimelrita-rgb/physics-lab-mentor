@@ -122,6 +122,7 @@ class Session:
     tutor: object = None                                    # lab.tutor.Tutor, or None for static texts only
     teacher_scores: list | None = None                      # rubric confirmed by the teacher (0-2 per aspect)
     teacher_note: str = ""
+    scores_locked: bool = False                             # the teacher locked the grade (plan U8)
     channel_opens: list[dict] = field(default_factory=list)  # {channel, hints_used}
     events: list[dict] = field(default_factory=list)          # timeline for the teacher
     state_entered: float = 0.0

@@ -268,7 +268,13 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               <button className="secondary auto" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "pause"))}>השהה את כולם</button>
               <button className="primary" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "resume"))}>המשך לכולם</button>
             </>}
-            <a className="secondary auto t-export" href={`/api/teacher/lessons/${lessonId}/export.csv`}>ייצוא ציונים</a>
+            <details className="t-exp">
+              <summary className="secondary auto">ייצוא ציונים</summary>
+              <div className="t-exp-pop">
+                <a className="t-export" href={`/api/teacher/lessons/${lessonId}/export.csv?by=student`}>לפי תלמיד<span className="muted sm"> · שורה לכל תלמיד, מוכן ליומן ציונים</span></a>
+                <a className="t-export" href={`/api/teacher/lessons/${lessonId}/export.csv?by=group`}>לפי קבוצה<span className="muted sm"> · כל ההיבטים וההערות</span></a>
+              </div>
+            </details>
             {!L.closed && <button className="secondary auto t-end" onClick={async () => {
               if (confirm("לסיים את השיעור? קבוצות חדשות לא יוכלו להצטרף, וקבוצות שעובדות עכשיו יוכלו לסיים את התרגיל.")) setLive(await teacherApi.lessonAction(lessonId, "close"));
             }}>סיום שיעור</button>}
@@ -573,7 +579,7 @@ function RubricTable({ live }: { live: Live }) {
               ))}
               <td className="b">
                 <button className={`t-cell ${open?.id === c.id && open.i === -1 ? "sel" : ""}`} aria-label={`${c.label} · סה״כ ${c.total} מתוך 8`}
-                        onClick={() => setOpen(open?.id === c.id && open.i === -1 ? null : { id: c.id, i: -1 })}>{c.total}/8{c.confirmed ? " ✓" : ""}</button>
+                        onClick={() => setOpen(open?.id === c.id && open.i === -1 ? null : { id: c.id, i: -1 })}>{c.total}/8{c.confirmed ? " ✓" : ""}{c.locked ? " 🔒" : ""}{c.finished === false ? " · לא סיימו" : ""}</button>
               </td>
             </tr>
           ))}
@@ -596,9 +602,16 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
   const [scores, setScores] = useState<number[]>(d.confirmed_scores ?? d.rubric.map((x) => x ?? 0));
   const [note, setNote] = useState(d.teacher_note);
   const [saved, setSaved] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const changed = scores.some((v, i) => v !== d.rubric[i]);         // differs from the system's suggestion (or not judged yet)
+  const locked = !!d.locked;
+  const guard = async (fn: () => Promise<Detail>) => {
+    try { setErr(null); onSaved(await fn()); return true; }
+    catch (e) { setErr(e instanceof ApiError && e.message === "grade is locked" ? "הציון נעול. פתחו נעילה כדי לשנות." : "לא נשמר. בדקו את ההערה ונסו שוב."); return false; }
+  };
   return (
     <>
-      <div className="t-h sm2">ציון {d.confirmed_scores ? "(אושר)" : "(מוצע, לאישור)"}</div>
+      <div className="t-h sm2">ציון {locked ? "(נעול)" : d.confirmed_scores ? "(אושר)" : "(מוצע, לאישור)"}{!d.finished && <span className="t-info-tag"> לא סיימו</span>}</div>
       <table className="t-rubric"><tbody>
         {d.rubric_aspects.map((a, i) => (
           <tr key={a}>
@@ -606,7 +619,7 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
             <td>
               <div className="chips">
                 {[0, 1, 2].map((v) => (
-                  <button key={v} className={`chip-btn sm ${scores[i] === v ? "sel" : ""}`}
+                  <button key={v} disabled={locked} className={`chip-btn sm ${scores[i] === v ? "sel" : ""}`}
                           onClick={() => { const n = [...scores]; n[i] = v; setScores(n); setSaved(false); }}>{v}</button>
                 ))}
               </div>
@@ -615,9 +628,17 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
         ))}
       </tbody></table>
       <div className="t-msg">
-        <input value={note} maxLength={300} placeholder="הערה (לא חובה)" onChange={(e) => { setNote(e.target.value); setSaved(false); }} />
-        <button className="primary" onClick={async () => { onSaved(await teacherApi.scores(d.id, scores, note)); setSaved(true); }}>אשר ציון</button>
+        <input value={note} maxLength={300} disabled={locked} placeholder={changed ? "למה שיניתם? (חובה כשהציון שונה מההצעה)" : "הערה (לא חובה)"}
+               onChange={(e) => { setNote(e.target.value); setSaved(false); }} />
+        <button className="primary" disabled={locked || (changed && !note.trim())}
+                onClick={async () => { if (await guard(() => teacherApi.scores(d.id, scores, note))) setSaved(true); }}>אשר ציון</button>
       </div>
+      {changed && !note.trim() && !locked && <div className="muted sm">הציון שונה מההצעה, ולכן צריך להסביר בכמה מילים. ההערה נכנסת לקובץ הציונים.</div>}
+      <div className="t-msg">
+        <button className="secondary auto" onClick={() => guard(() => teacherApi.lock(d.id, !locked))}>{locked ? "פתחו נעילה" : "נעלו ציון"}</button>
+        <span className="muted sm">{locked ? "הציון לא ישתנה בטעות." : d.finished ? "נעילה מונעת שינוי בטעות." : "אפשר לנעול גם קבוצה שעוד לא סיימה: הציון יסומן ״לא סיימו״."}</span>
+      </div>
+      {err && <div className="note warn sm">{err}</div>}
       {saved && <div className="note ok sm">הציון נשמר: {scores.reduce((a, b) => a + b, 0)}/8</div>}
     </>
   );

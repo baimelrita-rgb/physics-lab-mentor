@@ -123,7 +123,7 @@ export type Card = {
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
   questions?: { definition: number; confusion: number };
-  phase?: number; phase_label?: string;
+  phase?: number; phase_label?: string; locked?: boolean; finished?: boolean;
   hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
   rubric_why: string[]; total_formula: string; deduction: number;
@@ -146,7 +146,7 @@ export type Detail = {
   attempts: { text: string; outcome: string; message: string; passed: boolean; misconception: string | null; missing: string[] }[];
   exit_answer: string | null; rubric: (number | null)[]; rubric_aspects: string[]; rubric_why?: string[];
   asks: { q: string; a: string; intent: string; source: string; state: string }[];
-  confirmed_scores: number[] | null; teacher_note: string;
+  confirmed_scores: number[] | null; teacher_note: string; locked?: boolean; finished?: boolean;
   hints: { level: number; text: string; by: string }[];
   timeline: { t: number; state: string; type: string; [k: string]: unknown }[];
 };
@@ -245,6 +245,7 @@ export const teacherApi = {
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
+  lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),
   merge: (sid: string, into: string) => call<Live>("POST", `/teacher/sessions/${sid}/merge`, { into }),
   action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string, expect?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,
