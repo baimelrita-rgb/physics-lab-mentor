@@ -47,9 +47,10 @@ def test_right_hypothesis_after_a_hint_is_one(recs):
     assert score == 1 and "רמז" in why
 
 
-def test_wrong_prediction_right_hypothesis_is_one(recs):
+def test_a_prediction_is_not_judged_right_or_wrong(recs):
+    """Round 2, 3.3: the screen tells the group there is no wrong prediction, so the grade agrees."""
     s = _run_ex01(recs, {"speed_rpm": "up"}, "H-LOAD")
-    assert grading.rubric(s)[0] == 1
+    assert grading.rubric(s)[0] == 2
 
 
 @pytest.mark.parametrize("text", ["חחח", "לא יודעים חחח", "כן כן"])

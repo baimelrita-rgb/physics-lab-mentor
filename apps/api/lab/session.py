@@ -27,6 +27,8 @@ NEXT_BY_ADVANCE = {"THEORY": "PREDICT", "PREDICT": "OBSERVE", "OBSERVE": "HYPOTH
                    "HYPOTHESIZE": "EVIDENCE", "EVIDENCE": "REASON", "RECHECK": "EXIT"}
 READING_STATES = {"HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"}
 HINT_STATES = {"HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"}
+# Free questions from the background step on (round 2, 3.5): a struggling student asks where they are stuck.
+ASK_STATES = HINT_STATES | {"THEORY", "PREDICT", "OBSERVE"}
 HINT_QUOTA = 3
 MIN_READINGS = 2
 
@@ -98,6 +100,9 @@ class Session:
     feedback: dict | None = None
     attempts: list[dict] = field(default_factory=list)
     exit_answer: str | None = None
+    exit_check: dict | None = None                           # round 2, 3.2: marked for the teacher, not graded
+    exit_retry: bool = False
+    hint_policy: str = "none"                                # the lesson's: "per_hint" = hints come off the total only
     label: str = "עמדה 1"
     lesson_id: str | None = None
     hint_quota: int = HINT_QUOTA                            # set by the teacher in lesson prep (0-3)
@@ -119,6 +124,8 @@ class Session:
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
+    hand_reason: str = ""                                     # why the hand is up, when the group said
+    offtopic_seen: int = 0                                   # asks before this index: the teacher marked "handled"
     reflection: dict | None = None                           # item 5: the group's personal wrap-up, written once
     hint_origin: list[str] = field(default_factory=list)    # "llm" | "static", per level (teacher hints: static)
     asks: list[dict] = field(default_factory=list)          # free questions and mentor replies
@@ -222,18 +229,22 @@ class Session:
         return self.clock() - self.state_entered
 
     # ---------- "we need the teacher" (UI plan, item 5) ----------
-    def raise_hand(self, on: bool):
+    def raise_hand(self, on: bool, reason: str = ""):
+        if on and reason:
+            self.hand_reason = reason[:160]
         if on and not self.hand_at:
             self.hand_at = self.clock()
-            self._log("student.hand_raised")
+            self._log("student.hand_raised", reason=reason[:160])
         elif not on and self.hand_at:
             self.hand_at = 0.0
+            self.hand_reason = ""
             self._log("student.hand_lowered")
 
     def hand_done(self):
         if self.hand_at:
             self._log("teacher.hand_done", waited_s=round(self.clock() - self.hand_at))
             self.hand_at = 0.0
+            self.hand_reason = ""
 
     # ---------- teacher actions ----------
     def pause(self):
@@ -321,7 +332,8 @@ class Session:
             self.station_check[key] = result
         self._log("student.station_check", channel=key, result=result)
         if result == "bad":
-            self.raise_hand(True)
+            item = next(i for i in self.check_items() if i["key"] == key)
+            self.raise_hand(True, reason=f"בבדיקת העמדה לא תאם: {item['what']} (צפוי {item['expect']})")
 
     def answer_theory(self, choice: int) -> bool:
         self._require("THEORY")
@@ -440,7 +452,8 @@ class Session:
         if kind == "hazard":
             self.report_problem(text)
             return kind
-        if kind and not (self.concern or {}).get("kind") == "distress":
+        if kind and not (self.concern or {}).get("kind") == "distress" \
+                and not (kind == "struggling" and (self.concern or {}).get("kind") == "offensive"):
             self.concern = {"kind": kind, "at": self.clock(), "text": text.strip()[:200], "where": where}
             self._log("student.concern", kind=kind, where=where)
         return kind
@@ -452,14 +465,14 @@ class Session:
 
     def ask(self, text: str) -> dict:
         """A free question in the mentor's AskField (UI doc: up to 300 characters)."""
-        self._require(*HINT_STATES)
+        self._require(*ASK_STATES)
         if not self.allow_ask:
             raise GuardError("free questions are off in this lesson")
         text = text.strip()[:300]
         if not text:
             raise GuardError("empty question")
         kind = self._check_wellbeing(text, "ask")
-        if kind in ("distress", "hazard"):
+        if kind in ("distress", "hazard", "struggling", "offensive"):
             from .wellbeing import reply
             entry = {"q": text, "a": reply(kind), "chips": [], "intent": kind, "source": "static",
                      "state": self.state, "classification": None}
@@ -511,9 +524,18 @@ class Session:
             raise GuardError(f"cite at least {MIN_READINGS} readings")
         res = diagnosis.evaluate(self.key, self.redirects, self.hypothesis, cited, text)
         text = text.strip()[:300]
+        # Round 2, 3.1: the readings are there; does the text explain them? Fixed rules, no model.
+        from . import reasoncheck
+        chans = sorted({c for item in self.key["evidence"] for c in item["any_of"]})
+        problems = reasoncheck.check(text, key=self.key, hypothesis=self.hypothesis, readings=self.readings,
+                                     ex=self.ex, actual={c: self.direction(c) for c in chans}, simple=self.simple)
+        res.teacher["text_problems"] = [p["code"] for p in problems]
+        if res.passed and problems:
+            res = diagnosis.Result("weak_reason", problems[0]["message"], False, None, res.teacher)
         # The classifier only informs the teacher; the decision above stays deterministic.
         cls = self.tutor.classify(self, text) if (self.tutor and text) else None
-        move = {"supported": "confirm", "insufficient_valid": "confirm", "misconception": "redirect"}.get(res.outcome, "probe")
+        move = {"supported": "confirm", "insufficient_valid": "confirm", "misconception": "redirect",
+                "weak_reason": "weak_reason"}.get(res.outcome, "probe")
         approved = res.message
         # Plan L4: clearer on each rejection, never the cause. Every earlier rejection counts, so a group
         # that alternates between outcomes still gets a clearer message each time.
@@ -533,7 +555,10 @@ class Session:
         shown = "missing_evidence" if (res.outcome in ("unsupported", "not_matching") and items) else move
         self.feedback = {**res.student_view(), "message": said["text"], **self._explain(shown, said["source"])}
         self._log("reason.evaluated", **attempt)
-        self._go("RECHECK" if res.passed else "EVIDENCE")
+        if res.outcome == "weak_reason":            # round 2, 3.1: the readings are fine, only the words: write again
+            self.state_rev += 1
+        else:
+            self._go("RECHECK" if res.passed else "EVIDENCE")
         return self.feedback
 
     def write_reflection(self, names: list[str] | None = None) -> dict:
@@ -561,14 +586,33 @@ class Session:
         self.extension_answer = {"value": float(value), "correct": ok}
         self._log("extension.answered", value=float(value), correct=ok)
 
+    def exit_check_of(self, text: str) -> dict:
+        """{ok, concepts, wrong}: which concepts of the key the answer uses, and known wrong ideas."""
+        spec = self.key.get("exit_check") or {}
+        t = " ".join(text.replace("־", " ").split())
+        low = t.replace(",", "")
+        found = [str(c) for c in spec.get("concepts", []) if str(c) in t or str(c).replace(",", "") in low.split()]
+        wrong = [str(w) for w in spec.get("wrong", []) if str(w) in t]
+        words = [w for w in t.split() if len(w) > 1]
+        ok = (bool(found) or not spec) and not wrong and len(words) >= 3
+        return {"ok": ok, "concepts": found, "wrong": wrong}
+
     def submit_exit(self, text: str):
         if self._check_wellbeing(text, "exit") == "hazard":
             raise GuardError("station on hold")
         self._require("EXIT")
         if not text.strip():
             raise GuardError("empty answer")
+        # Round 2, 3.2: the answer is checked against the key and marked for the teacher, not graded.
+        # An answer with no concept of the exercise is sent back once with a request to explain.
+        check = self.exit_check_of(text)
+        if not check["ok"] and not self.exit_retry:
+            self.exit_retry = True
+            self._log("exit.asked_to_explain", text=text.strip()[:300])
+            raise GuardError("explain the exit answer")
         self.exit_answer = text.strip()[:300]
-        self._log("exit.answered", text=self.exit_answer)
+        self.exit_check = check
+        self._log("exit.answered", text=self.exit_answer, check=check)
         self._go("CLOSED")
 
     def advance(self):
@@ -749,7 +793,7 @@ class Session:
             "station": _station_view(ex),
             "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,
             "mentor_reply": self.mentor_reply,
-            "can_ask": self.allow_ask and self.state in HINT_STATES,
+            "can_ask": self.allow_ask and self.state in ASK_STATES,
             "practice": self.lesson_id is None,                 # no lesson: the screen offers a way home
             "label": self.label,
             "mentor": mentor,

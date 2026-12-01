@@ -301,8 +301,43 @@ export function Why({ why, q = "למה שאלת את זה?" }: { why?: Partial<W
   );
 }
 
+/** Round 2, 3.6: an in-app dialog instead of the browser's confirm, with the kind of problem. */
+function ProblemDialog({ v, act, onClose }: { v: View; act: Act; onClose: () => void }) {
+  const [kind, setKind] = useState<"danger" | "tablet" | "other" | null>(null);
+  const [text, setText] = useState("");
+  const send = async () => { if (kind && (await act(api.problem(v.id, text, kind)))) onClose(); };
+  const opts: [typeof kind, string, string][] = [
+    ["danger", "סכנה בעמדה", "ריח, עשן, רעש חריג, משהו חם או שבור. העבודה נעצרת מיד."],
+    ["tablet", "הטאבלט או המסך לא עובדים", "המורה מקבל/ת הודעה. ממשיכים לעבוד כשאפשר."],
+    ["other", "משהו אחר", "כתבו בקצרה מה קרה."],
+  ];
+  return (
+    <div className="s2-modal-bg" role="dialog" aria-modal="true" aria-labelledby="prob-h" onClick={onClose}>
+      <div className="s2-modal" onClick={(e) => e.stopPropagation()}>
+        <h2 id="prob-h">מה הבעיה?</h2>
+        <div className="s2-prob-opts">
+          {opts.map(([k, t, d]) => (
+            <button key={k} type="button" className={`s2-prob ${k} ${kind === k ? "sel" : ""}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
+              <b>{t}</b><span>{d}</span>
+            </button>
+          ))}
+        </div>
+        {kind && kind !== "danger" && (
+          <input className="s2-prob-text" maxLength={120} placeholder="מה קרה? (לא חובה)" value={text} onChange={(e) => setText(e.target.value)} />
+        )}
+        <div className="s2-modal-actions">
+          <button type="button" className="s2-ghost" onClick={onClose}>ביטול</button>
+          <button type="button" className={kind === "danger" ? "s2-stop" : "s2-go-btn"} disabled={!kind} onClick={send}>
+            {kind === "danger" ? "לעצור ולקרוא למורה" : "לשלוח למורה"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thinking: boolean }) {
   const hintsLeft = v.hints.quota - v.hints.used;
+  const [problem, setProblem] = useState(false);
   return (
     <aside className="s2-aside" aria-label="מנטור ועזרה">
       <div className="s2-aside-scroll">
@@ -332,10 +367,11 @@ function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thin
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg>
             {v.hand ? "ביקשתם את המורה · ביטול" : "צריכים את המורה"}
           </button>
-          <button className="problem-btn" onClick={() => { if (confirm("לעצור את העבודה בעמדה ולקרוא למורה עכשיו?")) act(api.problem(v.id)); }}>
+          <button className="problem-btn" onClick={() => setProblem(true)}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
             בעיה בעמדה
           </button>
+          {problem && <ProblemDialog v={v} act={act} onClose={() => setProblem(false)} />}
         </div>
       )}
     </aside>
@@ -741,7 +777,7 @@ function ReasonScreen({ v, act, error }: P) {
   const insufficient = v.hypothesis === "H-INSUFFICIENT";
   const minCited = insufficient ? 0 : 2;
   const words = useMemo(() => text.trim().split(/\s+/).filter((w) => w.length > 1).length, [text]);
-  const minWords = insufficient ? 3 : MIN_WORDS;
+  const minWords = insufficient || v.simple ? 3 : MIN_WORDS;
   const previous = v.feedback && !v.feedback.passed ? v.feedback : null;
   const starters = ["לפני השינוי ראינו ש", "ואחרי השינוי", "לכן ההשערה שלנו"];
   return (
@@ -750,7 +786,8 @@ function ReasonScreen({ v, act, error }: P) {
               { ok: words >= minWords, text: `נימוק במילים שלכם (${minWords} מילים לפחות)` }]}
       goLabel="שלחו נימוק" go={() => act(api.reason(v.id, text, cited), true)}>
       <HypothesisLine v={v} act={act} canChange />
-      {previous && <div className="s2-alert warn"><b>המשוב על הנימוק הקודם</b><p>{previous.message}</p></div>}
+      {previous && <div className="s2-alert warn" role="status"><b>{previous.outcome === "weak_reason" ? "הקריאות טובות. עכשיו כתבו את הנימוק מחדש" : "המשוב על הנימוק הקודם"}</b>
+        <p>{previous.message}</p><Why why={previous} q="למה המנטור כתב את זה?" /></div>}
       <section className="s2-panel" aria-labelledby="cite">
         <div className="s2-panel-head"><h2 id="cite">על אילו קריאות אתם מתבססים?</h2>
           <Tip label="איך בוחרים">הקריאות התקינות כבר מסומנות. הסירו סימון מקריאה שלא קשורה לנימוק{insufficient ? "" : ". צריך לפחות שתיים"}.</Tip></div>
@@ -776,7 +813,7 @@ function ReasonScreen({ v, act, error }: P) {
           ))}
         </div>
         <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ובאיזה ערוץ?" value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="muted sm">הטיוטה נשמרת בטאבלט גם אם הדף נסגר.</div>
+        <div className="muted sm">נימוק טוב אומר מה קרה בכל ערוץ שבחרתם (עלה, ירד או נשאר), ולמה זה מתאים להשערה. הטיוטה נשמרת בטאבלט.</div>
       </section>
     </ScreenFrame>
   );
@@ -828,7 +865,8 @@ function ExitScreen({ v, act, error }: P) {
   const [text, setText] = useState("");
   return (
     <ScreenFrame kicker="סיכום · חלק 2 מתוך 2" title="שאלה אחרונה" error={error}
-      items={[{ ok: text.trim().length > 5, text: "כתבתם תשובה" }]} goLabel="שלחו וסיימו" go={() => act(api.exit(v.id, text))}>
+      items={[{ ok: text.trim().split(/\s+/).filter((w) => w.length > 1).length >= 3, text: "כתבתם תשובה במשפט (3 מילים לפחות)" }]}
+      goLabel="שלחו וסיימו" go={() => act(api.exit(v.id, text))}>
       <section className="s2-panel grow">
         <label htmlFor="exit" className="s2-exit-q">{withTerms(v.mentor, v.glossary)}</label>
         <textarea id="exit" rows={5} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
@@ -932,5 +970,6 @@ const ERRORS: Record<string, string> = {
   "check the station first": "סיימו קודם את בדיקת העמדה.",
   "the recording has not reached the stop point": "ההקלטה עוד לא הגיעה לרגע העצירה.",
   "empty answer": "כתבו תשובה קודם.",
+  "explain the exit answer": "נסו להסביר במשפט, בעזרת מושג מהתרגיל. אחרי זה אפשר לשלוח שוב.",
 };
 function translate(e: string) { return ERRORS[e] ?? e; }

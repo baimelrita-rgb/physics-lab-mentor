@@ -90,24 +90,39 @@ def prediction_ok(s: Session) -> bool | None:
     return all(c["match"] for c in checks)
 
 
+def _counts_hints(s: Session) -> bool:
+    """Round 2, 3.3: a hint counts once. In a lesson with a point off per hint, it comes off the total
+    only; otherwise it lowers the aspect it came before."""
+    return s.hint_policy != "per_hint"
+
+
+def _misconception_rejections(s: Session) -> int:
+    return sum(1 for a in s.attempts if not a.get("passed") and a.get("misconception"))
+
+
 def _aspect_prediction(s: Session) -> tuple[int | None, str]:
+    """Round 2, 3.3: the prediction is not judged right or wrong (the screen says there is no wrong
+    prediction). The aspect asks: did the group write a prediction, and how did it reach the right
+    hypothesis: directly, after a contradiction in the data, after a hint, or after rejections."""
     if STEP_OF[s.state] < STEP_OF["HYPOTHESIZE"] or not s.hypothesis:
         return None, "עוד לא בחרו השערה"
-    pred = prediction_ok(s)
-    hyp = s.hypothesis == s.key["cause"]
-    hinted = _hints_before(s, _last(s, "hypothesis.chosen")) > 0
-    p_txt = "תחזית נכונה" if pred else "תחזית שגויה" if pred is False else "בלי תחזית"
-    h_txt = "השערה נכונה" if hyp else "השערה שגויה"
-    if pred and hyp and not hinted:
-        return 2, f"{p_txt} ו{h_txt}, בלי רמז"
-    # Plan L5: changing to the right hypothesis because the data contradicted the old one, without a
-    # hint, is exactly the thinking the lesson teaches.
+    predicted = bool(s.prediction and (s.prediction.get("directions") or s.prediction.get("text")))
+    p_txt = "כתבו תחזית" if predicted else "בלי תחזית"
+    if s.hypothesis != s.key["cause"]:
+        return 0, f"{p_txt}, השערה שגויה"
+    hinted = _counts_hints(s) and _hints_before(s, _last(s, "hypothesis.chosen")) > 0
+    wrong_turns = _misconception_rejections(s)
     last = _last(s, "hypothesis.chosen")
-    if hyp and not hinted and last is not None and s.events[last].get("after_contradiction"):
-        return 2, f"תיקנו את ההשערה בעקבות סתירה בנתונים, בלי רמז ({p_txt})"
-    if not pred and not hyp:
-        return 0, f"{p_txt} ו{h_txt}"
-    return 1, f"{p_txt} ו{h_txt}" + (", אחרי רמז" if hinted else "")
+    fixed = last is not None and s.events[last].get("after_contradiction")
+    if hinted:
+        return 1, f"{p_txt}, השערה נכונה אחרי רמז"
+    if wrong_turns >= 2:
+        return 1, f"{p_txt}, השערה נכונה אחרי {wrong_turns} נימוקים שנדחו בגלל תפיסה שגויה"
+    if not predicted:
+        return 1, f"{p_txt}, השערה נכונה"
+    if fixed:
+        return 2, f"{p_txt}, תיקנו את ההשערה בעקבות סתירה בנתונים"
+    return 2, f"{p_txt}, השערה נכונה"
 
 
 def _aspect_check(s: Session) -> tuple[int | None, str]:
@@ -120,6 +135,7 @@ def _aspect_check(s: Session) -> tuple[int | None, str]:
                 name = content.channel_index()[r["channel"]]["name"]
                 saved = _first(s, "reading.saved", id=r["id"])
                 before = (_hints_before(s, saved) == 0) if saved is not None else s.hints_used == 0
+                before = before or not _counts_hints(s)
                 return (2, f"שמרו קריאה של {name} לפני רמז") if before else (1, f"שמרו קריאה של {name} אחרי רמז")
         if s.attempts or STEP_OF[s.state] > STEP_OF["REASON"]:
             return 0, "לא שמרו קריאה מערוץ שמכריע בין ההשערות"
@@ -127,7 +143,9 @@ def _aspect_check(s: Session) -> tuple[int | None, str]:
     for o in s.channel_opens:
         if o["channel"] in deciding:
             name = content.channel_index()[o["channel"]]["name"]
-            return (2, f"פתחו את {name} לפני רמז") if o["hints_used"] == 0 else (1, f"פתחו את {name} אחרי רמז")
+            if o["hints_used"] == 0 or not _counts_hints(s):
+                return 2, f"פתחו את {name}" + (" לפני רמז" if o["hints_used"] == 0 else "")
+            return 1, f"פתחו את {name} אחרי רמז"
     if s.attempts or STEP_OF[s.state] > STEP_OF["REASON"]:
         return 0, "לא פתחו ערוץ שמכריע בין ההשערות"
     return None, "עוד בבדיקה"
@@ -162,11 +180,16 @@ def _aspect_conclusion(s: Session) -> tuple[int | None, str]:
     if not passed:
         return 0, "הנימוק עוד לא נתמך בראיות"
     in_words = names_what_was_seen(passed.get("text", ""))
-    rechecked = any(r["t"] > s.ex["stop_s"] for r in s.readings) and s.state in ("EXIT", "CLOSED")
-    if in_words and rechecked:
-        return 2, "נימוק נתמך שמתאר את מה שנמדד, ובדיקה חוזרת"
+    # Round 2, 3.3: no point off for a step the exercise did not show (EX-05 ends at the stop point).
+    no_recheck = s.ex["stop_s"] >= s.recording.duration
+    rechecked = no_recheck or (any(r["t"] > s.ex["stop_s"] for r in s.readings) and s.state in ("EXIT", "CLOSED"))
+    hinted = _counts_hints(s) and _hints_before(s, _first(s, "reason.evaluated", passed=True)) > 0
     lacking = [x for x, ok in (("נימוק שמתאר את מה שנמדד", in_words), ("בדיקה חוזרת", rechecked)) if not ok]
-    return 1, "נתמך, חסר: " + " ו".join(lacking)
+    if lacking:
+        return 1, "נתמך, חסר: " + " ו".join(lacking)
+    if hinted:
+        return 1, "נימוק נתמך אחרי רמז" + ("" if no_recheck else ", ובדיקה חוזרת")
+    return 2, "נימוק נתמך שמתאר את מה שנמדד" + (" (בתרגיל הזה אין בדיקה חוזרת)" if no_recheck else ", ובדיקה חוזרת")
 
 
 def rubric_detail(s: Session) -> list[dict]:

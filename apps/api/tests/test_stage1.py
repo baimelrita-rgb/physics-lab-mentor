@@ -185,4 +185,6 @@ def test_gap_or_stale_value_is_the_evidence(recs, ex):
             s.open_channel(ch, "same")
         ids.append(s.add_reading(ch, min(ev["window"][1], e["stop_s"]))["id"])
     s.advance()
-    assert s.submit_reason("הקריאה הפגומה היא הראיה", ids)["outcome"] == "supported"
+    from lab.reasoncheck import model_reason
+    text = model_reason(k, {c: s.direction(c) for ev in k["evidence"] for c in ev["any_of"]})
+    assert s.submit_reason(text, ids)["outcome"] == "supported"

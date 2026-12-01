@@ -16,7 +16,7 @@ const ALERT_STYLE: Record<string, [string, string]> = {
   hand: ["#E4ECFA", "#1E4FA8"],
   stuck: ["#FDECEC", "#A12B2B"], hint3: ["#FFF1E0", "#9A4A06"], misconception: ["#F3F5F8", "#3A4450"],
   offtopic: ["#F3F5F8", "#3A4450"], safety: ["#FDECEC", "#A12B2B"], safety_warn: ["#FFF1E0", "#9A4A06"],
-  hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], duplicate_member: ["#FFF1E0", "#9A4A06"],
+  hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], struggling: ["#FFF1E0", "#9A4A06"], duplicate_member: ["#FFF1E0", "#9A4A06"],
 };
 const shade = (v: number | null): [string, string] =>
   v === 2 ? ["#DCEFDD", "#2E6B31"] : v === 1 ? ["#FFF1D6", "#8A5A00"] : v === 0 ? ["#F3F5F8", "#5A6573"] : ["#fff", "#5F6B78"];
@@ -360,8 +360,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 <div className="t-alert-k" style={{ color: ALERT_STYLE[a.kind]?.[1] }}>{a.title}</div>
                 <div>{a.text}</div>
                 <div className="t-suggest">הצעה: {a.suggest}</div>
-                {(a.kind === "distress" || a.kind === "offensive") && a.session && (
-                  <button className="sm" onClick={async () => { await teacherApi.action(a.session!, "concern_done"); refresh(); }}>טיפלתי</button>
+                {["distress", "offensive", "struggling", "offtopic"].includes(a.kind) && a.session && (
+                  <button className="sm" onClick={async () => { await teacherApi.action(a.session!, a.kind === "offtopic" ? "offtopic_done" : "concern_done"); refresh(); }}>טיפלתי</button>
                 )}
               </div>
             ))}
@@ -554,7 +554,15 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
             )}
           </div>
         ))}
-        {d.exit_answer && <div className="sm">שאלת יציאה: ״{d.exit_answer}״</div>}
+        {d.exit_answer && (
+          <div className={`note sm ${d.exit_check && !d.exit_check.ok ? "warn" : ""}`}>
+            שאלת יציאה: ״{d.exit_answer}״
+            {d.exit_check && (d.exit_check.wrong.length > 0
+              ? <div><b>לבדיקה:</b> התשובה כוללת רעיון שגוי ({d.exit_check.wrong.join(", ")}).</div>
+              : !d.exit_check.ok ? <div><b>לבדיקה:</b> התשובה לא משתמשת במושג מהתרגיל.</div>
+              : <div className="muted">משתמשת במושג: {d.exit_check.concepts.join(", ")}</div>)}
+          </div>
+        )}
         {d.hints.length > 0 && <div className="sm">רמזים: {d.hints.map((h) => `${h.level}${h.by === "teacher" ? " (מהמורה)" : ""}: ״${h.text}״`).join(" · ")}</div>}
         {d.asks.length > 0 && (
           <>
@@ -657,9 +665,19 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
   const [err, setErr] = useState<string | null>(null);
   const changed = scores.some((v, i) => v !== d.rubric[i]);         // differs from the system's suggestion (or not judged yet)
   const locked = !!d.locked;
+  // Round 2, 3.4: a change on screen that was not confirmed yet blocks locking, so screen and file agree.
+  const base = d.confirmed_scores ?? d.rubric.map((x) => x ?? 0);
+  const dirty = scores.some((v, i) => v !== base[i]) || note !== d.teacher_note;
+  const sum = scores.reduce((a, b) => a + b, 0);
+  const off = d.total?.deduction ?? 0;
   const guard = async (fn: () => Promise<Detail>) => {
     try { setErr(null); onSaved(await fn()); return true; }
-    catch (e) { setErr(e instanceof ApiError && e.message === "grade is locked" ? "הציון נעול. פתחו נעילה כדי לשנות." : "לא נשמר. בדקו את ההערה ונסו שוב."); return false; }
+    catch (e) {
+      setErr(e instanceof ApiError && e.message === "grade is locked" ? "הציון נעול. פתחו נעילה כדי לשנות."
+        : e instanceof ApiError && e.message === "confirm first" ? "יש היבטים שעוד לא נשפטו. בחרו ציון לכל היבט ואשרו, ואז נעלו."
+        : "לא נשמר. בדקו את ההערה ונסו שוב.");
+      return false;
+    }
   };
   return (
     <>
@@ -679,6 +697,8 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
           </tr>
         ))}
       </tbody></table>
+      <div className="t-total" aria-live="polite">סה״כ: <b>{off ? `${sum} − ${off === 1 ? "רמז אחד" : `${off} רמזים`} = ${Math.max(0, sum - off)}` : sum}</b> מתוך 8
+        {off > 0 && <span className="muted sm"> (בשיעור הזה יורדת נקודה לכל רמז שהקבוצה ביקשה)</span>}</div>
       <div className="t-msg">
         <input value={note} maxLength={300} disabled={locked} placeholder={changed ? "למה שיניתם? (חובה כשהציון שונה מההצעה)" : "הערה (לא חובה)"}
                onChange={(e) => { setNote(e.target.value); setSaved(false); }} />
@@ -687,11 +707,11 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
       </div>
       {changed && !note.trim() && !locked && <div className="muted sm">הציון שונה מההצעה, ולכן צריך להסביר בכמה מילים. ההערה נכנסת לקובץ הציונים.</div>}
       <div className="t-msg">
-        <button className="secondary auto" onClick={() => guard(() => teacherApi.lock(d.id, !locked))}>{locked ? "פתחו נעילה" : "נעלו ציון"}</button>
-        <span className="muted sm">{locked ? "הציון לא ישתנה בטעות." : d.finished ? "נעילה מונעת שינוי בטעות." : "אפשר לנעול גם קבוצה שעוד לא סיימה: הציון יסומן ״לא סיימו״."}</span>
+        <button className="secondary auto" disabled={!locked && dirty} onClick={() => guard(() => teacherApi.lock(d.id, !locked))}>{locked ? "פתחו נעילה" : "נעלו ציון"}</button>
+        <span className="muted sm">{locked ? "הציון לא ישתנה בטעות." : dirty ? "אשרו קודם את השינוי, ואז נעלו." : d.finished ? "נעילה מונעת שינוי בטעות." : "אפשר לנעול גם קבוצה שעוד לא סיימה, אחרי אישור ציון."}</span>
       </div>
       {err && <div className="note warn sm">{err}</div>}
-      {saved && <div className="note ok sm">הציון נשמר: {scores.reduce((a, b) => a + b, 0)}/8</div>}
+      {saved && <div className="note ok sm">הציון נשמר: {Math.max(0, sum - off)}/8</div>}
     </>
   );
 }

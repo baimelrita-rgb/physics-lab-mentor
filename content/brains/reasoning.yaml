@@ -1,0 +1,51 @@
+# What a reason must say in words (improvement plan round 2, step 3.1).
+# The readings decide whether the evidence is there (lab/diagnosis.py). These rules decide whether
+# the group explained it: a sentence, not a list; each kind of evidence named with what happened in it;
+# directions that match the recording; numbers that come from the readings.
+# Used by lab/reasoncheck.py. All words are data: add a word here, not in code.
+
+# Words that name a channel in a student's sentence. A Hebrew word matches inside a longer word
+# ("והמומנט", "שהתדר"); a Latin word or letter must stand alone ("U", "rpm").
+channel_words:
+  f_drive_hz: [תדר, הרץ, Hz]
+  f_set_hz: [תדר, יעד]
+  grid_f_hz: [תדר, רשת]
+  grid_v_rms_v: [מתח, רשת]
+  grid_i_rms_a: [זרם, רשת]
+  grid_p_active_w: [הספק]
+  i_u_rms_a: [זרם, אמפר, U]
+  i_v_rms_a: [זרם, אמפר, V]
+  i_w_rms_a: [זרם, אמפר, W]
+  u_uv_fund_rms_v: [מתח, UV]
+  speed_rpm: [מהירות, סל״ד, סל"ד, סלד, rpm, סיבובים]
+  torque_nm: [מומנט, בלימה, בלם, ניוטון]
+  motor_temp_c: [טמפרטורה, חום]
+  vibration_rms_mm_s: [רעידות, רעד]
+
+# Words that say what happened. "לא" right before an up/down word turns it into "same".
+directions:
+  up: [הוכפל, הוכפלה, התכפל, התכפלה, עלה, עלתה, עלו, עולה, עולים, גדל, גדלה, גדלו, גדול, גבוה, גבוהה, התחזק, התגבר, הוגבר, נוסף, יותר]
+  down: [ירד, ירדה, ירדו, יורד, יורדת, קטן, קטנה, קטנו, נמוך, נמוכה, האט, האטה, הואט, נחלש, פחות]
+  same: [נשאר, נשארה, נשארו, קבוע, קבועה, יציב, יציבה, לא השתנה, לא השתנתה, לא השתנו, לא זז, ללא שינוי, בלי שינוי]
+  quality: [חסר, חסרה, חסרים, נעלם, נעלמה, ריק, ריקה, אין נתון, ישן, ישנה, קפוא, קפואה, תקוע, תקועה, לא התעדכן, לא מתעדכן, לא התעדכנה]
+
+# The sentence starters on the reason screen. They do not count as words the group wrote.
+starters: [לפני השינוי ראינו ש, לפני השינוי ראינו, ואחרי השינוי, אחרי השינוי, לכן ההשערה שלנו]
+
+# Whole numbers a reason may write without a reading: small counts ("שני ערוצים", "פי 2").
+free_numbers_up_to: 10
+number_tolerance: 0.05          # 5% from a saved reading's value counts as the same number
+
+# Below these, it is not a sentence the group wrote.
+min_own_words: 4                # after removing the starters
+min_own_words_simple: 3         # simple display
+max_repeats: 2                  # the same word more than this = filling ("ירד ירד ירד")
+
+# What the group sees when a rule fails. Plural, never the answer, never how many items are missing.
+messages:
+  list: "כתבו משפט שמסביר מה ראיתם, ולא רק רשימת מילים. מה קרה בערוצים שציטטתם: עלה, ירד או נשאר?"
+  filler: "השלימו את המשפטים במה שראיתם בגרף, במילים שלכם."
+  channels: "כתבו מה קרה בכל אחד מהערוצים שציטטתם, ולא רק באחד מהם."
+  direction: "כתבו מה קרה בערוץ שבחרתם: עלה, ירד או נשאר."
+  wrong_direction: "בדקו שוב בגרף: מה שכתבתם על {channel} לא מתאים לקריאות שלכם."
+  number: "המספר {number} לא מופיע בקריאות שלכם. בדקו שוב בגרף."

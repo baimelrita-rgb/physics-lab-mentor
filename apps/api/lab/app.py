@@ -35,6 +35,9 @@ SPEED = float(os.environ.get("REPLAY_SPEED", "1"))
 STORE = Store(Path(os.environ.get("STATE_DIR", content.ROOT / "var" / "state")))
 # Sessions and lessons survive a server restart.
 SESSIONS, LESSONS = STORE.load(RECORDINGS, log_path=LOG, replay_speed=SPEED, tutor=TUTOR)
+for _s in SESSIONS.values():                      # sessions saved before round 2 learn their lesson's hint policy
+    if _s.lesson_id in LESSONS:
+        _s.hint_policy = LESSONS[_s.lesson_id].deduction
 ORG = Org(STORE.db, STORE._lock)       # tenants, labs, stations (MVP package 4)
 # The three brains must agree with each other and with the recordings, or the server does not start.
 _BRAIN_PROBLEMS = brains.problems(RECORDINGS)
@@ -245,6 +248,7 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
                     label=label.strip()[:30] or "עמדה", lesson_id=lesson.id if lesson else None, tutor=TUTOR)
     if lesson:
         s.hint_quota, s.allow_ask, s.pace_limit = lesson.hint_quota, lesson.allow_ask, lesson.pace_limit
+        s.hint_policy = lesson.deduction           # round 2, 3.3: a hint counts once, in the total or in the aspect
         from .wellbeing import briefing
         s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(s.ex.get("station_type", "ST-MOT-VFD")))
         s.require_station_check = bool(getattr(lesson, "station_check", False) and s.check_items())
@@ -351,6 +355,9 @@ def _detail(s: Session) -> dict:
     out = teacher.detail(s)
     lesson = LESSONS.get(s.lesson_id) if s.lesson_id else None
     out["members"] = s.members
+    from .grading import total as _total
+    final = s.teacher_scores or [x if x is not None else 0 for x in teacher.rubric(s)]
+    out["total"] = _total(final, s, lesson.deduction if lesson else "none")
     out["other_groups"] = [{"id": o.id, "label": o.label} for o in (SESSIONS.get(i) for i in (lesson.session_ids if lesson else []))
                            if o and o.id != s.id and not o.merged_into]
     out["roster"] = [{"id": x["id"], "name": x["name"]}
@@ -1050,7 +1057,10 @@ def confirm(sid: str, body: Scores, user: str = Depends(require_teacher)):
 def lock_grade(sid: str, body: Locked, user: str = Depends(require_teacher)):
     s = _teacher_session(sid, user)
     with session_lock(sid):
-        teacher.set_lock(s, body.locked)
+        try:
+            teacher.set_lock(s, body.locked)
+        except teacher.ScoreError as e:
+            raise HTTPException(409, {"code": "CONFIRM_FIRST", "detail": str(e)})
         STORE.save_session(s)
     return _detail(s)
 
@@ -1063,7 +1073,7 @@ def session_detail(sid: str, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     s = _teacher_session(sid, user)
-    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done", "hold_release", "simple"):
+    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done", "hold_release", "simple", "offtopic_done"):
         raise HTTPException(404, "unknown action")
     if action == "release":                     # the group moves to another tablet: next device claims it
         with session_lock(sid):
@@ -1085,6 +1095,8 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
                 s.hand_done()
             elif action == "concern_done":
                 s.concern_done()
+            elif action == "offtopic_done":                # round 2: "off topic" alerts can be cleared too
+                s.offtopic_seen = len(s.asks)
             elif action == "hold_release":
                 s.release_hold()
             elif action == "simple":                      # plan U3: the teacher switches a group's display
@@ -1190,6 +1202,7 @@ def hand(sid: str, body: Hand):
 
 class Problem(BaseModel):
     text: str = ""
+    kind: str = "danger"              # danger: stop the station | tablet: the tablet or screen | other
 
 
 @app.post("/api/sessions/{sid}/contradiction/keep")
@@ -1217,6 +1230,9 @@ def station_check(sid: str, body: StationCheck):
 @app.post("/api/sessions/{sid}/problem")
 def problem(sid: str, body: Problem):
     """The red "problem at the station" button (improvement plan U7)."""
+    if body.kind in ("tablet", "other"):           # round 2, 3.6: not every problem is a danger
+        return _run(sid, lambda s: s.raise_hand(True, reason=("הטאבלט או המסך לא עובדים" if body.kind == "tablet" else "בעיה אחרת")
+                                                        + (f": {body.text.strip()[:120]}" if body.text.strip() else "")))
     return _run(sid, lambda s: s.report_problem(body.text))
 
 

@@ -52,7 +52,7 @@ def test_rubric_full_marks_path(recs):
     ids = [s.add_reading("f_drive_hz", 5)["id"], s.add_reading("f_drive_hz", 20)["id"],
            s.add_reading("torque_nm", 20)["id"]]
     s.advance(); s.submit_reason("התדר נשאר והמומנט עלה", ids)
-    clock.t = 60; s.add_reading("torque_nm", 30); s.advance(); s.submit_exit("כן")
+    clock.t = 60; s.add_reading("torque_nm", 30); s.advance(); s.submit_exit("כן, בגלל ההחלקה")
     assert teacher.rubric(s) == [2, 2, 2, 2]
 
 

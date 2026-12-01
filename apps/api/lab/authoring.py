@@ -232,14 +232,17 @@ def solve(ex: dict, key: dict, rec, hypothesis: str | None = None) -> dict:
             s.open_channel(ch, "same")
         ids.append(s.add_reading(ch, min(e["window"][1], s.visible_t()))["id"])
     s.advance()
-    fb = s.submit_reason("נימוק של קבוצה מדומה", ids)
+    from .reasoncheck import model_reason
+    chans = {c for e in key["evidence"] for c in e["any_of"]}
+    fb = s.submit_reason(model_reason(key, {c: s.direction(c) for c in chans}), ids)
     out = {"outcome": fb["outcome"], "passed": fb["passed"], "closed": False}
     if fb["passed"] and s.state == "RECHECK":
         clock.t = 20_000
         ch = key["evidence"][-1]["any_of"][0]
         s.add_reading(ch, min(ex["stop_s"] + 2, s.visible_t())); s.advance()
     if fb["passed"] and s.state == "EXIT":
-        s.submit_exit("סיום"); out["closed"] = s.state == "CLOSED"
+        concepts = (key.get("exit_check") or {}).get("concepts") or ["מה שראינו"]
+        s.submit_exit(f"לדעתנו זה קשור ל{concepts[0]} כמו שראינו בגרף"); out["closed"] = s.state == "CLOSED"
     return out
 
 

@@ -140,6 +140,10 @@ def alerts(s: Session) -> list[dict]:
             out.append({"kind": "distress", "title": "פנייה רגישה",
                         "text": f"{s.label} כתבו: ״{s.concern['text']}״",
                         "suggest": "גשו לקבוצה עכשיו, בשקט ובנפרד מהכיתה. במידת הצורך פנו ליועצת. סמנו ״טיפלתי״ כשסיימתם."})
+        elif s.concern["kind"] == "struggling":
+            out.append({"kind": "struggling", "title": "מתקשים ומבקשים עזרה",
+                        "text": f"{s.label} כתבו: ״{s.concern['text']}״ (בשלב {STATE_LABEL[s.state]})",
+                        "suggest": "גשו לקבוצה ושאלו מה כבר ברור להם. סמנו ״טיפלתי״ כשסיימתם."})
         else:
             out.append({"kind": "offensive", "title": "שפה פוגענית",
                         "text": f"{s.label} כתבו: ״{s.concern['text']}״",
@@ -152,7 +156,8 @@ def alerts(s: Session) -> list[dict]:
     if s.hand_at:
         secs = int(s.clock() - s.hand_at)
         out.append({"kind": "hand", "title": "מבקשים את המורה",
-                    "text": f"{s.label} ביקשו את המורה לפני {secs // 60}:{secs % 60:02d} דקות, בשלב {STATE_LABEL[s.state]}.",
+                    "text": f"{s.label} ביקשו את המורה לפני {secs // 60}:{secs % 60:02d} דקות, בשלב {STATE_LABEL[s.state]}."
+                            + (f" הסיבה: {s.hand_reason}." if s.hand_reason else ""),
                     "suggest": "גשו לעמדה, וסמנו ״טיפלתי״ כשסיימתם."})
     limit = stuck_limit(s)
     if limit and s.time_in_state() > limit and not s.paused and not s.hold:
@@ -180,7 +185,7 @@ def alerts(s: Session) -> list[dict]:
         out.append({"kind": "stuck", "title": "תקועים: לא מבינים",
                     "text": f"{s.label} כתבו {len(confused)} פעמים בחמש דקות שהם לא מבינים מה לעשות.",
                     "suggest": "גשו לקבוצה ושאלו: מה ההשערה שלכם, ואיזו קריאה תבדוק אותה?"})
-    off = [q for q in s.asks if q["intent"] == "off_topic"]
+    off = [q for q in s.asks[s.offtopic_seen:] if q["intent"] == "off_topic"]
     if off:
         out.append({"kind": "offtopic", "title": "מחוץ לתחום",
                     "text": f"{s.label} שאל שאלה שאינה קשורה לתרגיל. הוחזר לתרגיל.",
@@ -192,7 +197,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "station_check": -1, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1}
+URGENCY = {"hazard": -4, "distress": -3, "struggling": -1, "safety": -2, "station_check": -1, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1}
 
 
 def deduction(s: Session, policy: str) -> int:
@@ -278,7 +283,7 @@ def detail(s: Session) -> dict:
         "hypothesis_label": hyp.get(s.hypothesis) if s.hypothesis else None,
         "readings": s.readings, "attempts": [{k: v for k, v in a.items() if k != "detail"} | {"missing": a["detail"]["missing_evidence"]}
                                               for a in s.attempts],
-        "exit_answer": s.exit_answer, "rubric": rubric(s), "rubric_aspects": RUBRIC,
+        "exit_answer": s.exit_answer, "exit_check": s.exit_check, "rubric": rubric(s), "rubric_aspects": RUBRIC,
         "rubric_why": [d["why"] for d in _rubric_detail(s)],
         "confirmed_scores": s.teacher_scores, "teacher_note": s.teacher_note,
         "locked": s.scores_locked, "finished": s.state == "CLOSED", "extension": s.extension_answer,
@@ -337,9 +342,13 @@ def confirm_scores(s: Session, scores: list, note: str = ""):
 
 
 def set_lock(s: Session, locked: bool):
-    """Lock a grade so it is not changed by mistake. Allowed for a group that has not finished too."""
+    """Lock a grade so it is not changed by mistake. Round 2, 3.4: an aspect that was not judged yet
+    is not turned into 0 behind the teacher's back: she confirms the grade first, then locks."""
     if locked and s.teacher_scores is None:
-        confirm_scores(s, [x if x is not None else 0 for x in rubric(s)], s.teacher_note or "נעול לפני שהקבוצה סיימה")
+        sug = rubric(s)
+        if None in sug:
+            raise ScoreError("confirm first")
+        confirm_scores(s, sug, s.teacher_note or "")
     s.scores_locked = locked
     s._log("teacher.grade_locked" if locked else "teacher.grade_unlocked")
 

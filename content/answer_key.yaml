@@ -14,6 +14,7 @@ EX-01:
     - {any_of: [f_drive_hz], window: [16, 22], label: תדר יציאה אחרי}
     - {any_of: [torque_nm, i_u_rms_a, i_v_rms_a, i_w_rms_a], window: [16, 22], label: מומנט או זרם אחרי}
   misconceptions: {H-FREQ: M-01, H-CMD: M-05, H-SUPPLY: M-06}
+  exit_check: {concepts: [החלקה, עומס, מומנט, בלימה, כן], wrong: [התדר קובע את המהירות תמיד, לא יכולה, אי אפשר, רק התדר]}  # marked for the teacher, not graded
   conclusion: תדר נשאר 50 Hz, מומנט עלה מ־0.65 ל־1.55 N·m. תוספת עומס.
   extension: {answer: 2.2, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s
   prep:
@@ -34,6 +35,7 @@ EX-02:
     - {any_of: [i_u_rms_a, i_w_rms_a], window: [12, 20], label: זרם U או W במהלך הפער}
     - {any_of: [i_v_rms_a], window: [12, 20], quality: missing, label: ערוץ V במהלך הפער}   # the gap itself is the evidence
   misconceptions: {H-LOAD: M-02, H-SUPPLY: M-02}
+  exit_check: {concepts: [חסר, אין נתון, לא נמדד, לא נקלט, ריק, לא יודעים, לא ידוע, תקלה, אפס אמיתי], wrong: []}
   conclusion: חסר ברכישה. U ו־W נשארו 0.730/0.731 A, אין בסיס לאובדן פאזה. V חוזר בשנייה 22.
   prep:
     intro: "הסבירו שלפעמים מדידה לא מגיעה, וזה לא אומר שהמנוע השתנה. בקשו מהקבוצות להשוות את הערוץ הריק לשני הערוצים האחרים."
@@ -51,6 +53,7 @@ EX-03:
     - {any_of: [speed_rpm], window: [10, 18], quality: stale, label: מהירות בזמן הרמפה}   # the stale value itself is the evidence
     - {any_of: [f_drive_hz], window: [10, 18], label: תדר יציאה בזמן הרמפה}
   misconceptions: {H-LOAD: M-03, H-FREQ: M-03}
+  exit_check: {concepts: [זמן, חותמת, עדכני, מתעדכן, משתנה, להשוות, שעה, מתי נמדד], wrong: []}
   conclusion: בשנייה 18 הסל״ד (717) שייך לשנייה 9. התדר כבר 47.5 Hz. תגובת הציר מאומתת רק בשנייה 25.
   prep:
     intro: "הסבירו שכל מדידה נמדדת ברגע מסוים, ושמספר שמוצג לא תמיד עדכני. בקשו לבדוק מתי נמדד הערך."
@@ -69,6 +72,7 @@ EX-04:
     - {any_of: [i_u_rms_a, i_v_rms_a, i_w_rms_a], window: [15, 20], label: זרם קו בזמן החריגה}
     - {any_of: [torque_nm], window: [15, 20], label: מומנט בזמן החריגה}
   misconceptions: {H-FREQ: M-01}
+  exit_check: {concepts: [נקוב, לוחית, מותר, גבול, חימום, חום, מקסימום, מקסימלי], wrong: []}
   conclusion: בשנייה 20 2.85 N·m ו־1.304/1.299/1.308 A, מעל הנקוב. חריגה מדומה, מועברת למורה.
   prep:
     intro: "הזכירו את ערכי הלוחית של המנוע (מומנט נקוב, זרם נקוב). בקשו להשוות כל מדידה לערך הנקוב."
@@ -89,6 +93,7 @@ EX-05:
     - {any_of: [speed_rpm], window: [0, 39], label: מהירות בהרצה הראשונה}
     - {any_of: [speed_rpm], window: [40, 79], label: מהירות בהרצה השנייה}
   misconceptions: {H-SUPPLY: M-06, H-LOAD: M-04}
+  exit_check: {concepts: [1200, "1,200", החלקה, פחות, מתחת, 1170, "1,170", 1167], wrong: [1500, "1,500"]}
   conclusion: 717 מתוך 750 ו־1,467 מתוך 1,500. המהירות עוקבת אחרי התדר, והפרש של כ־33 סל״ד בשתי ההרצות באותו מומנט.
   extension: {answer: 4.4, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s
   prep:

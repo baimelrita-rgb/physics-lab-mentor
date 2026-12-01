@@ -971,3 +971,20 @@ a.secondary.link-btn { color: var(--text); }
 .ap-k { font-size: 13px; font-weight: 700; color: #5B21B6; }
 .ap-err { color: var(--stop); margin: 0; }
 .s2-reflect p { margin: 6px 0 0; line-height: 1.55; }
+
+/* ---- round 2, 3.6 · the "problem at the station" dialog ---- */
+.s2-modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.s2-modal { background: #fff; border-radius: 16px; padding: 20px; width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.s2-modal h2 { margin: 0; font-size: 22px; }
+.s2-prob-opts { display: flex; flex-direction: column; gap: 8px; }
+.s2-prob { text-align: start; border: 2px solid var(--border); background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-height: 56px; font: inherit; }
+.s2-prob span { color: var(--muted); font-size: 15px; }
+.s2-prob.sel { border-color: var(--primary); background: var(--primary-soft); }
+.s2-prob.danger b { color: var(--stop); }
+.s2-prob.danger.sel { border-color: var(--stop); background: #FDECEC; }
+.s2-prob-text { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font: inherit; }
+.s2-modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.s2-stop { min-height: 48px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--stop); color: #fff; font: inherit; font-weight: 700; }
+.s2-go-btn { min-height: 48px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font: inherit; font-weight: 700; }
+.s2-stop:disabled, .s2-go-btn:disabled { opacity: .45; }
+.t-total { margin: 6px 0; font-size: 15px; }

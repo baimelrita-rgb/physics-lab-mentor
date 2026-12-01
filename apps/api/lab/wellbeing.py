@@ -4,6 +4,7 @@ free text a student writes, in code and before any model.
 
     hazard    -> the group's station is put on hold until the teacher checks it
     distress  -> urgent alert; the mentor answers with a calm message only
+    struggling-> "קשה לי", "עזרה": a warm reply, the group's hand goes up (not a crisis)
     offensive -> quiet alert; the exercise goes on
 """
 from __future__ import annotations
@@ -44,11 +45,14 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").lower()).strip()
 
 
+PREFIX = "[והשבלכמ]{0,2}"     # Hebrew prefix letters: "וזונה", "שמטומטם"
+
+
 def _has(t: str, words: list[str], whole: bool = False) -> bool:
     for w in words:
         w = _norm(w)
         if whole:
-            if re.search(rf"(^|\W){re.escape(w)}($|\W)", t):
+            if re.search(rf"(^|\W){PREFIX}{re.escape(w)}($|\W)", t):
                 return True
         elif w in t:
             return True
@@ -56,7 +60,7 @@ def _has(t: str, words: list[str], whole: bool = False) -> bool:
 
 
 def scan(text: str, station_type: str = "ST-MOT-VFD") -> str | None:
-    """hazard, distress, offensive or None. Hazard first: it is about what is happening now."""
+    """hazard, distress, offensive, struggling or None. Hazard first: it is about what is happening now."""
     t, b = _norm(text), _brain()
     if _has(t, list(b.get("hazard") or []) + _station_hazards(station_type), whole=True):
         return "hazard"
@@ -64,4 +68,6 @@ def scan(text: str, station_type: str = "ST-MOT-VFD") -> str | None:
         return "distress"
     if _has(t, b.get("offensive") or [], whole=True):
         return "offensive"
+    if _has(t, b.get("struggling") or [], whole=True):
+        return "struggling"
     return None

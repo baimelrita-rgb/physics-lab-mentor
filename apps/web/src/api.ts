@@ -160,7 +160,8 @@ export type Detail = {
   theory_answer: { choice: number; correct: boolean } | null;
   hypothesis_label: string | null; readings: Reading[];
   attempts: { text: string; outcome: string; message: string; passed: boolean; misconception: string | null; missing: string[] }[];
-  exit_answer: string | null; rubric: (number | null)[]; rubric_aspects: string[]; rubric_why?: string[];
+  total?: { sum: number; deduction: number; total: number; formula: string };
+  exit_answer: string | null; exit_check?: { ok: boolean; concepts: string[]; wrong: string[] } | null; rubric: (number | null)[]; rubric_aspects: string[]; rubric_why?: string[];
   asks: { q: string; a: string; intent: string; source: string; state: string }[];
   confirmed_scores: number[] | null; teacher_note: string; locked?: boolean; finished?: boolean; simple?: boolean;
   hints: { level: number; text: string; by: string }[];
@@ -195,7 +196,7 @@ export const api = {
   keepHypothesis: (id: string) => call<View>("POST", `/sessions/${id}/contradiction/keep`),
   safetyAck: (id: string) => call<View>("POST", `/sessions/${id}/safety_ack`),
   stationCheck: (id: string, key: string, result: "ok" | "bad" | null) => call<View>("POST", `/sessions/${id}/station_check`, { key, result }),
-  problem: (id: string, text = "") => call<View>("POST", `/sessions/${id}/problem`, { text }),
+  problem: (id: string, text = "", kind: "danger" | "tablet" | "other" = "danger") => call<View>("POST", `/sessions/${id}/problem`, { text, kind }),
   exercises: () => call<ExerciseItem[]>("GET", "/exercises"),
   create: (exercise_id: string, label = "עמדה 1") => call<View>("POST", "/sessions", { exercise_id, label }),
   join: (code: string, label: string, members: string[] = [], resume = false) => call<View>("POST", "/join", { code, label, members, resume }),
@@ -271,7 +272,7 @@ export const teacherApi = {
   extend: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/extend`),
   lessonNote: (lid: string, text: string) => call<Live>("POST", `/teacher/lessons/${lid}/note`, { text }),
   merge: (sid: string, into: string) => call<Live>("POST", `/teacher/sessions/${sid}/merge`, { into }),
-  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release" | "simple", text?: string, expect?: string) =>
+  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release" | "simple" | "offtopic_done", text?: string, expect?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,
       text !== undefined || expect !== undefined ? { text: text ?? "", expect: expect ?? "" } : undefined),
 };

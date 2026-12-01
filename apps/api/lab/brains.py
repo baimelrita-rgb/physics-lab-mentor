@@ -47,6 +47,7 @@ def moves() -> dict:
 
 
 INTENT_MOVE = {"definition": "definition", "confusion": "confusion", "distress": "distress", "hazard": "hazard",
+               "struggling": "struggling", "offensive": "offensive",
                "off_topic": "off_topic", "answer_request": "answer_request", "unclear": "unclear"}
 
 
