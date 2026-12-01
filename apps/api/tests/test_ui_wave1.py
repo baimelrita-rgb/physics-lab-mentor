@@ -34,3 +34,11 @@ def test_student_can_lower_own_hand():
 
 def test_safety_still_outranks_hand():
     assert teacher.URGENCY["safety"] < teacher.URGENCY["hand"] < teacher.URGENCY["stuck"]
+
+
+def test_way_home_only_in_practice():
+    """The tablet shows "back to home" in practice without a lesson, never to a group in a lesson."""
+    _, g, _, sid = _lesson_and_group()
+    assert g.get(f"/api/sessions/{sid}").json()["practice"] is False
+    p = TestClient(appmod.app)
+    assert p.post("/api/sessions", json={"exercise_id": "EX-01"}).json()["practice"] is True

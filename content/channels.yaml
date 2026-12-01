@@ -1,6 +1,7 @@
 # Channel catalog for station type ST-MOT-VFD (Brain 2 · station profile).
 # key = CSV column. Groups follow the energy path, in fixed order (UI doc, S5).
 # quality / source_time name the CSV columns that qualify a channel, when it has them.
+# gender: grammatical gender of the name for words like "rises / falls" (m default, f, fpl = feminine plural).
 groups:
   - id: grid
     title: כניסה לווסת
@@ -24,10 +25,10 @@ groups:
   - id: shaft
     title: ציר
     channels:
-      - {key: speed_rpm, name: מהירות ציר, unit: rpm, quality: speed_quality, source_time: speed_sample_utc}
+      - {key: speed_rpm, name: מהירות ציר, gender: f, unit: rpm, quality: speed_quality, source_time: speed_sample_utc}
       - {key: torque_nm, name: מומנט, unit: N·m}
   - id: motor
     title: מנוע
     channels:
-      - {key: motor_temp_c, name: טמפרטורת מעטפת, unit: °C}
-      - {key: vibration_rms_mm_s, name: רעידות, unit: mm/s}
+      - {key: motor_temp_c, name: טמפרטורת מעטפת, gender: f, unit: °C}
+      - {key: vibration_rms_mm_s, name: רעידות, gender: fpl, unit: mm/s}

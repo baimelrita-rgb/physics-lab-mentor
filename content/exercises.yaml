@@ -21,7 +21,7 @@ exercises:
     initial_channels: [speed_rpm]
     openable_channels: [f_set_hz, f_drive_hz, torque_nm, i_u_rms_a, i_v_rms_a, i_w_rms_a, grid_v_rms_v, grid_i_rms_a, grid_f_hz, grid_p_active_w]
     predict:
-      prompt: בעוד רגע ישתנה משהו בעמדה ומהירות הציר תושפע. מה לדעתך יקרה לכל אחד מהערוצים?
+      prompt: בעוד רגע ישתנה משהו בעמדה ומהירות הציר תושפע. מה לדעתכם יקרה לכל אחד מהערוצים?
       channels: [speed_rpm, f_drive_hz, torque_nm]
     observe_prompt: צפו בהקלטה. מה קורה למהירות הציר?
     hypothesis_options: [H-FREQ, H-LOAD, H-CMD, H-SUPPLY, H-INSUFFICIENT]
@@ -129,7 +129,7 @@ exercises:
     initial_channels: [speed_rpm]
     openable_channels: [f_drive_hz, f_set_hz, grid_f_hz, torque_nm, i_u_rms_a, u_uv_fund_rms_v]
     predict:
-      prompt: בהרצה השנייה הווסת יעבוד בתדר אחר. מה לדעתך יקרה לכל ערוץ?
+      prompt: בהרצה השנייה הווסת יעבוד בתדר אחר. מה לדעתכם יקרה לכל ערוץ?
       channels: [speed_rpm, f_drive_hz, torque_nm]
     observe_prompt: צפו בשתי ההרצות. מה שונה ביניהן?
     hypothesis_options: [H-FREQ, H-LOAD, H-SUPPLY, H-INSUFFICIENT]

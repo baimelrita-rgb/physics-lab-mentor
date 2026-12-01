@@ -49,39 +49,67 @@ function Generator({ onAdded }: { onAdded: (eid: string) => void }) {
   const [home, setHome] = useState<GeneratorHome | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => teacherApi.generator().then(setHome), []);
+  const [sel, setSel] = useState<string | null>(null);
+  const load = useCallback(() => teacherApi.generator().then((h) => { setHome(h); return h; }), []);
   useEffect(() => { load(); }, [load]);
   if (!home) return <div className="loading">טוען…</div>;
+  const newest = (ps: Proposal[], label?: string) =>
+    [...ps].filter((p) => !label || p.label === label).sort((a, b) => b.created.localeCompare(a.created))[0]?.id ?? null;
   const run = async (rid: string) => {
     setBusy(rid); setErr(null);
-    try { await teacherApi.generate(rid); await load(); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); }
+    try { await teacherApi.generate(rid); const h = await load(); setSel(newest(h.proposals, rid)); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); }
     setBusy(null);
   };
+  const shown = home.proposals.find((p) => p.id === sel) ?? home.proposals.find((p) => p.id === newest(home.proposals)) ?? null;
   return (
     <div className="t-wrap">
-      <section className="panel t-section">
-        <div className="t-head-row">
-          <div className="t-h">הקלטות מתויגות (מוח 3)</div>
-          <span className={`chip ${home.provider === "claude" ? "okc" : "draft"}`}>
-            ניסוח: {home.provider === "claude" ? "Claude" : home.provider === "simulated" ? "AI מדומה" : "כבוי"}</span>
+      {/* Owner's test: the generator read as one long column. Now the steps are named, the recordings
+          sit on one side and the proposal on the other, side by side. */}
+      <ol className="gen-steps" aria-label="שלבי המחולל">
+        <li className={!shown ? "cur" : ""}><b>1</b> בוחרים הקלטה ולוחצים ״יצירת תרגיל״</li>
+        <li className={shown && !shown.ok ? "cur" : ""}><b>2</b> בודקים את ההצעה: מה התלמידים יראו, ואם כל הבדיקות עברו</li>
+        <li className={shown?.ok ? "cur" : ""}><b>3</b> ״הוספה לספרייה״: התרגיל נכנס כטיוטה</li>
+        <li><b>4</b> בלשונית ״עריכת תרגילים״ מתקנים טקסט אם צריך ומאשרים</li>
+      </ol>
+      <div className="gen-layout">
+        <section className="panel t-section gen-side" aria-label="הקלטות">
+          <div className="t-head-row">
+            <div className="t-h">1 · הקלטות</div>
+            <span className={`chip ${home.provider === "claude" ? "okc" : "draft"}`}>
+              ניסוח: {home.provider === "claude" ? "Claude" : home.provider === "simulated" ? "תשובות מאושרות" : "כבוי"}</span>
+          </div>
+          <p className="muted sm">מכל הקלטה המחולל בונה תרגיל: רגע העצירה, חלונות הזמן והראיות נקבעים לפי מה שקרה בהקלטה, והטקסטים לתלמיד נכתבים ונבדקים.</p>
+          <div className="gen-recs">
+            {home.labels.map((l) => {
+              const mine = home.proposals.filter((p) => p.label === l.id);
+              return (
+                <article key={l.id} className={`gen-rec ${shown?.label === l.id ? "cur" : ""}`}>
+                  <div className="gen-rec-top">
+                    <b>{l.cause_label}</b>
+                    {l.used_by.length ? <span className="muted sm">בשימוש: {l.used_by.join(", ")}</span> : <span className="chip okc sm-chip">לא בשימוש</span>}
+                  </div>
+                  <div className="muted sm">הקלטה <bdi dir="ltr">{l.id}</bdi> · {l.station}</div>
+                  <div className="gen-rec-actions">
+                    <button className="primary" disabled={!!busy} onClick={() => run(l.id)}>{busy === l.id ? "יוצר…" : "יצירת תרגיל"}</button>
+                    {mine.length > 0 && (
+                      <button className="secondary auto" onClick={() => setSel(newest(mine))}>
+                        {shown?.label === l.id ? "מוצגת" : `הצגת ההצעה${mine.length > 1 ? ` (${mine.length})` : ""}`}</button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          {err && <div className="note warn">{err}</div>}
+        </section>
+        <div className="gen-main">
+          {shown
+            ? <ProposalCard key={shown.id} p={shown} onChange={() => { setSel(null); load(); }} onAdded={onAdded} />
+            : <section className="panel t-section gen-empty"><div className="t-h">2 · ההצעה תופיע כאן</div>
+                <p className="muted">בחרו הקלטה מהרשימה ולחצו ״יצירת תרגיל״. אחרי כמה שניות תופיע כאן ההצעה: מה התלמידים יראו בכל שלב, ובדיקות האיכות שלה.</p></section>}
         </div>
-        <p className="muted sm">המחולל גוזר מהתווית את רגע העצירה, חלונות הזמן, כללי הראיה וההשערות, בקוד קבוע. הטקסטים לתלמיד נכתבים דרך שער ה־AI ונבדקים. {home.provider === "simulated" && "כרגע הניסוח מדומה; כשיתווסף מפתח API, אותו כפתור ינסח עם Claude."}</p>
-        <table className="gen-labels">
-          <thead><tr><th>הקלטה</th><th>מה קרה (למורה)</th><th>עמדה</th><th>תרגילים קיימים</th><th /></tr></thead>
-          <tbody>
-            {home.labels.map((l) => (
-              <tr key={l.id}>
-                <td><bdi dir="ltr">{l.id}</bdi><div className="muted sm">{l.labeled_by}</div></td>
-                <td>{l.cause_label}</td><td>{l.station}</td>
-                <td>{l.used_by.length ? l.used_by.join(", ") : <span className="chip okc">לא בשימוש</span>}</td>
-                <td><button className="primary" disabled={!!busy} onClick={() => run(l.id)}>{busy === l.id ? "יוצר…" : "יצירת תרגיל"}</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {err && <div className="note warn">{err}</div>}
-      </section>
-      {home.proposals.map((p) => <ProposalCard key={p.id} p={p} onChange={load} onAdded={onAdded} />)}
+      </div>
     </div>
   );
 }
@@ -91,19 +119,19 @@ function ProposalCard({ p, onChange, onAdded }: { p: Proposal; onChange: () => v
   return (
     <section className={`panel t-section gen-prop ${p.ok ? "ok" : "bad"}`} aria-label={`הצעה ${p.title}`}>
       <div className="t-head-row">
-        <div><div className="t-h">{p.title}</div>
+        <div><div className="t-h">2 · ההצעה: {p.title}</div>
           <div className="muted sm">מהקלטה <bdi dir="ltr">{p.label}</bdi> · נוסח ב־{p.provider === "claude" ? "Claude" : p.provider === "simulated" ? "AI מדומה" : p.provider} · {p.created.replace("T", " ").slice(0, 16)}</div></div>
         <div className="ct-actions">
           <button className="secondary auto" onClick={async () => { await teacherApi.dropProposal(p.id); onChange(); }}>מחיקה</button>
           <button className="primary" disabled={!p.ok} title={p.ok ? "" : "יש בדיקה שלא עברה"}
                   onClick={async () => { try { onAdded((await teacherApi.addProposal(p.id)).exercise_id); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); } }}>
-            הוספה לספרייה (כטיוטה)</button>
+            3 · הוספה לספרייה (כטיוטה)</button>
         </div>
       </div>
       <ul className="gen-checks">
         {p.checks.map((c) => <li key={c.id} className={c.ok ? "ok" : "bad"}><b>{c.ok ? "✓" : "✗"} {c.title}</b> <span className="muted">{c.detail}</span></li>)}
       </ul>
-      <div className="gen-cols">
+      <div className="gen-cols one">
         <div>
           <div className="t-h sm2">מה התלמידים רואים</div>
           <div className="pv-tab">

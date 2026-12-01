@@ -2,10 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type View } from "./api";
 import { Chart, fmt, qualityLabel } from "./Chart";
 import { EnergyPath, EnergyStrip } from "./EnergyPath";
+import { HomeLink } from "./HomeLink";
 
 const COLORS = ["#15191E", "#1E4FA8", "#C2570C"];
 const DIRS: [string, string][] = [["up", "עולה"], ["down", "יורד"], ["same", "לא משתנה"]];
-const DIR_LABEL: Record<string, string> = Object.fromEntries(DIRS);
+// "rises / falls" agree with the channel's name (gender in content/channels.yaml): מהירות יורדת, מומנט יורד.
+const DIR_BY_GENDER: Record<string, Record<string, string>> = {
+  m: { up: "עולה", down: "יורד", same: "לא משתנה" },
+  f: { up: "עולה", down: "יורדת", same: "לא משתנה" },
+  fpl: { up: "עולות", down: "יורדות", same: "לא משתנות" },
+};
+const dirWord = (dir: string, gender = "m") => (DIR_BY_GENDER[gender] ?? DIR_BY_GENDER.m)[dir] ?? dir;
 const EXPECT: [string, string][] = [["up", "יעלה"], ["down", "ירד"], ["same", "לא ישתנה"], ["unsure", "לא בטוח"]];
 const READING_STATES = ["HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"];
 const HINT_STATES = READING_STATES;
@@ -91,6 +98,7 @@ export function Station({ id }: { id: string }) {
     <div className="station">
       <header className="topbar">
         <div className="tb-group">
+          {v.practice && <HomeLink />}
           <div className="tb-title">{v.station?.title ?? "עמדה"}</div>
           <div className="tb-sub">{v.label}</div>
         </div>
@@ -201,6 +209,14 @@ function SketchPad({ duration, stop, pts, onChange }: { duration: number; stop: 
   };
   const x = (t: number) => X0 + (t / duration) * (X1 - X0);
   return (
+    <div className="sketch-box">
+    {pts.length < 2 && (
+      // The empty pad looked like a graph that does not load (owner's test): say what it is for.
+      <div className="sketch-ph" aria-hidden="true">
+        <b>✎ כאן מציירים את התחזית שלכם</b>
+        <span>הנתונים של ההקלטה יוצגו אחרי ״שמרו תחזית והתחילו את ההקלטה״</span>
+      </div>
+    )}
     <svg ref={ref} className="sketch" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ direction: "ltr" }}
          role="img" aria-label="ציור התחזית: גררו אצבע משמאל לימין"
          onPointerDown={(e) => { drawing.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); onChange([at(e)]); }}
@@ -216,6 +232,7 @@ function SketchPad({ duration, stop, pts, onChange }: { duration: number; stop: 
       {pts.length > 1 && <polyline points={pts.map(([t, y]) => `${x(t)},${Y1 - y * (Y1 - Y0)}`).join(" ")} fill="none"
                                    stroke="#8A63D2" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
     </svg>
+    </div>
   );
 }
 
@@ -244,15 +261,15 @@ function Predict({ v, act }: P) {
           <div className="pred-row">
             <span className="pred-name">{c.name}</span>
             <div className="chips">
-              {DIRS.map(([k, label]) => (
+              {DIRS.map(([k]) => (
                 <button key={k} className={`chip-btn ${dirs[c.key] === k ? "sel" : ""}`}
-                        onClick={() => { setDirs({ ...dirs, [c.key]: k }); setTouched({ ...touched, [c.key]: true }); }}>{label}</button>
+                        onClick={() => { setDirs({ ...dirs, [c.key]: k }); setTouched({ ...touched, [c.key]: true }); }}>{dirWord(k, c.gender)}</button>
               ))}
             </div>
           </div>
           <div className="sketch-wrap">
             <div className="sketch-k muted sm">
-              <span>ציירו באצבע מה יקרה ל{c.name} לאורך ההקלטה (לא חובה). הקו המקווקו = רגע העצירה.</span>
+              <span>אפשר גם לצייר באצבע מה יקרה ל{c.name} לאורך ההקלטה (לא חובה). הקו המקווקו = רגע העצירה.</span>
               {(sketch[c.key]?.length ?? 0) > 1 && <button className="secondary auto sm-btn" onClick={() => setSketch({ ...sketch, [c.key]: [] })}>נקו ציור</button>}
             </div>
             <SketchPad duration={ex.duration} stop={ex.stop_s} pts={sketch[c.key] ?? []} onChange={(p) => draw(c.key, p)} />
@@ -400,6 +417,7 @@ function Tray({ v, act }: P) {
 
 function Mentor({ v, act, error }: P & { error: string | null }) {
   const ex = v.exercise;
+  const genderOf = (name: string) => ex.predict_channels.find((c) => c.name === name)?.gender ?? "m";
   const draftKey = `lm-draft-${v.id}`;
   const [cited, setCited] = useState<string[]>([]);
   const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
@@ -408,6 +426,15 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
   const hintsLeft = v.hints.quota - v.hints.used;
   const [changing, setChanging] = useState(false);
   const readingsMissing = Math.max(0, v.min_readings - v.readings.length);
+  useEffect(() => {
+    if (v.state !== "REASON") return;
+    setCited((cur) => {
+      const ids = new Set(v.readings.map((r) => r.id));
+      const keep = cur.filter((c) => ids.has(c));
+      const add = v.readings.filter((r) => r.quality === "ok" && !keep.includes(r.id)).map((r) => r.id);
+      return [...keep, ...add];
+    });
+  }, [v.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <aside className="panel mentor" aria-label="מנטור">
@@ -416,12 +443,33 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
         <span className="muted sm">המורה רואה את השיחה</span>
       </div>
       {v.state !== "CLOSED" && (
-        <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand}
-                onClick={() => act(api.hand(v.id, !v.hand))}>
-          <span aria-hidden="true">✋</span> {v.hand ? "ביקשתם את המורה · לחצו לביטול" : "צריכים את המורה"}
-        </button>
+        // Always in view, whatever the panel scrolls to (owner's test): help and safety are one tap away.
+        <div className="mentor-sos">
+          <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand}
+                  onClick={() => act(api.hand(v.id, !v.hand))}>
+            <span aria-hidden="true">✋</span> {v.hand ? "ביקשתם את המורה · ביטול" : "צריכים את המורה"}
+          </button>
+          <ProblemButton id={v.id} act={act} />
+        </div>
       )}
-      {v.state !== "CLOSED" && <ProblemButton id={v.id} act={act} />}
+
+      {/* A rejected reason, first thing in the panel: what the mentor said and what to do now. */}
+      {v.feedback && !v.feedback.passed && ["EVIDENCE", "REASON"].includes(v.state) && (
+        <div className="note warn rejected" role="status">
+          <b>{v.state === "EVIDENCE" ? "הנימוק עוד לא התקבל" : "המשוב על הנימוק הקודם"}</b>
+          <p>{v.feedback.message}</p>
+          {v.state === "EVIDENCE" && (
+            <ol className="next-steps">
+              {["misconception", "not_matching"].includes(v.feedback.outcome) && (
+                <li>בדקו אם ההשערה מתיישבת עם הנתונים.{" "}
+                  {!changing && <button className="secondary auto sm" onClick={() => setChanging(true)}>שנו השערה</button>}</li>
+              )}
+              <li>שמרו בגרף את הקריאה שחסרה (״＋ שמרו״).</li>
+              <li>חזרו לנימוק: הקריאות החדשות יסומנו בו מראש.</li>
+            </ol>
+          )}
+        </div>
+      )}
 
       {hyp && v.state !== "HYPOTHESIZE" && (
         <div className="box">
@@ -461,9 +509,7 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
         <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>
       )}
 
-      {v.feedback && ["EVIDENCE", "RECHECK"].includes(v.state) && (
-        <div className={`note ${v.feedback.passed ? "ok" : "warn"}`}>{v.feedback.message}</div>
-      )}
+      {v.feedback?.passed && v.state === "RECHECK" && <div className="note ok">{v.feedback.message}</div>}
 
       <div className="mentor-card">
         <p>{v.mentor}</p>
@@ -533,7 +579,7 @@ function Mentor({ v, act, error }: P & { error: string | null }) {
             {v.summary.prediction_checks.length > 0 && (
               <div className="sum-row"><span className="muted sm">התחזית שלכם מול מה שקרה</span>
                 {v.summary.prediction_checks.map((c) => (
-                  <span key={c.channel}>{c.match ? "✓" : "✗"} {c.channel}: ניבאתם ״{DIR_LABEL[c.predicted]}״, ובפועל ״{DIR_LABEL[c.actual]}״</span>
+                  <span key={c.channel}>{c.match ? "✓" : "✗"} {c.channel}: ניבאתם ״{dirWord(c.predicted, genderOf(c.channel))}״, ובפועל ״{dirWord(c.actual, genderOf(c.channel))}״</span>
                 ))}
               </div>
             )}

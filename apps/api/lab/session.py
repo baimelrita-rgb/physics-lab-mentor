@@ -445,14 +445,16 @@ class Session:
         cls = self.tutor.classify(self, text) if (self.tutor and text) else None
         move = {"supported": "confirm", "insufficient_valid": "confirm", "misconception": "redirect"}.get(res.outcome, "probe")
         approved = res.message
+        # Plan L4: clearer on each rejection, never the cause. Every earlier rejection counts, so a group
+        # that alternates between outcomes still gets a clearer message each time.
+        level = 1 + sum(1 for a in self.attempts if not a.get("passed"))
+        items = [i for i in self.key["evidence"] if i["label"] in res.teacher.get("missing_evidence", [])]
+        station, leaks = self.ex.get("station_type", "ST-MOT-VFD"), list(self.key.get("leak_terms", []))
         if res.outcome == "misconception" and res.misconception:
             approved = guidance.redirect(res.misconception, approved, self.open_channels)
-        elif res.outcome in ("unsupported", "not_matching") and res.teacher.get("missing_evidence"):
-            # Plan L4: say what is missing, a little clearer on each rejection, never the cause.
-            level = 1 + sum(1 for a in self.attempts if a.get("outcome") in ("unsupported", "not_matching"))
-            items = [i for i in self.key["evidence"] if i["label"] in res.teacher["missing_evidence"]]
-            approved = f"{approved} " + guidance.missing_message(items, level, self.ex.get("station_type", "ST-MOT-VFD"),
-                                                                list(self.key.get("leak_terms", [])))
+            approved = guidance.after_redirect(approved, level, items, station, leaks)
+        elif res.outcome in ("unsupported", "not_matching") and items:
+            approved = f"{approved} " + guidance.missing_message(items, level, station, leaks)
         said = self._say(move, approved, text)
         attempt = {"text": text, "cited": cited_ids, "hypothesis": self.hypothesis,
                    **res.student_view(), "message": said["text"], "source": said["source"],
@@ -502,8 +504,7 @@ class Session:
             self._require("EVIDENCE")
             if len(self.readings) < MIN_READINGS and self.hypothesis != "H-INSUFFICIENT":
                 raise GuardError(f"save at least {MIN_READINGS} readings")
-            self.feedback = None
-            self._go("REASON")
+            self._go("REASON")            # the last feedback stays: the group writes the next reason with it in view
         elif s == "RECHECK":
             self._require("RECHECK")
             if not any(r["t"] > self.ex["stop_s"] for r in self.readings):
@@ -608,7 +609,8 @@ class Session:
                          "cards": [{"id": k, **cats["knowledge_cards"][k]} for k in ex["cards"]],
                          "check": {"question": ex["check"]["question"], "choices": ex["check"]["choices"],
                                    "highlight_card": ex["check"]["highlight_card"]},
-                         "predict_channels": [{"key": k, "name": idx[k]["name"]} for k in ex["predict"]["channels"]],
+                         "predict_channels": [{"key": k, "name": idx[k]["name"], "gender": idx[k].get("gender", "m")}
+                                              for k in ex["predict"]["channels"]],
                          "hypotheses": [{"code": h, "label": hyp_names[h]} for h in ex["hypothesis_options"]]},
             "recording": {"alias": self.alias, "origin": self.recording.data_origin,
                           "runs": [{"from": i * 40, "label": f"הרצה {'אבגד'[i]}"}
@@ -635,6 +637,7 @@ class Session:
             "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,
             "mentor_reply": self.mentor_reply,
             "can_ask": self.allow_ask and self.state in HINT_STATES,
+            "practice": self.lesson_id is None,                 # no lesson: the screen offers a way home
             "label": self.label,
             "mentor": mentor,
             "feedback": self.feedback,

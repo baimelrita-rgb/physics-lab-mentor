@@ -46,7 +46,8 @@ def missing_message(items: list[dict], level: int, station_type: str, leak_terms
     item = items[0]
     if level == 2:
         parts = [p for p in dict.fromkeys(_part_of(c, station_type) for c in item["any_of"]) if p]
-        msg = f"{first} חפשו אותה בחלק \"{' או '.join(parts)}\" במסלול האנרגיה." if parts else first
+        which = "אותה" if n == 1 else "אחת מהן"
+        msg = f"{first} חפשו {which} בחלק \"{' או '.join(parts)}\" במסלול האנרגיה." if parts else first
     else:
         idx = content.channel_index()
         names = " או ".join(dict.fromkeys(idx[c]["name"] for c in item["any_of"]))
@@ -65,6 +66,23 @@ def redirect(mid: str, approved: str, open_channels: list[str]) -> str:
         name = content.channel_index()[ch]["name"]
         return f"פתחתם את {name}. מה הוא מראה לגבי ההשערה שלכם?"
     return approved
+
+
+CHANGE_HINT = "אם הנתונים לא מתיישבים עם ההשערה, אפשר ללחוץ ״שנו השערה״ ולבחור השערה אחרת."
+
+
+def after_redirect(approved: str, level: int, items: list[dict], station_type: str, leak_terms: list[str]) -> str:
+    """A group that keeps a hypothesis the data rejects heard the same redirect again and again (owner's
+    test, Dec 2026). Second time: say that the hypothesis may change. Third time on: also name the
+    channel and seconds still missing, as in missing_message. Never the cause itself."""
+    if level <= 1:
+        return approved
+    msg = f"{approved} {CHANGE_HINT}"
+    if level >= 3 and items:
+        detail = missing_message(items[:1], 3, station_type, leak_terms)
+        if detail != missing_message(items[:1], 1, station_type, leak_terms):
+            msg += " " + detail.split(". ", 1)[-1]
+    return msg
 
 
 def contradiction(channel: str, expected: str | None, actual: str | None) -> dict | None:

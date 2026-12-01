@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fmt } from "./Chart";
+import { HomeLink } from "./HomeLink";
 
 type Row = { key: string; name: string; unit: string; group: string; value: number | null; quality: string; last_value_t: number | null };
 type Mon = {
@@ -26,7 +27,7 @@ export function MonitorList({ embedded = false }: { embedded?: boolean }) {
   }, []);
   return (
     <div className={embedded ? "" : "picker"}>
-      {embedded ? <div className="t-h">עמדות</div> : <h1>ניטור עמדות</h1>}
+      {embedded ? <div className="t-h">עמדות</div> : <><HomeLink light /><h1>ניטור עמדות</h1></>}
       <p className="muted">עמדות שהבקר שלהן שלח נתונים לשרת. העמדה לקריאה בלבד: אין מכאן שליטה במכשירים.</p>
       {!list.length && <div className="note warn">עדיין לא התחברה אף עמדה. בהדגמה: <code dir="ltr">python3 tools/simulator/station_agent.py</code></div>}
       <div className="picker-list">
@@ -56,7 +57,7 @@ export function Monitor({ id }: { id: string }) {
   const groups = [...new Set(m.channels.map((c) => c.group))];
   return (
     <div className="t-page">
-      <header className="t-header"><div className="t-header-in"><div className="t-brand">ניטור עמדה · <span dir="ltr">{m.station}</span></div>
+      <header className="t-header"><div className="t-header-in"><HomeLink /><div className="t-brand">ניטור עמדה · <span dir="ltr">{m.station}</span></div>
         <span className={`t-llm ${m.connected ? "on" : ""}`}>{m.connected ? "מחוברת" : "מנותקת"}</span></div></header>
       <div className="t-wrap">
         <section className="panel t-lesson">

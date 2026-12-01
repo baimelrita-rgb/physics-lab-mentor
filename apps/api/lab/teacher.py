@@ -137,6 +137,12 @@ def alerts(s: Session) -> list[dict]:
         out.append({"kind": "stuck", "title": "תקוע",
                     "text": f"{s.label}: {secs // 60}:{secs % 60:02d} דקות בשלב {STATE_LABEL[s.state]}{extra}.",
                     "suggest": "שאלו: איזו מדידה תבדיל בין שתי ההשערות שלכם?"})
+    rejected = [a for a in s.attempts if not a.get("passed")]
+    if len(rejected) >= 3 and s.state in INVESTIGATION and not any(a.get("passed") for a in s.attempts):
+        missing = (rejected[-1].get("detail") or {}).get("missing_evidence", [])
+        out.append({"kind": "loop", "title": "חוזרים על נימוק",
+                    "text": f"{s.label}: {len(rejected)} נימוקים לא התקבלו" + (f". חסר: {', '.join(missing)}." if missing else "."),
+                    "suggest": "גשו לקבוצה ושאלו מה ההשערה שלהם ואיזו קריאה תבדוק אותה."})
     if s.hint_quota and s.hints_used >= s.hint_quota:
         out.append({"kind": "hint3", "title": "הגיע לרמז 3", "text": f"{s.label} השתמש ברמז האחרון.",
                     "suggest": "בדקו בעל פה אם הקבוצה יודעת מה היא מחפשת בגרף."})
@@ -152,7 +158,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "hand": -1, "stuck": 0, "hint3": 1}
+URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1}
 
 
 def deduction(s: Session, policy: str) -> int:

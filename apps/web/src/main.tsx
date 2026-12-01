@@ -8,6 +8,7 @@ import { LessonPrep } from "./Prep";
 import { ClassView } from "./ClassView";
 import { Students } from "./Students";
 import { ContentTab } from "./Content";
+import { HomeLink } from "./HomeLink";
 import "./styles.css";
 
 // Routes:
@@ -67,7 +68,7 @@ function Join() {
   };
   return (
     <div className="station">
-      <header className="topbar"><div className="tb-title">עמדת מנוע תלת־פאזי</div><div className="tb-sub">עמדה 1</div></header>
+      <header className="topbar"><div className="tb-group"><HomeLink /><div className="tb-title">עמדת מנוע תלת־פאזי</div><div className="tb-sub">עמדה 1</div></div></header>
       <div className="join">
         <div className="panel join-box">
           <div className="lead">הצטרפות לשיעור</div>
@@ -106,6 +107,7 @@ function Picker() {
   };
   return (
     <div className="picker">
+      <HomeLink light />
       <h1>תרגול בלי שיעור</h1>
       <p className="muted">בחרו תרגיל כדי לפתוח סשן עמדה.</p>
       {err && <div className="note warn">{err}</div>}

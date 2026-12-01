@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, authApi, teacherApi, type Me, type Card, type Detail, type Live, type TeacherExercise, type LessonItem } from "./api";
 import { fmt } from "./Chart";
 import qrcode from "qrcode-generator";
+import { HomeLink } from "./HomeLink";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
   "סכנה בעמדה": ["#A12B2B", "#fff"], "פנייה רגישה": ["#A12B2B", "#fff"],
@@ -136,6 +137,7 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
   return (
     <header className="t-header">
       <div className="t-header-in">
+        <HomeLink />
         <div className="t-brand">מנטור מעבדה · מורה</div>
         <nav className="t-tabs" aria-label="לשוניות">
           <a href="/teacher" className={tab === "live" ? "cur" : ""}>היום</a>
@@ -188,7 +190,7 @@ export function TeacherLogin() {
   };
   return (
     <div className="t-page">
-      <header className="t-header"><div className="t-header-in"><div className="t-brand">מנטור מעבדה · מורה</div></div></header>
+      <header className="t-header"><div className="t-header-in"><HomeLink /><div className="t-brand">מנטור מעבדה · מורה</div></div></header>
       <div className="join">
         <form className="panel join-box" onSubmit={(e) => { e.preventDefault(); go(); }}>
           <div className="lead">כניסת מורים</div>

@@ -89,3 +89,35 @@ def test_keep_hypothesis_route():
 def test_direction_matches_prediction_checks(recs):
     s, _ = _to_evidence(recs)
     assert s.direction("f_drive_hz") == "same" and s.direction("speed_rpm") == "down"
+
+
+def test_wrong_hypothesis_is_not_a_closed_loop(recs):
+    """Owner's test: keeping a hypothesis the data rejects returned the same redirect forever.
+    Second time the group hears it may change the hypothesis; third time, the channel and seconds."""
+    s, _ = _to_evidence(recs, "H-FREQ")
+    ids = [s.add_reading("speed_rpm", 5)["id"], s.add_reading("speed_rpm", 20)["id"]]
+    msgs = [_reason(s, "המהירות ירדה כי התדר ירד", ids)["message"] for _ in range(3)]
+    assert "שנו השערה" not in msgs[0]
+    assert "שנו השערה" in msgs[1] and "בשניות" not in msgs[1]
+    assert "שנו השערה" in msgs[2] and "תדר יציאה בשניות 0–10" in msgs[2]
+    for m in msgs:
+        assert not any(t in m for t in s.key["leak_terms"])
+
+
+def test_feedback_stays_while_writing_the_next_reason(recs):
+    s, _ = _to_evidence(recs, "H-FREQ")
+    ids = [s.add_reading("speed_rpm", 5)["id"], s.add_reading("speed_rpm", 20)["id"]]
+    _reason(s, "המהירות ירדה כי התדר ירד", ids)
+    s.advance()
+    assert s.state == "REASON" and s.student_view()["feedback"]["passed"] is False
+
+
+def test_teacher_sees_a_group_that_keeps_being_rejected(recs):
+    from lab import teacher
+    s, _ = _to_evidence(recs, "H-FREQ")
+    ids = [s.add_reading("speed_rpm", 5)["id"], s.add_reading("speed_rpm", 20)["id"]]
+    for i in range(3):
+        assert not any(a["kind"] == "loop" for a in teacher.alerts(s))
+        _reason(s, "המהירות ירדה כי התדר ירד", ids)
+    loop = [a for a in teacher.alerts(s) if a["kind"] == "loop"]
+    assert loop and "3 נימוקים" in loop[0]["text"]

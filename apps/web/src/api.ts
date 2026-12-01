@@ -22,7 +22,7 @@ export type View = {
     duration: number; windows: Record<string, [number, number]>;
     cards: { id: string; title: string; body: string; formula?: string }[];
     check: { question: string; choices: string[]; highlight_card: string };
-    predict_channels: { key: string; name: string }[];
+    predict_channels: { key: string; name: string; gender: "m" | "f" | "fpl" }[];
     hypotheses: { code: string; label: string }[];
   };
   recording: { alias: string; origin: string; runs: { from: number; label: string }[] };
@@ -34,6 +34,7 @@ export type View = {
   note_from_teacher: string | null;
   mentor_reply: { text: string; chips: string[] } | null;
   can_ask: boolean;
+  practice: boolean;        // practice without a lesson: the screen may offer a way back home
   label: string;
   mentor: string;
   feedback: { outcome: string; message: string; passed: boolean } | null;

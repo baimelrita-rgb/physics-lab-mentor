@@ -686,3 +686,48 @@ a.secondary.link-btn { color: var(--text); }
 .hyp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .contradiction p { margin: 0 0 6px; }
 @media (prefers-reduced-motion: reduce) { .saved-toast { animation-duration: 0.01s; animation-delay: 3s; } }
+
+/* Back to the home page (HomeLink.tsx). On the dark bars, and a light variant for picker pages. */
+.home-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid #4A535E; color: #D5DBE2; text-decoration: none; font-size: 14px; white-space: nowrap; }
+.home-link:hover, .home-link:focus-visible { background: rgba(255, 255, 255, .08); color: #fff; }
+.home-link.light { border-color: var(--border); color: var(--primary); background: var(--panel); margin-bottom: 8px; }
+.home-link.light:hover, .home-link.light:focus-visible { background: var(--primary-soft); }
+
+/* Owner's test (Dec 2026): help and safety stay in view; a rejected reason says what to do next. */
+.mentor-sos { position: sticky; top: -16px; z-index: 2; margin: -16px -16px 0; padding: 12px 16px; background: var(--panel);
+  border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mentor-sos .hand-btn, .mentor-sos .problem-btn { min-height: 52px; margin: 0; font-size: 15px; padding: 0 8px; }
+.note.rejected { display: flex; flex-direction: column; gap: 6px; border: 2px solid #E39A4E; }
+.note.rejected p { margin: 0; color: var(--text); }
+.next-steps { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text); font-size: 14px; }
+@media (orientation: portrait) and (max-width: 1100px) {
+  .station .mentor-sos { position: fixed; top: auto; bottom: 0; inset-inline: 0; margin: 0; z-index: 20;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, .08); }
+  .station .work { padding-bottom: 96px; }
+}
+.sketch-box { position: relative; }
+.sketch-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; pointer-events: none; color: #6B7684; font-size: 15px; text-align: center; padding: 0 12px; }
+.sketch-ph span { font-size: 13px; }
+
+/* Exercise generator, side by side (owner's test, Dec 2026) */
+.gen-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.gen-steps li { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 14px;
+  display: flex; gap: 8px; align-items: flex-start; color: var(--muted); }
+.gen-steps li b { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--chip); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.gen-steps li.cur { border-color: var(--primary); color: var(--text); box-shadow: 0 0 0 1px var(--primary) inset; }
+.gen-steps li.cur b { background: var(--primary); color: #fff; }
+.gen-layout { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: start; }
+.gen-side { position: sticky; top: 16px; }
+.gen-main > .panel { margin-top: 0; }
+.gen-recs { display: flex; flex-direction: column; gap: 10px; }
+.gen-rec { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.gen-rec.cur { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.gen-rec-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.gen-rec-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.gen-cols.one { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1000px) { .gen-steps { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 900px) { .gen-layout { grid-template-columns: minmax(0, 1fr); } .gen-side { position: static; } }
+@media (max-width: 520px) { .gen-steps { grid-template-columns: 1fr; } }
