@@ -34,6 +34,24 @@ EXS = yaml.safe_load((ROOT / "content" / "exercises.yaml").read_text(encoding="u
 RESULTS: list[dict] = []
 
 
+def _reason_text(key: dict, view: dict) -> str:
+    """Round 2: the reason is read, so a QA group writes a real sentence: each evidence channel with what
+    the recording did in it (from the series the tablet shows), like a careful group would."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "apps", "api"))
+    from lab.reasoncheck import model_reason
+    win = view["exercise"]["windows"]
+    actual = {}
+    for ch, ser in view.get("series", {}).items():
+        def mean(w):
+            xs = [p["value"] for p in ser["points"] if w[0] <= p["t"] <= w[1] and p["value"] is not None]
+            return sum(xs) / len(xs) if xs else None
+        a, b = mean(win["before"]), mean(win["after"])
+        if a is not None and b is not None:
+            rel = (b - a) / max(abs(a), 1e-9)
+            actual[ch] = "up" if rel > 0.02 else "down" if rel < -0.02 else "same"
+    return model_reason(key, actual)
+
+
 def record(cid: str, title: str, status: str, detail: str = ""):
     RESULTS.append({"id": cid, "title": title, "status": status, "detail": detail})
     print(f"{status:8} {cid:8} {title} · {detail}"[:220], flush=True)
@@ -163,7 +181,7 @@ def play(g, sid: str, ex: str, wrong_first: bool = False, seen: list | None = No
         t = min(ev["window"][1], e["stop_s"])
         readings.append(call("POST", "/readings", json={"channel": ch, "t": t})["readings"][-1]["id"])
     call("POST", "/advance")
-    v = call("POST", "/reason", json={"text": "נימוק לבדיקה", "cited": readings})
+    v = call("POST", "/reason", json={"text": _reason_text(k, call("GET", "")), "cited": readings})
     if wrong_first:
         assert v["state"] == "EVIDENCE", f"wrong hypothesis was accepted: {v['state']}"
         call("POST", "/hypothesis", json={"code": k["cause"]}) if False else None

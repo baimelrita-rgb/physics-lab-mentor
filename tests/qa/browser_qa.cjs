@@ -182,7 +182,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
   await step('L-02', 'הודעה ורמז מהמורה', async () => {
     await t.goto(`${BASE}/teacher/${liveId}`);
     const card = t.locator('.t-card', { hasText: 'קבוצה 2' });
-    await card.locator('text=תן רמז').click();
+    await card.locator('button:has-text("הודעה")').click();     // round 2: separate hint and message buttons
     await card.locator('text=פתח יומן').click();
     await t.fill('.t-send input', 'בדקו את תדר היציאה'); await t.click('.t-send >> text=שלח');
     await g.waitForSelector('text=הודעה מהמורה', { timeout: 6000 });
@@ -298,7 +298,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
       const f = await t.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null; const s = getComputedStyle(e); return { k: (e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 20), ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 || s.boxShadow !== 'none' }; });
       if (!f) continue; total++; seen.add(f.k); if (f.ring) visible++;
     }
-    const reach = ['פתח יומן', 'תן רמז', 'סיום שיעור', 'מצב מקרן'].filter((k) => [...seen].some((x) => x.includes(k)));
+    const reach = ['פתח יומן', 'שליחת רמז', 'סיום שיעור', 'מצב מקרן'].filter((k) => [...seen].some((x) => x.includes(k)));
     const ok = reach.length === 4 && visible >= total * 0.9;
     return [ok ? 'pass' : 'partial', `${total} עצירות Tab, מיקוד נראה ב־${visible}; פעולות שהושגו: ${reach.join(', ')}`];
   });
