@@ -22,8 +22,20 @@ import yaml
 from . import content
 
 PREFIX = "והשבלכמ"
-TOKEN = re.compile(r"[א-ת״\"']+|[A-Za-z·]+|\d+(?:[.,]\d+)?")
-NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+TOKEN = re.compile(r"[א-ת״\"']+|[A-Za-z·]+|\d+(?:[.,]\d+)*|[,.;:!?]")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+PUNCT = {",", ".", ";", ":", "!", "?"}
+
+
+def to_number(raw: str) -> float | None:
+    """Round 3: "1,467" is one thousand four hundred (a thousands separator), "2,2" and "0.65" are decimals."""
+    if re.fullmatch(r"\d{1,3}(,\d{3})+", raw):
+        raw = raw.replace(",", "")
+    raw = raw.replace(",", ".")
+    try:
+        return float(raw)
+    except ValueError:
+        return None
 
 
 @lru_cache
@@ -111,19 +123,21 @@ def _strip_starters(text: str) -> str:
 
 
 def check(text: str, *, key: dict, hypothesis: str | None, readings: list[dict], ex: dict,
-          actual: dict[str, str | None], simple: bool = False) -> list[dict]:
+          actual: dict[str, str | None], simple: bool = False, seen: list[float] | None = None) -> list[dict]:
     """Problems with the reason's words, most important first: [{code, message, ...}]. Empty = fine.
     `actual` maps a channel key to what the recording really did on it (up/down/same/None)."""
     r = rules()
     msg = r["messages"]
     own = _tokens(_strip_starters(text))
-    words = [t for t in own if not NUMBER.fullmatch(t)]
+    words = [t for t in own if not NUMBER.fullmatch(t) and t not in PUNCT]
+    every_channel = [w for ws in r["channel_words"].values() for w in ws]
+    repeatable = [w for w in words if not any(_match(w, c) for c in every_channel)]
     problems: list[dict] = []
 
     # filler: too few words of their own, or one word again and again
     minimum = r["min_own_words_simple"] if simple else r["min_own_words"]
     counts: dict[str, int] = {}
-    for w in words:
+    for w in repeatable:                                  # round 3: "התדר ... התדר ... התדר" is not filling
         counts[w] = counts.get(w, 0) + 1
     if len(set(words)) < minimum or max(counts.values(), default=0) > r["max_repeats"]:
         problems.append({"code": "filler", "message": msg["filler"]})
@@ -148,13 +162,20 @@ def check(text: str, *, key: dict, hypothesis: str | None, readings: list[dict],
 
         # a direction next to a named channel, and it matches the recording
         names = content.channel_index()
+        anywhere = channels_in(tokens, list(r["channel_words"]))      # every channel the sentence names
+        breaks = set(r.get("clause_breaks", []))
         attached = []
         for ch, places in named.items():
             for p in places:
-                nxt = [(i, d) for i, d in dirs if p < i <= p + 5]
-                # the direction belongs to this channel unless another channel is named first
-                others = [q for c2, ps in named.items() if c2 != ch for q in ps if p < q]
-                if nxt and (not others or nxt[0][0] < min(others)):
+                # Round 3: the direction belongs to this channel only inside its own clause: it stops at a
+                # comma, at "ולכן / כי / ולא ...", and at the next channel named (any channel, not only evidence).
+                stop = len(tokens)
+                for q in range(p + 1, len(tokens)):
+                    if tokens[q] in PUNCT or tokens[q] in breaks or any(q in ps for c2, ps in anywhere.items() if c2 != ch):
+                        stop = q
+                        break
+                nxt = [(i, d) for i, d in dirs if p < i < min(stop, p + 6)]
+                if nxt:
                     attached.append((ch, nxt[0][1]))
         if named and dirs and not attached:
             problems.append({"code": "direction", "message": msg["direction"]})
@@ -167,9 +188,12 @@ def check(text: str, *, key: dict, hypothesis: str | None, readings: list[dict],
 
     # numbers come from the readings (or are small counts)
     tol = r["number_tolerance"]
-    known = [rd["value"] for rd in readings if rd.get("value") is not None] + [rd["t"] for rd in readings]
+    # Round 3: a number the group saw on its graphs counts too, not only the readings it saved.
+    known = [rd["value"] for rd in readings if rd.get("value") is not None] + [rd["t"] for rd in readings] + list(seen or [])
     for raw in NUMBER.findall(text or ""):
-        n = float(raw.replace(",", "."))
+        n = to_number(raw)
+        if n is None:
+            continue
         if (n.is_integer() and n <= r["free_numbers_up_to"]) or any(abs(n - v) <= tol * max(abs(v), 1e-9) for v in known):
             continue
         problems.append({"code": "number", "number": raw, "message": msg["number"].format(number=raw)})

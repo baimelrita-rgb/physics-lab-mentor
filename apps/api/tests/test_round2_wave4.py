@@ -70,7 +70,10 @@ def test_a_teacher_hint_does_not_use_the_groups_quota(recs):
     s.hint_quota = 2
     s.teacher_hint("")
     assert s.student_view()["hints"]["left"] == 2
-    s.request_hint(); s.request_hint()
+    with pytest.raises(Exception):
+        s.request_hint(); s.request_hint()          # round 3: not two hints in a row
+    clock.t += 60
+    s.request_hint()
     assert s.student_view()["hints"]["left"] == 0
     assert any(a["title"] == "השתמשו בכל הרמזים" for a in teacher.alerts(s))
 

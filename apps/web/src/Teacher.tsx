@@ -141,7 +141,7 @@ export function TeacherHome() {
               </div>
             )}
             {live.length > 0 && <div className="note warn sm">יש כבר שיעור חי (קוד <span dir="ltr">{live[0].code}</span>). השיעור החדש ייפתח בנוסף אליו.</div>}
-            <div className="muted sm">3 רמזים, שאלה פתוחה, ללא ניכוי, תדריך בטיחות ובדיקת עמדה לקבוצות.</div>
+            <div className="muted sm">3 רמזים, שאלה פתוחה, ללא ניכוי ותדריך בטיחות. השיעור על הקלטה, בלי בדיקת עמדה.</div>
             <button className="primary big" disabled={classNames.length > 0 && !quickClass && !noClass} onClick={start}>
               {classNames.length > 0 && !quickClass && !noClass ? "בחרו כיתה כדי לפתוח" : "פתיחת שיעור"}</button>
           </section>
@@ -318,6 +318,16 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               <button className="secondary auto" disabled={!!L.warned} title="הודעה לכל הטאבלטים: נשארו 5 דקות"
                 onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "warn5"))}>{L.warned ? "נשלח: עוד 5 דקות ✓" : "עוד 5 דקות"}</button>
             </>}
+            {!sub && (
+              <label className="t-pace" title="מה התלמידים רואים במסך הסיכום אחרי שאישרתם את הציון">
+                <span className="muted sm">התלמידים רואים</span>
+                <select value={L.share ?? "note"} onChange={async (e) => setLive(await teacherApi.share(lessonId, e.target.value as "note" | "grade" | "none"))}>
+                  <option value="note">את ההערה שלי</option>
+                  <option value="grade">את הציון וההערה</option>
+                  <option value="none">שום דבר</option>
+                </select>
+              </label>
+            )}
             <button className="secondary auto" aria-expanded={noteOpen} onClick={() => setNoteOpen(!noteOpen)}>{L.note ? "פתק למורה ✓" : "פתק למורה"}</button>
             {!sub && <details className="t-exp">
               <summary className="secondary auto">ייצוא ציונים</summary>
@@ -392,8 +402,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 <div className="t-alert-k" style={{ color: ALERT_STYLE[a.kind]?.[1] }}>{a.title}</div>
                 <div>{a.text}</div>
                 <div className="t-suggest">הצעה: {a.suggest}</div>
-                {["distress", "offensive", "struggling", "offtopic"].includes(a.kind) && a.session && (
-                  <button className="sm" onClick={async () => { await teacherApi.action(a.session!, a.kind === "offtopic" ? "offtopic_done" : "concern_done"); refresh(); }}>טיפלתי</button>
+                {["distress", "offensive", "struggling", "offtopic", "hand"].includes(a.kind) && a.session && (
+                  <button className="sm" onClick={async () => { await teacherApi.action(a.session!, a.kind === "offtopic" ? "offtopic_done" : a.kind === "hand" ? "hand_done" : "concern_done"); refresh(); }}>טיפלתי</button>
                 )}
               </div>
             ))}

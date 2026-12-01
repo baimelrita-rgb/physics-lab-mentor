@@ -37,6 +37,19 @@ def test_weak_reasons_from_the_study_are_not_accepted(recs, text, code):
     assert "עומס" not in fb["message"]                       # the message never names the cause
 
 
+@pytest.mark.parametrize("text", [
+    "התדר נשאר 50 והמהירות ירדה מ 1,467 והמומנט עלה, לכן העומס",                                   # thousands separator
+    "המומנט עלה מ-0.65 ל-1.55 N·m בזמן שתדר היציאה נשאר 50 Hz, ולכן המהירות ירדה בגלל העומס",     # units, a number from the graph
+    "התדר נשאר 50 הרץ אחרי השינוי והמומנט עלה, ולכן העומס השתנה ולא התדר",                          # negation at the end
+    "לפני השינוי ראינו ש התדר היה 50 ואחרי השינוי התדר נשאר 50 והמומנט עלה לכן ההשערה שלנו היא שהתדר לא אשם",  # the starters, a repeated name
+])
+def test_true_reasons_from_the_student_study_pass(recs, text):
+    """Round 3 (docs/18): nine students had a correct reason rejected by these rules."""
+    s, ids = _at_reason(recs)
+    fb = s.submit_reason(text, ids)
+    assert fb["passed"], (text, s.attempts[-1]["detail"]["text_problems"])
+
+
 def test_a_short_true_reason_passes(recs):
     s, ids = _at_reason(recs)
     assert s.submit_reason("התדר נשאר 50 והמומנט עלה, לכן משהו בולם את הציר", ids)["passed"]

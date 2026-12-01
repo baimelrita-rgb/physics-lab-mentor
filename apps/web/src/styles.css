@@ -896,11 +896,14 @@ a.secondary.link-btn { color: var(--text); }
 .tip[open] > summary span { background: var(--primary); color: #fff; }
 .term { display: inline; }
 .term > summary { display: inline; list-style: none; cursor: pointer; border-bottom: 2px dotted var(--primary); color: #163C82; font-weight: 500; }
-.tip-pop { position: absolute; top: 44px; inset-inline-start: 0; width: 290px; max-width: 70vw; background: #15191E; color: #fff;
+.tip-pop { position: absolute; top: 44px; inset-inline-start: 0; width: 290px; max-width: min(70vw, calc(100vw - 32px)); background: #15191E; color: #fff;
   font-size: 15px; font-weight: 400; line-height: 1.5; padding: 12px 14px; border-radius: 10px; z-index: 40; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
 .term .tip-pop { top: 30px; display: block; }
-/* portrait tablet: one column, the help buttons stay on screen at the bottom */
-@media (orientation: portrait) and (max-width: 1100px) {
+/* One column: a portrait tablet, a narrow window, browser zoom (200% on a tablet is ~590px wide) or a short screen
+   (1024x600). Round 3 (docs/18): the "continue" bar sticks to the bottom and nothing covers it; the help buttons
+   sit at the end of the mentor's part, not over the page. */
+@media (orientation: portrait) and (max-width: 1100px), (max-width: 900px), (max-height: 700px) {
+  .station.s2 { height: auto; min-height: 100vh; overflow: visible; }
   .s2 .s2-body { flex-direction: column; overflow: auto; }
   .s2 .s2-main { flex: none; }
   .s2 .s2-content { overflow: visible; padding: 18px; }
@@ -908,8 +911,13 @@ a.secondary.link-btn { color: var(--text); }
   .s2 .s2-chans { width: auto; flex-direction: row; flex-wrap: wrap; overflow: visible; }
   .s2 .s2-chans-head { width: 100%; }
   .s2 .s2-hyps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .s2 .s2-aside { width: auto; border-inline-start: none; border-top: 1px solid #DDE2E8; padding-bottom: 96px; }
-  .s2 .s2-sos { position: fixed; bottom: 0; inset-inline: 0; z-index: 20; flex-direction: row; box-shadow: 0 -4px 12px rgba(0, 0, 0, .08); }
+  .s2 .s2-aside { width: auto; border-inline-start: none; border-top: 1px solid #DDE2E8; }
+  .s2 .s2-sos { position: static; flex-direction: row; flex-wrap: wrap; }
+  .s2 .s2-sos > * { flex: 1 1 200px; }
+  .s2 .s2-bar { position: sticky; bottom: 0; z-index: 15; flex-wrap: wrap; box-shadow: 0 -4px 12px rgba(0, 0, 0, .08); }
+  .s2 .s2-go { margin-inline-start: auto; }
+  .s2 .s2-top { flex-wrap: wrap; height: auto; padding: 8px 12px; }
+  .s2 .s2-content > * { min-width: 0; max-width: 100%; }
   .s2 .s2-row { flex-wrap: wrap; }
   .s2 .s2-row-name { width: 100%; }
   .s2 .s2-bar { padding: 12px 18px; }
@@ -1002,3 +1010,9 @@ a.secondary.link-btn { color: var(--text); }
 .term-pop { position: absolute; top: 1.7em; inset-inline-start: 0; display: block; z-index: 20; min-width: 220px; }
 .users-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .users-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; } .users-form input, .users-form select { min-height: 40px; }
 .limit-row { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; } .ok-text { color: var(--ok); }
+/* round 3 · messages from the teacher stay; the teacher's note in the summary */
+.s2-msgs p { margin: 4px 0 0; } .s2-msgs p.old { opacity: .7; font-size: .92em; }
+.s2-from-teacher { border: 2px solid #C4B5FD; background: #F5F3FF; }
+
+/* round 3: "full screen" (wide) never scrolls sideways */
+.s2-content.wide > * { min-width: 0; max-width: 100%; }

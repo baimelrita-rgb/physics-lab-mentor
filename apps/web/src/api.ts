@@ -40,8 +40,9 @@ export type View = {
   groups: { id: string; title: string; channels: { key: string; name: string; unit: string; info: string; open: boolean }[] }[];
   series: Record<string, { name: string; unit: string; points: Point[] }>;
   readings: Reading[];
-  hints: { used: number; quota: number; left?: number; given: string[]; sources: string[]; why?: WhyInfo[] };
+  hints: { used: number; quota: number; left?: number; wait?: number; given: string[]; sources: string[]; why?: WhyInfo[] };
   ui?: Record<string, unknown>; theory_tries?: number; chat?: { q: string; a: string }[];
+  messages?: string[]; from_teacher?: { note: string; total: number | null } | null;
   lesson_closed?: boolean; stopped?: boolean; merged_into?: { id: string; label: string } | null;
   note_from_teacher: string | null;
   mentor_reply: ({ text: string; chips: string[] } & Partial<WhyInfo>) | null;
@@ -68,7 +69,7 @@ export type View = {
   station: StationType;
   reflection?: AssistReport<Reflection> | null;
   summary: { cause: string; decisive: string[]; prediction_checks: { channel: string; predicted: string; actual: string; match: boolean }[];
-             attempts: number; hints: number; tip: string } | null;
+             attempts: number; hints: number; teacher_hints?: number; tip: string } | null;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
 export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; goal?: string; meta_minutes?: number | string; meta_grades?: string; meta_prior?: string };
@@ -150,7 +151,7 @@ export type Card = {
 export type Live = {
   working?: number;
   closes_in_s?: number | null;
-  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string; warned?: boolean; note_by?: string };
+  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string; hypothesis?: string; readings?: { name: string; t: number; value: number | null; unit: string }[] }[]; rubric_help: Record<string, string>;
@@ -219,6 +220,7 @@ export const api = {
   reading: (id: string, channel: string, t: number) => call<View>("POST", `/sessions/${id}/readings`, { channel, t }),
   removeReading: (id: string, rid: string) => call<View>("DELETE", `/sessions/${id}/readings/${rid}`),
   hint: (id: string) => call<View>("POST", `/sessions/${id}/hints`),
+  back: (id: string) => call<View>("POST", `/sessions/${id}/back`),
   ask: (id: string, text: string) => call<View>("POST", `/sessions/${id}/ask`, { text }),
   reflection: (id: string) => call<View>("POST", `/sessions/${id}/reflection`),
   /** Round 2, 5.1: screen state kept on the server, so a refresh does not lose it. Fire and forget. */
@@ -275,6 +277,7 @@ export const teacherApi = {
   prepStations: () => call<PrepStation[]>("GET", "/teacher/prep/stations"),
   preview: (id: string) => call<Preview>("GET", `/teacher/prep/${id}`),
   live: (lid: string) => call<Live>("GET", `/teacher/lessons/${lid}`),
+  share: (lid: string, share: "note" | "grade" | "none") => call<Live>("POST", `/teacher/lessons/${lid}/share`, { share }),
   lessonAction: (lid: string, action: "pause" | "resume" | "close" | "close_all" | "warn5") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),
   pace: (lid: string, step: number) => call<Live>("POST", `/teacher/lessons/${lid}/pace`, { step }),
   addSnapshot: (lid: string, session_id: string, text: string, attempt?: number) => call<Live>("POST", `/teacher/lessons/${lid}/snapshots`, { session_id, text, attempt }),

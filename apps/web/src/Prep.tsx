@@ -18,7 +18,7 @@ export function LessonPrep() {
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
     hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false, safety_briefing: true,
-    station_check: true, simple_view: false,
+    station_check: false, simple_view: false,       // round 3: lessons run on recordings; the check is for a running station
   });
   const set = (p: Partial<LessonSettings>) => setS((x) => ({ ...x, ...p }));
 
@@ -172,8 +172,8 @@ export function LessonPrep() {
                 תצוגה פשוטה לכל הקבוצות: אותיות גדולות יותר, ניסוח קצר וברור, ופחות ערוצים על המסך
               </label>
               <label className="prep-check">
-                <input type="checkbox" checked={s.station_check !== false} onChange={(e) => set({ station_check: e.target.checked })} />
-                הקבוצות יבדקו בצגי העמדה שהערכים תואמים להגדרה לפני שמתחילים (כבו אם העמדה לא פועלת בשיעור)
+                <input type="checkbox" checked={!!s.station_check} onChange={(e) => set({ station_check: e.target.checked })} />
+                בדיקת עמדה: הקבוצות משוות את צגי העמדה להגדרה לפני שמתחילים. רק כשהעמדה פועלת בשיעור. בשיעור על הקלטה השאירו כבוי.
               </label>
             </section>
           </>

@@ -29,7 +29,7 @@ const DIR_BY_GENDER: Record<string, Record<string, string>> = {
 const dirWord = (dir: string, gender = "m") => (DIR_BY_GENDER[gender] ?? DIR_BY_GENDER.m)[dir] ?? dir;
 const DIR_ICON: Record<string, string> = { up: "M7 17 17 7M9 7h8v8", down: "M7 7l10 10M17 9v8H9", same: "M4 12h16M15 7l5 5-5 5" };
 const EXPECT: [string, string][] = [["up", "יעלה"], ["down", "ירד"], ["same", "לא ישתנה"], ["unsure", "לא בטוחים"]];
-const MIN_WORDS = 6;
+const MIN_WORDS = 4;            // the same as content/brains/reasoning.yaml min_own_words
 
 type Act = (p: Promise<View>, ai?: boolean) => Promise<boolean>;
 type P = { v: View; act: Act; error: string | null };
@@ -37,7 +37,7 @@ type Screen = "safety" | "check" | "theory" | "predict" | "observe" | "evidence"
 
 const PHASE_OF: Record<Screen, number> = { safety: 0, check: 0, theory: 1, predict: 2, observe: 2, evidence: 3, reason: 3, recheck: 4, exit: 4, closed: 4 };
 const MENTOR_TIP: Record<Screen, string> = {
-  safety: "העמדה אמיתית, והמנוע מסתובב מהר. כמה כללים, ואחריהם מתחילים.",
+  safety: "כמה כללים של העמדה, ואחריהם מתחילים. גם כשעובדים על הקלטה, כדאי לדעת אותם.",
   check: "לפני כל ניסוי בודקים שהמכשירים במצב ההתחלה. ערך קרוב לצפוי נחשב תואם.",
   theory: "מילה עם קו מנוקד? הקישו עליה ותקבלו הסבר קצר.",
   predict: "תחזית היא ניחוש מנומק. בסוף נשווה אותה למה שבאמת קרה, וגם תחזית שלא התקיימה מלמדת משהו.",
@@ -380,19 +380,27 @@ function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thin
           </div>
         )}
         {v.lesson_closed && v.state !== "CLOSED" && <div className="note teacher"><div className="muted sm">מהמורה</div>השיעור הסתיים. אפשר לסיים את השלב שאתם בו.</div>}
-        {v.note_from_teacher && <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>}
+        {/* Round 3: every message from the teacher stays, newest first, in every step. */}
+        {(v.messages?.length ?? 0) > 0 && (
+          <div className="note teacher s2-msgs">
+            <div className="muted sm">{v.messages!.length === 1 ? "הודעה מהמורה" : "הודעות מהמורה"}</div>
+            {[...v.messages!].reverse().slice(0, 3).map((m, i) => <p key={i} className={i ? "old" : ""}>{m}</p>)}
+            {v.simple && <ReadAloud text={v.messages![v.messages!.length - 1]} />}
+          </div>
+        )}
+        {!v.messages?.length && v.note_from_teacher && <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>}
         {v.hints.given.map((h, i) => (
-          <div key={i} className="hint"><span className="badge">רמז {i + 1}{v.hints.sources[i] === "teacher" ? " · מהמורה" : ""}</span><p>{h}</p>
+          <div key={i} className="hint"><span className="badge">{v.hints.sources[i] === "teacher" ? "רמז מהמורה" : `רמז ${v.hints.sources.slice(0, i + 1).filter((x) => x === "student").length}`}</span><p>{h}</p>
             <Why why={v.hints.why?.[i]} q="למה הרמז הזה?" /></div>
         ))}
         {HINT_STATES.includes(v.state) && (
-          <button type="button" className="s2-ghost" disabled={hintsLeft <= 0} onClick={() => act(api.hint(v.id), true)}>
-            רמז · {hintsLeft > 0 ? `נשארו ${hintsLeft}` : "אין רמזים נוספים"}
+          <button type="button" className="s2-ghost" disabled={hintsLeft <= 0 || (v.hints.wait ?? 0) > 0} onClick={() => act(api.hint(v.id), true)}>
+            רמז · {hintsLeft <= 0 ? "אין רמזים נוספים" : (v.hints.wait ?? 0) > 0 ? `הרמז הבא בעוד ${v.hints.wait} שניות: נסו בינתיים בעצמכם` : `נשארו ${hintsLeft}`}
           </button>
         )}
         {v.can_ask && <AskBox v={v} act={act} />}
       </div>
-      {v.state !== "CLOSED" && (
+      {(v.state !== "CLOSED" || v.hand) && (
         <div className="s2-sos">
           <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand} onClick={() => act(api.hand(v.id, !v.hand))}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg>
@@ -822,11 +830,20 @@ function ReasonScreen({ v, act, error }: P) {
   const draftKey = `lm-draft-${v.id}`;
   const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
   const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
-  const [cited, setCited] = useState<string[]>(() => v.readings.filter((r) => r.quality === "ok").map((r) => r.id));
+  // Round 3 (docs/18): when the measurement itself is the story (a missing or stale value), that reading is
+  // the evidence, so every saved reading starts marked; otherwise the good ones do.
+  const faultStory = ["H-MISSING", "H-STALE", "H-INSUFFICIENT"].includes(v.hypothesis ?? "");
+  const [cited, setCited] = useState<string[]>(() => v.readings.filter((r) => faultStory || r.quality === "ok").map((r) => r.id));
   const insufficient = v.hypothesis === "H-INSUFFICIENT";
   const minCited = insufficient ? 0 : 2;
-  const words = useMemo(() => text.trim().split(/\s+/).filter((w) => w.length > 1).length, [text]);
+  // Same count as the server: the sentence starters are not the group's words; V, W and numbers are.
+  const words = useMemo(() => {
+    let t = text;
+    for (const s of ["לפני השינוי ראינו ש", "ואחרי השינוי", "לכן ההשערה שלנו"]) t = t.split(s).join(" ");
+    return (t.match(/[א-ת״"']+|[A-Za-z]+|\d+(?:[.,]\d+)*/g) ?? []).filter((w) => !/^\d/.test(w)).length;
+  }, [text]);
   const minWords = insufficient || v.simple ? 3 : MIN_WORDS;
+  const box = useRef<HTMLTextAreaElement>(null);
   const previous = v.feedback && !v.feedback.passed ? v.feedback : null;
   const starters = ["לפני השינוי ראינו ש", "ואחרי השינוי", "לכן ההשערה שלנו"];
   return (
@@ -835,6 +852,7 @@ function ReasonScreen({ v, act, error }: P) {
               { ok: words >= minWords, text: `נימוק במילים שלכם (${minWords} מילים לפחות)` }]}
       goLabel="שלחו נימוק" go={() => act(api.reason(v.id, text, cited), true)}>
       <HypothesisLine v={v} act={act} canChange />
+      <button type="button" className="s2-ghost s2-back" onClick={() => act(api.back(v.id))}>→ חזרה לגרף (הנימוק נשמר)</button>
       {previous && <div className="s2-alert warn" role="status"><b>{previous.outcome === "weak_reason" ? "הקריאות טובות. עכשיו כתבו את הנימוק מחדש" : "המשוב על הנימוק הקודם"}</b>
         <p>{previous.message}</p><Why why={previous} q="למה המנטור כתב את זה?" /></div>}
       <section className="s2-panel" aria-labelledby="cite">
@@ -858,10 +876,13 @@ function ReasonScreen({ v, act, error }: P) {
           <span className="muted sm">אפשר להתחיל ממשפט מוכן:</span></div>
         <div className="s2-chips">
           {starters.map((s) => (
-            <button key={s} type="button" className="s2-starter" onClick={() => setText((text ? text.trim() + " " : "") + s + " ")}>+ {s}</button>
+            <button key={s} type="button" className="s2-starter" onClick={() => {
+              setText((text ? text.trim() + " " : "") + s + (s.endsWith(" ש") ? "" : " "));
+              setTimeout(() => { const b = box.current; if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 0);
+            }}>+ {s}</button>
           ))}
         </div>
-        <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ובאיזה ערוץ?" value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea id="reason" ref={box} rows={3} maxLength={300} placeholder="מה ראיתם, ובאיזה ערוץ?" value={text} onChange={(e) => setText(e.target.value)} />
         <div className="muted sm">נימוק טוב אומר מה קרה בכל ערוץ שבחרתם (עלה, ירד או נשאר), ולמה זה מתאים להשערה. הטיוטה נשמרת בטאבלט.</div>
       </section>
     </ScreenFrame>
@@ -990,10 +1011,19 @@ function SummaryScreen({ v, act }: P) {
               ))}
             </section>
           )}
+          {v.from_teacher && (
+            <section className="s2-panel s2-from-teacher" aria-label="מהמורה">
+              <div className="muted">מהמורה</div>
+              {v.from_teacher.total != null && <b className="s2-big">{v.from_teacher.total} מתוך 8</b>}
+              {v.from_teacher.note && <p>{v.from_teacher.note}</p>}
+            </section>
+          )}
+          {v.lesson_closed && <div className="s2-alert info">השיעור הסתיים. תודה על העבודה!</div>}
           <ReflectionCard v={v} act={act} />
           <ExtensionCard v={v} act={act} />
           <div className="s2-alert info"><b>בפעם הבאה:</b> {s.tip.replace(/^בפעם הבאה:\s*/, "")}</div>
-          <p className="muted">הדרך: {countM(s.attempts, "ניסיון נימוק", "ניסיונות נימוק")} · {countM(s.hints, "רמז", "רמזים")} · {countF(v.readings.length, "קריאה", "קריאות")}</p>
+          {/* Round 3: no attempt counter (students felt shamed by "15 ניסיונות"); hints they asked and the teacher's apart. */}
+          <p className="muted">הדרך: {countF(v.readings.length, "קריאה", "קריאות")} · {s.hints ? `${countM(s.hints, "רמז", "רמזים")} שביקשתם` : "בלי רמזים"}{s.teacher_hints ? ` · ${countM(s.teacher_hints, "רמז", "רמזים")} מהמורה` : ""}</p>
         </div>
       )}
     </ScreenFrame>
@@ -1008,6 +1038,7 @@ const ERRORS: Record<string, string> = {
   "save a reading after the stop point": "שמרו לפחות קריאה אחת אחרי רגע העצירה.",
   "choose a hypothesis first": "בחרו השערה קודם.",
   "no hints left": "נוצלו כל הרמזים.",
+  "wait before the next hint": "הרמז הבא ייפתח בעוד רגע. נסו בינתיים לבדוק בגרף.",
   "channel is not open": "פתחו את הערוץ קודם.",
   "that second is not visible yet": "השנייה הזו עוד לא הוצגה.",
   "paused by teacher": "העבודה הושהתה על ידי המורה.",

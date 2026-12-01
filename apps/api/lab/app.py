@@ -249,6 +249,7 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
     if lesson:
         s.hint_quota, s.allow_ask, s.pace_limit = lesson.hint_quota, lesson.allow_ask, lesson.pace_limit
         s.hint_policy = lesson.deduction           # round 2, 3.3: a hint counts once, in the total or in the aspect
+        s.share = lesson.share
         from .wellbeing import briefing
         s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(s.ex.get("station_type", "ST-MOT-VFD")))
         s.require_station_check = bool(getattr(lesson, "station_check", False) and s.check_items())
@@ -1098,6 +1099,26 @@ def lesson_confirm_all(lid: str, user: str = Depends(require_teacher)):
     return dict(_live(lesson, SESSIONS), confirm_result=res)
 
 
+class Share(BaseModel):
+    share: str
+
+
+@app.post("/api/teacher/lessons/{lid}/share")
+def lesson_share(lid: str, body: Share, user: str = Depends(require_teacher)):
+    """Round 3 (docs/18, decision 1): what students see after their grade is confirmed."""
+    _not_substitute(user)
+    if body.share not in ("note", "grade", "none"):
+        raise HTTPException(422, "share must be note, grade or none")
+    lesson = _lesson(lid, user)
+    lesson.share = body.share
+    for sid in lesson.session_ids:
+        if sid in SESSIONS:
+            SESSIONS[sid].share = body.share
+            STORE.save_session(SESSIONS[sid])
+    STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
+
+
 class Rename(BaseModel):
     label: str
 
@@ -1291,6 +1312,11 @@ def save_ui(sid: str, body: UiState):
             raise HTTPException(422, str(e))
         STORE.save_session(s)
     return {"ok": True}
+
+
+@app.post("/api/sessions/{sid}/back")
+def back(sid: str):
+    return _run(sid, lambda s: s.back_to_evidence())
 
 
 @app.post("/api/sessions/{sid}/advance")

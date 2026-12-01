@@ -7,7 +7,7 @@
 # Words that name a channel in a student's sentence. A Hebrew word matches inside a longer word
 # ("והמומנט", "שהתדר"); a Latin word or letter must stand alone ("U", "rpm").
 channel_words:
-  f_drive_hz: [תדר, הרץ, Hz]
+  f_drive_hz: [תדר]                # units (הרץ, Hz, rpm, סל״ד, N·m) are not channel names (round 3)
   f_set_hz: [תדר, יעד]
   grid_f_hz: [תדר, רשת]
   grid_v_rms_v: [מתח, רשת]
@@ -17,8 +17,8 @@ channel_words:
   i_v_rms_a: [זרם, אמפר, V]
   i_w_rms_a: [זרם, אמפר, W]
   u_uv_fund_rms_v: [מתח, UV]
-  speed_rpm: [מהירות, סל״ד, סל"ד, סלד, rpm, סיבובים]
-  torque_nm: [מומנט, בלימה, בלם, ניוטון]
+  speed_rpm: [מהירות, סיבובים]
+  torque_nm: [מומנט, בלימה, בלם]
   motor_temp_c: [טמפרטורה, חום]
   vibration_rms_mm_s: [רעידות, רעד]
 
@@ -36,10 +36,13 @@ starters: [לפני השינוי ראינו ש, לפני השינוי ראינו
 free_numbers_up_to: 10
 number_tolerance: 0.05          # 5% from a saved reading's value counts as the same number
 
+# Words that end a clause: a direction after them belongs to the next part of the sentence.
+clause_breaks: [ולכן, לכן, כי, אבל, אז, בגלל, מכיוון, ולא, אך, בעוד, בזמן]
+
 # Below these, it is not a sentence the group wrote.
-min_own_words: 4                # after removing the starters
+min_own_words: 4                # after removing the starters; the tablet shows the same number
 min_own_words_simple: 3         # simple display
-max_repeats: 2                  # the same word more than this = filling ("ירד ירד ירד")
+max_repeats: 2                  # the same word more than this = filling ("ירד ירד ירד"); channel names do not count
 
 # What the group sees when a rule fails. Plural, never the answer, never how many items are missing.
 messages:

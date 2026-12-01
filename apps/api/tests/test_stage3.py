@@ -70,9 +70,10 @@ def test_llm_error_falls_back_without_breaking(recs):
 
 def test_circuit_breaker_opens_after_three_failures(recs):
     gw = Gateway(call=Fake(*[RuntimeError("down")] * 3))
-    s, _ = _to_evidence(recs)
+    s, clock = _to_evidence(recs)
     s.tutor = Tutor(gw)
     for _ in range(3):
+        clock.t += 60                # round 3: 45 seconds between hints
         s.request_hint()
     assert gw.available is False
 

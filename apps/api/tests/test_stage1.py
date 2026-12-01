@@ -149,9 +149,13 @@ def test_ex01_right_cause_without_frequency_evidence_is_unsupported(recs):
 
 def test_hint_quota(recs):
     s, clock = _to_evidence(recs)
-    assert [s.request_hint() for _ in range(3)][0].startswith("האם מהירות")
+
+    def hint():                     # round 3: 45 seconds between a group's hints
+        clock.t += 60
+        return s.request_hint()
+    assert [hint() for _ in range(3)][0].startswith("האם מהירות")
     with pytest.raises(GuardError):
-        s.request_hint()
+        hint()
 
 
 def test_ex03_stale_reading_flagged(recs):

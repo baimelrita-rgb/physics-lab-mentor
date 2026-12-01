@@ -66,7 +66,8 @@ class Lesson:
     extended_s: float = 0.0       # extra time the teacher gave before the automatic close
     handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)
     handoff_by: str = ""
-    warned_at: float = 0.0        # "5 minutes left" was sent to the tablets (round 2, 4.3)
+    warned_at: float = 0.0
+    share: str = "note"           # round 3: what students see after the grade is confirmed: note | grade | none        # "5 minutes left" was sent to the tablets (round 2, 4.3)
     snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
     def __post_init__(self):
@@ -289,7 +290,7 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
         "lesson": {"id": lesson.id, "note": lesson.handoff_note, "code": lesson.code, "exercise_id": lesson.exercise_id,
                    "title": ex["title"], "subtitle": ex["subtitle"], "status": ex["status"],
                    "stop_s": ex["stop_s"], "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
-                   "warned": bool(lesson.warned_at), "note_by": lesson.handoff_by,
+                   "warned": bool(lesson.warned_at), "note_by": lesson.handoff_by, "share": lesson.share,
                    "closed": lesson.closed},
         "cards": cards,
         "attention": attention,

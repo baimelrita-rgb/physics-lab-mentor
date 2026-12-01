@@ -122,6 +122,8 @@ class Session:
     contradiction: dict | None = None                       # expectation vs measured direction (plan L5)
     pace_limit: int = -1                                    # teacher holds the class: last step allowed (-1 = none)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
+    teacher_messages: list = field(default_factory=list)    # round 3: the history the student sees
+    share: str = "note"                                     # round 3: what the student sees of the grade: note | grade | none
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
     ui: dict = field(default_factory=dict)                  # round 2, 5.1: what the tablet shows survives a refresh
@@ -272,6 +274,8 @@ class Session:
         """The next hint of the ladder, or a hint in the teacher's own words (improvement plan U6).
         Outside the hint steps a teacher's own words go as a message."""
         text = text.strip()[:200]
+        if self.hand_at and (text or self.state in HINT_STATES):
+            self.hand_done()                     # round 3: an answer from the teacher lowers the hand
         if text:
             if self.state not in HINT_STATES:
                 self.send_message(text)
@@ -298,6 +302,11 @@ class Session:
         if not text:
             raise GuardError("empty message")
         self.teacher_message = text
+        # Round 3 (docs/18): the student keeps every message from the teacher, in every step and in the summary.
+        self.teacher_messages.append({"text": text, "at": self.clock(), "kind": "message"})
+        self.teacher_messages = self.teacher_messages[-12:]
+        if self.hand_at:                         # the teacher answered: the hand comes down
+            self.hand_done()
         self._log("teacher.message", text=text)
 
     # ---------- actions ----------
@@ -442,6 +451,8 @@ class Session:
         # Round 2, 4.4: the quota is the group's own requests; a hint the teacher sent does not use it up.
         if self.hint_sources.count("student") >= self.hint_quota or self.hints_used >= len(self.ex["hints"]):
             raise GuardError("no hints left")
+        if self.hint_wait() > 0:                  # round 3 (decision 4): time to try between hints
+            raise GuardError("wait before the next hint")
         self.hints_used += 1
         self.hint_sources.append("student")
         approved = self.ex["hints"][self.hints_used - 1]
@@ -518,6 +529,18 @@ class Session:
             return self.tutor.say(self, move, approved, student_text)
         return {"text": approved, "chips": [], "source": "static", "failures": []}
 
+    HINT_GAP_S = 45
+
+    def hint_wait(self) -> int:
+        """Seconds until the group may ask for its next hint (0 = now)."""
+        last = max((e["at"] for e in self.events if e["type"] == "hint.given" and e.get("by") == "student"), default=None)
+        return 0 if last is None else max(0, int(self.HINT_GAP_S - (self.clock() - last)))
+
+    def back_to_evidence(self):
+        """Round 3: from the reason screen back to the graph, without sending a reason (the draft stays)."""
+        self._require("REASON")
+        self._go("EVIDENCE")
+
     def submit_reason(self, text: str, cited_ids: list[str]) -> dict:
         self._require("REASON")
         from .grading import is_reason
@@ -536,7 +559,9 @@ class Session:
         from . import reasoncheck
         chans = sorted({c for item in self.key["evidence"] for c in item["any_of"]})
         problems = reasoncheck.check(text, key=self.key, hypothesis=self.hypothesis, readings=self.readings,
-                                     ex=self.ex, actual={c: self.direction(c) for c in chans}, simple=self.simple)
+                                     ex=self.ex, actual={c: self.direction(c) for c in chans}, simple=self.simple,
+                                     seen=[p["value"] for k in self.open_channels for p in self._series(k, self.visible_t())
+                                           if p.get("value") is not None])
         res.teacher["text_problems"] = [p["code"] for p in problems]
         if res.passed and problems:
             res = diagnosis.Result("weak_reason", problems[0]["message"], False, None, res.teacher)
@@ -752,7 +777,8 @@ class Session:
         else:
             tip = "בפעם הבאה: נסו לנבא מראש גם ערוץ שני שיכול להבדיל בין ההשערות."
         return {"cause": content.exercises()["hypotheses"].get(self.hypothesis, ""), "decisive": decisive,
-                "prediction_checks": checks, "attempts": len(self.attempts), "hints": self.hints_used, "tip": tip}
+                "prediction_checks": checks, "attempts": len(self.attempts), "hints": self.hint_sources.count("student"),
+                "teacher_hints": self.hint_sources.count("teacher"), "tip": tip}
 
     def student_view(self) -> dict:
         ex, upto = self.ex, self.visible_t()
@@ -799,6 +825,7 @@ class Session:
                        for k in self.open_channels} if upto >= 0 else {},
             "readings": self.readings,
             "hints": {"used": self.hints_used, "quota": self.hint_quota,
+                      "wait": self.hint_wait(),
                       "left": max(0, min(self.hint_quota - self.hint_sources.count("student"), len(self.ex["hints"]) - self.hints_used)),
                       "given": self.hint_texts,
                       "sources": self.hint_sources,
@@ -806,6 +833,12 @@ class Session:
                                             self.hint_origin[i] if i < len(self.hint_origin) else "static")
                               for i, src in enumerate(self.hint_sources)]},
             "note_from_teacher": self.teacher_message,
+            "messages": [m["text"] for m in self.teacher_messages],     # from the teacher, all of them
+            # Round 3: once the teacher confirmed the grade, the student sees the note (and the grade if she chose).
+            "from_teacher": ({"note": self.teacher_note or "",
+                              "total": (sum(x or 0 for x in self.teacher_scores) if self.share == "grade" else None)}
+                             if self.teacher_scores is not None and self.share != "none"
+                             and (self.teacher_note or self.share == "grade") else None),
             "hand": bool(self.hand_at),
             "hold": bool(self.hold),
             "contradiction": {"text": self.contradiction["text"], "channel": self.contradiction["channel"]}
