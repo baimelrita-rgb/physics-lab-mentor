@@ -413,7 +413,7 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
       <div className="t-card-stage"><span className="t-stage">{c.stage}</span><span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span></div>
       <div className="sm">השערה אחרונה: <b>{c.hypothesis_label ?? "—"}</b></div>
       <div className="t-card-top sm muted">
-        <span>רמזים: {c.hints_used} מתוך {c.quota}</span>
+        <span>רמזים: {c.hints_used} מתוך {c.quota}{!!(c.questions?.definition || c.questions?.confusion) && <> · <span className="t-info-tag" title="שאלות הבנה: ביקשו הגדרה של מונח או כתבו שלא הבינו">שאלות הבנה {(c.questions?.definition ?? 0) + (c.questions?.confusion ?? 0)}</span></>}</span>
         {c.flag && <span className="t-flag" style={{ background: (FLAG_STYLE[c.flag] ?? FLAG_STYLE["בטיחות"])[0], color: (FLAG_STYLE[c.flag] ?? FLAG_STYLE["בטיחות"])[1] }}><span aria-hidden="true">{FLAG_ICON[c.flag]} </span>{c.flag}</span>}
       </div>
       <div className="t-card-actions">

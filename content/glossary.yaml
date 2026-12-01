@@ -1,24 +1,32 @@
 # Short glossary shown to students (button "מילון מונחים"). One sentence or two per term.
 # Terms must stay consistent with the knowledge cards and the channel names in channels.yaml.
+# aka: other ways students write the term (used by the mentor to answer "what is ...").
 # Definitions only: never how a quantity behaves in an exercise. A test blocks every leak term.
 terms:
   - term: ווסת תדר
+    aka: [וסת, ווסת, VFD, ממיר תדר]
     def: מכשיר שממיר את מתח הרשת למתח בתדר משתנה, וכך קובע את מהירות המנוע.
   - term: תדר רשת
     def: תדר המתח שמגיע מהרשת, 50 הרץ. הוא לא משתנה כשהווסת משנה את מהירות המנוע.
   - term: תדר יציאה
     def: התדר שהווסת מספק למנוע. הוא קובע את מהירות השדה המסתובב.
   - term: מהירות סינכרונית
+    aka: [סינכרוני, סינכרונית]
     def: מהירות השדה המסתובב במנוע, בסל״ד. במנוע בעל ארבעה קטבים היא 30 כפול התדר.
   - term: החלקה
+    aka: [slip]
     def: ההפרש היחסי בין מהירות השדה המסתובב למהירות הציר, באחוזים.
   - term: מומנט
+    aka: [מומנט בלימה]
     def: הכוח הסיבובי על הציר, ביחידות ניוטון־מטר.
   - term: עומס
     def: המומנט שהבלם דורש מהמנוע, ביחידות ניוטון־מטר.
   - term: זרם קו
+    aka: [זרם הקו]
     def: הזרם בכל אחד משלושת המוליכים שבין הווסת למנוע.
   - term: דגימה חסרה
+    aka: [ערוץ ריק, ערך חסר]
     def: רגע שבו לא נמדד ערך. היא מסומנת באפור בגרף, והיא לא אפס.
   - term: ערך ישן
+    aka: [ערך קפוא, נתון ישן]
     def: ערך שמוצג שוב אבל נמדד ברגע מוקדם יותר. הוא מתאר את העבר, לא את הרגע הנוכחי.

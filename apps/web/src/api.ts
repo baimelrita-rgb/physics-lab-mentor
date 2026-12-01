@@ -122,6 +122,7 @@ export type Alert = { kind: string; title: string; text: string; suggest: string
 export type Card = {
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
+  questions?: { definition: number; confusion: number };
   hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
   rubric_why: string[]; total_formula: string; deduction: number;

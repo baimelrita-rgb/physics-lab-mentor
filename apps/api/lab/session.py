@@ -441,7 +441,11 @@ class Session:
             self.mentor_reply = {"text": entry["a"], "chips": []}
             self._log("student.asked", **entry, failures=[])
             return entry
-        if self.tutor:
+        from . import dictionary
+        known = dictionary.reply(text, self.state, list(self.key.get("leak_terms", [])))
+        if known:                                      # a definition or "we did not understand": from data, no model
+            reply = {"text": known["text"], "chips": known["chips"], "source": "static", "intent": known["intent"], "failures": []}
+        elif self.tutor:
             reply = self.tutor.answer(self, text)
         else:
             from .tutor import GENERIC_PROBE

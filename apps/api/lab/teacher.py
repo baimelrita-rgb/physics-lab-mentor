@@ -152,6 +152,12 @@ def alerts(s: Session) -> list[dict]:
     if s.hint_quota and s.hints_used >= s.hint_quota:
         out.append({"kind": "hint3", "title": "הגיע לרמז 3", "text": f"{s.label} השתמש ברמז האחרון.",
                     "suggest": "בדקו בעל פה אם הקבוצה יודעת מה היא מחפשת בגרף."})
+    now = s.clock()
+    confused = [e for e in s.events if e["type"] == "student.asked" and e.get("intent") == "confusion" and now - e["at"] <= 300]
+    if len(confused) >= 3 and s.state in INVESTIGATION and not s.paused:       # plan L3: three in five minutes = stuck
+        out.append({"kind": "stuck", "title": "תקועים: לא מבינים",
+                    "text": f"{s.label} כתבו {len(confused)} פעמים בחמש דקות שהם לא מבינים מה לעשות.",
+                    "suggest": "גשו לקבוצה ושאלו: מה ההשערה שלכם, ואיזו קריאה תבדוק אותה?"})
     off = [q for q in s.asks if q["intent"] == "off_topic"]
     if off:
         out.append({"kind": "offtopic", "title": "מחוץ לתחום",
@@ -182,7 +188,9 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
     scores = s.teacher_scores or [d["score"] for d in detail]
     tot = total(scores, s, policy)
     return {
-        "id": s.id, "label": s.label, "members": s.members, "index": index, "state": s.state, "stage": STATE_LABEL[s.state],
+        "id": s.id, "label": s.label, "members": s.members, "index": index,
+        "questions": {"definition": sum(1 for q in s.asks if q["intent"] == "definition"),
+                      "confusion": sum(1 for q in s.asks if q["intent"] == "confusion")}, "state": s.state, "stage": STATE_LABEL[s.state],
         "step": STEP_OF[s.state], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
         "flag": flag, "urgency": urgency,
