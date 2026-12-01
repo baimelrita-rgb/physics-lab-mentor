@@ -408,7 +408,7 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
   const border = c.urgency <= -2 ? "#A12B2B" : c.urgency === -1 ? "#1E4FA8" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
   return (
     <article className="t-card" style={{ borderColor: border, borderWidth: c.urgency < 2 ? (c.urgency < 0 ? 3 : 2) : 1 }}>
-      <div className="t-card-top"><b>{c.label}</b><span className="muted sm">{c.paused ? "מושהה" : `שלב ${c.step + 1} מתוך 8`}</span></div>
+      <div className="t-card-top"><b>{c.label}</b><span className="muted sm">{c.paused ? "מושהה" : `שלב ${(c.phase ?? 0) + 1} מתוך 5 · ${c.phase_label ?? c.stage}`}</span></div>
       {!!c.member_names?.length && <div className="t-members sm">{c.member_names.join(" · ")}</div>}
       <div className="t-card-stage"><span className="t-stage">{c.stage}</span><span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span></div>
       <div className="sm">השערה אחרונה: <b>{c.hypothesis_label ?? "—"}</b></div>
@@ -524,6 +524,21 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
             if (confirm("לשחרר את העמדה? הטאבלט הבא שיפתח את כתובת העמדה ימשיך את העבודה של הקבוצה.")) setD(await teacherApi.action(d.id, "release"));
           }}>העבר לטאבלט אחר</button>
         </div>
+
+        {!!d.other_groups?.length && (
+          <div className="t-card-top">
+            <span className="muted sm">שתי קבוצות שהן בעצם אחת?</span>
+            <select aria-label="איחוד עם קבוצה" value="" onChange={async (e) => {
+              const into = e.target.value; const name = d.other_groups!.find((g) => g.id === into)?.label;
+              if (into && confirm(`לאחד את ${d.label} לתוך ${name}? התלמידים עוברים ל${name}, והכרטיס של ${d.label} נעלם מהרשימה.`)) {
+                await teacherApi.merge(d.id, into); onClose(); refresh();
+              }
+            }}>
+              <option value="">איחוד עם…</option>
+              {d.other_groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+            </select>
+          </div>
+        )}
 
         <div className="t-h sm2">הודעה לעמדה</div>
         <div className="t-msg t-send">

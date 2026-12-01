@@ -62,9 +62,13 @@ function Join() {
     if (code.length === 6) api.joinInfo(code).then((x) => setRoster(x.roster)).catch(() => setRoster([]));
   }, [code]);
   const toggle = (id: string) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
-  const go = async () => {
-    try { const s = await api.join(code, label, members); location.href = `/station/${s.id}`; }
-    catch (e) { setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה." : "שגיאה בהצטרפות"); }
+  const [again, setAgain] = useState<{ label: string; stage: string } | null>(null);
+  const go = async (resume = false) => {
+    try { const s = await api.join(code, label, members, resume); location.href = `/station/${s.id}`; }
+    catch (e) {
+      if (e instanceof ApiError && e.detail?.code === "GROUP_EXISTS") { setAgain({ label: e.detail.label, stage: e.detail.stage }); return; }
+      setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה." : "שגיאה בהצטרפות");
+    }
   };
   return (
     <div className="station">
@@ -89,7 +93,17 @@ function Join() {
               <div className="muted sm">שם מעומעם כבר סומן בקבוצה אחרת. אפשר לסמן אותו אם זו טעות.</div>
             </fieldset>
           )}
-          <button className="primary big" disabled={code.length !== 6 || !label.trim() || (roster.length > 0 && !members.length)} onClick={go}>הצטרפו</button>
+          <button className="primary big" disabled={code.length !== 6 || !label.trim() || (roster.length > 0 && !members.length)} onClick={() => go()}>הצטרפו</button>
+          {again && (
+            <div className="note warn rejoin" role="alert">
+              <b>נראה שכבר התחלתם.</b>
+              <span>קבוצה בשם ״{again.label}״ כבר עובדת בשיעור הזה, בשלב {again.stage}. להמשיך מאיפה שעצרתם?</span>
+              <div className="s2-pair">
+                <button className="primary" onClick={() => go(true)}>כן, להמשיך</button>
+                <button className="secondary auto" onClick={() => { setAgain(null); setLabel(""); }}>לא, זו קבוצה אחרת</button>
+              </div>
+            </div>
+          )}
           {error && <div className="note warn">{error}</div>}
         </div>
       </div>

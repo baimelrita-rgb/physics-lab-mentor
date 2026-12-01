@@ -38,6 +38,12 @@ MENTOR_TEXT = {
 }
 
 
+# The five steps the student tablet shows (new tablet design); the teacher's card uses them too.
+PHASES = ["הכנה", "רקע", "תחזית וצפייה", "חקירה", "סיכום"]
+PHASE_OF_STATE = {"THEORY": 1, "PREDICT": 2, "OBSERVE": 2, "HYPOTHESIZE": 2, "EVIDENCE": 3, "REASON": 3,
+                  "RECHECK": 4, "EXIT": 4, "CLOSED": 4}
+
+
 def exercise_number(exercise_id: str) -> str:
     return f"תרגיל {int(exercise_id.split('-')[-1])}"
 
@@ -98,6 +104,7 @@ class Session:
     token: str = ""                                         # group token (cookie); never sent in student_view
     tenant_id: str = "default"                              # school / network; from the lesson or the teacher
     pinned: dict = field(default_factory=dict)
+    merged_into: str | None = None                          # the teacher merged this group into another (plan A3)
     hand_at: float = 0.0                                    # "we need the teacher" pressed at (0 = not raised)
     concern: dict | None = None                             # distress or offensive words seen in free text (QA A-09)
     hold: dict | None = None                                # station on hold: hazard words or "problem at the station" (A1, L9)
@@ -196,6 +203,13 @@ class Session:
             return stop
         elapsed = (now - (self._recheck_started or now)) * self.replay_speed
         return min(end, stop + int(elapsed))
+
+    def phase(self) -> int:
+        """0-4: the step of the tablet this group is on (preparation counts while it is still to be done)."""
+        if self.state == "THEORY" and ((self.require_safety_ack and not self.safety_ack)
+                                       or (self.require_station_check and not self.station_checked())):
+            return 0
+        return PHASE_OF_STATE[self.state]
 
     def time_in_state(self) -> float:
         return self.clock() - self.state_entered

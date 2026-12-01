@@ -123,6 +123,7 @@ export type Card = {
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
   questions?: { definition: number; confusion: number };
+  phase?: number; phase_label?: string;
   hints_used: number; quota: number; flag: string | null; urgency: number; alerts: Alert[]; hand_since: number | null;
   rubric: (number | null)[]; total: number; confirmed: boolean;
   rubric_why: string[]; total_formula: string; deduction: number;
@@ -137,7 +138,7 @@ export type Live = {
 };
 export type Detail = {
   id: string; label: string; state: string; stage: string;
-  members: string[]; roster: { id: string; name: string }[];
+  members: string[]; roster: { id: string; name: string }[]; other_groups?: { id: string; label: string }[];
   expected: { cause: string; cause_label: string; conclusion: string };
   prediction: { directions: Record<string, string>; text: string } | null;
   theory_answer: { choice: number; correct: boolean } | null;
@@ -152,7 +153,8 @@ export type Detail = {
 
 export class ApiError extends Error {
   status = 0;
-  constructor(message: string, status = 0) { super(message); this.status = status; }
+  detail: Record<string, string> | null = null;      // the server's structured detail (e.g. which group already exists)
+  constructor(message: string, status = 0, detail: Record<string, string> | null = null) { super(message); this.status = status; this.detail = detail; }
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -167,7 +169,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
-    throw new ApiError(j?.detail?.detail ?? j?.detail ?? res.statusText, res.status);
+    throw new ApiError(j?.detail?.detail ?? j?.detail ?? res.statusText, res.status, typeof j?.detail === "object" ? j.detail : null);
   }
   return res.json();
 }
@@ -180,7 +182,7 @@ export const api = {
   problem: (id: string, text = "") => call<View>("POST", `/sessions/${id}/problem`, { text }),
   exercises: () => call<ExerciseItem[]>("GET", "/exercises"),
   create: (exercise_id: string, label = "עמדה 1") => call<View>("POST", "/sessions", { exercise_id, label }),
-  join: (code: string, label: string, members: string[] = []) => call<View>("POST", "/join", { code, label, members }),
+  join: (code: string, label: string, members: string[] = [], resume = false) => call<View>("POST", "/join", { code, label, members, resume }),
   joinInfo: (code: string) => call<{ class_name: string; roster: { id: string; name: string; taken: boolean }[] }>("GET", `/join/${code}`),
   get: (id: string) => call<View>("GET", `/sessions/${id}`),
   advance: (id: string) => call<View>("POST", `/sessions/${id}/advance`),
@@ -243,6 +245,7 @@ export const teacherApi = {
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
+  merge: (sid: string, into: string) => call<Live>("POST", `/teacher/sessions/${sid}/merge`, { into }),
   action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string, expect?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,
       text !== undefined || expect !== undefined ? { text: text ?? "", expect: expect ?? "" } : undefined),

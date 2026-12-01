@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from . import content, envelope
-from .session import HINT_STATES, HINT_QUOTA, STEP_OF, STEPS, Session
+from .session import HINT_STATES, HINT_QUOTA, PHASES, STEP_OF, STEPS, Session
 
 # A station is "stuck" after this long in one investigation step (UI doc: max_dwell).
 STUCK_SECONDS = float(os.environ.get("STUCK_SECONDS", "300"))
@@ -191,7 +191,7 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
         "id": s.id, "label": s.label, "members": s.members, "index": index,
         "questions": {"definition": sum(1 for q in s.asks if q["intent"] == "definition"),
                       "confusion": sum(1 for q in s.asks if q["intent"] == "confusion")}, "state": s.state, "stage": STATE_LABEL[s.state],
-        "step": STEP_OF[s.state], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
+        "step": STEP_OF[s.state], "phase": s.phase(), "phase_label": PHASES[s.phase()], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
         "flag": flag, "urgency": urgency,
         "hints_total": len(s.ex["hints"]), "can_hint": s.state in HINT_STATES,

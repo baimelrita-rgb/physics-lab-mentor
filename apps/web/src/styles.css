@@ -915,3 +915,5 @@ a.secondary.link-btn { color: var(--text); }
   .s2 .s2-bar { padding: 12px 18px; }
 }
 .t-info-tag { background: var(--primary-soft); color: var(--primary); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.rejoin { display: flex; flex-direction: column; gap: 8px; }
+.rejoin .s2-pair { gap: 10px; }

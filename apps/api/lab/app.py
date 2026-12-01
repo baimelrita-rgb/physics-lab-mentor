@@ -18,7 +18,7 @@ from . import authoring, brains, classview, content, editor, envelope, llm, ops,
 from .roster import Roster, RosterError
 from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
-from .session import STEPS, GuardError, Session, exercise_number
+from .session import PHASES, STEPS, GuardError, Session, exercise_number
 from .teacher import Lesson
 from .auth import COOKIE, DEMO_USER, Auth, AuthError
 from .store import Store
@@ -147,6 +147,11 @@ class Join(BaseModel):
     code: str
     label: str = "עמדה"
     members: list[str] = []
+    resume: bool = False       # "yes, continue where we stopped" (plan A3, U13)
+
+
+class Merge(BaseModel):
+    into: str
 
 
 class RosterAdd(BaseModel):
@@ -263,8 +268,36 @@ def create_session(body: NewSession, request: Request):
 @app.post("/api/join")
 def join(body: Join, request: Request):
     lesson = _code_lesson(body.code, request)
-    s = _new_session(lesson.exercise_id, body.label, lesson, _valid_members(lesson, body.members))
+    members = _valid_members(lesson, body.members)
+    existing = _existing_group(lesson, body.label, members)
+    if existing and not body.resume:
+        # Plan A3: the same name (or the same students) is not a new group. The tablet offers to continue.
+        raise HTTPException(409, {"code": "GROUP_EXISTS", "detail": "group exists", "label": existing.label,
+                                  "stage": PHASES[existing.phase()]})
+    if existing:
+        with session_lock(existing.id):
+            existing.token = new_token()                    # this tablet takes the group over; the old one is released
+            existing.members = list(dict.fromkeys(existing.members + members))
+            existing._log("student.resumed")
+            STORE.save_session(existing)
+        return _set_group_cookie(JSONResponse(existing.student_view()), existing)
+    s = _new_session(lesson.exercise_id, body.label, lesson, members)
     return _set_group_cookie(JSONResponse(s.student_view()), s)
+
+
+def _same_name(a: str, b: str) -> bool:
+    import re
+    norm = lambda x: re.sub(r"\s+", "", x or "").lower()
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
+def _existing_group(lesson: Lesson, label: str, members: list[str]):
+    for sid in lesson.session_ids:
+        s = SESSIONS.get(sid)
+        # Only the name counts: one student in two groups is allowed (QA P-06) and flagged to the teacher.
+        if s and not s.merged_into and _same_name(s.label, label):
+            return s
+    return None
 
 
 def _code_lesson(code: str, request: Request) -> Lesson:
@@ -310,6 +343,8 @@ def _detail(s: Session) -> dict:
     out = teacher.detail(s)
     lesson = LESSONS.get(s.lesson_id) if s.lesson_id else None
     out["members"] = s.members
+    out["other_groups"] = [{"id": o.id, "label": o.label} for o in (SESSIONS.get(i) for i in (lesson.session_ids if lesson else []))
+                           if o and o.id != s.id and not o.merged_into]
     out["roster"] = [{"id": x["id"], "name": x["name"]}
                      for x in ROSTER.students(lesson.owner, lesson.class_name, active_only=True)] if lesson else []
     return out
@@ -854,6 +889,24 @@ def lesson_confirm_all(lid: str, user: str = Depends(require_teacher)):
                 res["confirmed"].append(sid)
                 STORE.save_session(s)
     return dict(_live(lesson, SESSIONS), confirm_result=res)
+
+
+@app.post("/api/teacher/sessions/{sid}/merge")
+def merge_groups(sid: str, body: Merge, user: str = Depends(require_teacher)):
+    """Plan A3: two groups that are really one. The students and the readings stay with `into`; this group
+    leaves the lesson's list (its record is kept, marked as merged)."""
+    a, b = _teacher_session(sid, user), _teacher_session(body.into, user)
+    if a.id == b.id or a.lesson_id != b.lesson_id or not a.lesson_id:
+        raise HTTPException(409, "groups must be two groups of the same lesson")
+    lesson = LESSONS[a.lesson_id]
+    with session_lock(a.id), session_lock(b.id):
+        b.members = list(dict.fromkeys(b.members + a.members))
+        a.merged_into = b.id
+        a._log("teacher.merged", into=b.id)
+        b._log("teacher.merged_from", source=a.id, label=a.label)
+        lesson.session_ids = [x for x in lesson.session_ids if x != a.id]
+        STORE.save_session(a); STORE.save_session(b); STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
 
 
 @app.post("/api/teacher/lessons/{lid}/{action}")
