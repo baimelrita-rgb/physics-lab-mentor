@@ -11,14 +11,15 @@ exercises:
     subtitle: עומס או תדר
     status: approved
     meta: {minutes: 35, grades: "י׳ עד י״ב", prior: "מושג התדר ומהירות המנוע; מה זה עומס ומומנט"}
+    extension: {question: "בתדר 50 הרץ המהירות הסינכרונית היא 1,500 סל״ד, והציר הסתובב ב־1,467 סל״ד לפני השינוי. מהי ההחלקה באחוזים?", unit: "%"}
     goal: להבחין בעזרת מדידות בין שינוי עומס לשינוי בתדר הווסת.
     recording: E03
     stop_s: 22
     windows: {before: [0, 10], after: [17, 22], recheck: [23, 39]}
     cards: [K-00, K-01, K-02]
     check:
-      question: מהי המהירות הסינכרונית של המנוע בתדר 25 הרץ?
-      choices: ["750 סל״ד", "1,370 סל״ד", "1,500 סל״ד"]
+      question: מהי המהירות הסינכרונית של המנוע בתדר 40 הרץ?
+      choices: ["1,200 סל״ד", "1,370 סל״ד", "1,500 סל״ד"]
       highlight_card: K-01
     initial_channels: [speed_rpm]
     openable_channels: [f_set_hz, f_drive_hz, torque_nm, i_u_rms_a, i_v_rms_a, i_w_rms_a, grid_v_rms_v, grid_i_rms_a, grid_f_hz, grid_p_active_w]
@@ -73,8 +74,8 @@ exercises:
     windows: {before: [0, 9], after: [10, 18], recheck: [19, 39]}
     cards: [K-01, K-03]
     check:
-      question: ערך שמוצג שוב עם זמן מקור ישן. מה הוא מתאר?
-      choices: ["את הרגע הנוכחי", "רגע קודם", "תקלה במנוע"]
+      question: ערך נמדד בשנייה 4 ומוצג בשנייה 12. מהו גילו?
+      choices: ["8 שניות", "12 שניות", "16 שניות"]
       highlight_card: K-03
     initial_channels: [speed_rpm, f_drive_hz]
     openable_channels: [f_set_hz, torque_nm, i_u_rms_a, i_v_rms_a, i_w_rms_a]
@@ -123,6 +124,7 @@ exercises:
     subtitle: שתי הרצות
     status: draft
     meta: {minutes: 40, grades: "י׳ עד י״ב", prior: "מהירות סינכרונית והחלקה"}
+    extension: {question: "בהרצה בתדר 25 הרץ המהירות הסינכרונית היא 750 סל״ד, והציר הסתובב ב־717 סל״ד. מהי ההחלקה באחוזים?", unit: "%"}
     goal: לבדוק איך תדר היציאה של הווסת קובע את מהירות הציר.
     recording: N01_25HZ+N02_50HZ      # two full runs, one after the other
     stop_s: 79

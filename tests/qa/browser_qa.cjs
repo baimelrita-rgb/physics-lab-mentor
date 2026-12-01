@@ -16,7 +16,7 @@ async function ackSafety(p) {
 }
 async function toObserve(p) {
   for (let i = 0; i < 5 && await p.locator('.s2-next:enabled').count(); i++) await p.click('.s2-next');
-  await p.click('.s2-opt:has-text("750")'); await p.click('.s2-go');
+  await p.click('.s2-opt:has-text("1,200")'); await p.click('.s2-go');
   await p.waitForSelector('.s2-title:has-text("מה לדעתכם יקרה")');
   for (const row of await p.locator('.s2-list .s2-row').all()) await row.locator('.s2-opt').nth(1).tap();
   await p.click('.s2-go');

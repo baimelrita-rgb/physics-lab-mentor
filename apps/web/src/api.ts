@@ -34,6 +34,8 @@ export type View = {
   note_from_teacher: string | null;
   mentor_reply: { text: string; chips: string[] } | null;
   can_ask: boolean;
+  simple?: boolean;
+  extension?: { question: string; unit: string; answered: { value: number; correct: boolean } | null } | null;
   practice: boolean;        // practice without a lesson: the screen may offer a way back home
   label: string;
   mentor: string;
@@ -62,6 +64,7 @@ export type LessonSettings = {
   hint_quota: number; allow_ask: boolean; deduction: "none" | "per_hint"; planned: boolean; setup_ack: boolean;
   safety_briefing?: boolean;
   station_check?: boolean;
+  simple_view?: boolean;
 };
 export type LessonItem = {
   id: string; code: string; exercise_id: string; number: string; title: string; joined: number; stations: number;
@@ -131,6 +134,7 @@ export type Card = {
 };
 export type Live = {
   working?: number;
+  closes_in_s?: number | null;
   lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
@@ -147,7 +151,7 @@ export type Detail = {
   attempts: { text: string; outcome: string; message: string; passed: boolean; misconception: string | null; missing: string[] }[];
   exit_answer: string | null; rubric: (number | null)[]; rubric_aspects: string[]; rubric_why?: string[];
   asks: { q: string; a: string; intent: string; source: string; state: string }[];
-  confirmed_scores: number[] | null; teacher_note: string; locked?: boolean; finished?: boolean;
+  confirmed_scores: number[] | null; teacher_note: string; locked?: boolean; finished?: boolean; simple?: boolean;
   hints: { level: number; text: string; by: string }[];
   timeline: { t: number; state: string; type: string; [k: string]: unknown }[];
 };
@@ -200,6 +204,7 @@ export const api = {
   ask: (id: string, text: string) => call<View>("POST", `/sessions/${id}/ask`, { text }),
   status: () => call<{ llm: boolean; llm_configured: boolean; model_phrase: string; demo: boolean; teacher_accounts: boolean; ai_provider: string; ai_label: string }>("GET", "/status"),
   reason: (id: string, text: string, cited: string[]) => call<View>("POST", `/sessions/${id}/reason`, { text, cited }),
+  extension: (id: string, value: number) => call<View>("POST", `/sessions/${id}/extension`, { value }),
   exit: (id: string, text: string) => call<View>("POST", `/sessions/${id}/exit`, { text }),
 };
 
@@ -247,9 +252,10 @@ export const teacherApi = {
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),
+  extend: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/extend`),
   lessonNote: (lid: string, text: string) => call<Live>("POST", `/teacher/lessons/${lid}/note`, { text }),
   merge: (sid: string, into: string) => call<Live>("POST", `/teacher/sessions/${sid}/merge`, { into }),
-  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string, expect?: string) =>
+  action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release" | "simple", text?: string, expect?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,
       text !== undefined || expect !== undefined ? { text: text ?? "", expect: expect ?? "" } : undefined),
 };

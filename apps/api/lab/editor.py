@@ -134,7 +134,27 @@ def validate(eid: str, ex: dict | None = None, key: dict | None = None) -> list[
         err("check.choices", "יש תשובה כפולה.")
     if not isinstance(key.get("check_answer"), int) or not 0 <= key["check_answer"] < len(choices):
         err("check_answer", "התשובה הנכונה צריכה להיות אחת מהתשובות.")
+    elif answer_in_cards(ex, choices[key["check_answer"]]):
+        err("check.choices", "התשובה לשאלת ההבנה כתובה בכרטיסים. שאלה טובה דורשת להשתמש במה שבכרטיס, לא להעתיק אותו.")
     return errs
+
+
+def _flat(text: str) -> str:
+    import re
+    return re.sub(r"[\s.,:;!?\"'״־\-()]+", " ", (text or "").replace(",", "")).strip().lower()
+
+
+def answer_in_cards(ex: dict, answer: str) -> bool:
+    """Plan L7: the comprehension question must not be answered by reading a card. True when the correct answer,
+    word for word or by every number in it, is written in the exercise's cards (as a student reads them)."""
+    import re
+    cards = content.exercises()["knowledge_cards"]
+    text = _flat(" ".join(f"{cards[c]['title']} {cards[c]['body']} {cards[c].get('formula', '')}" for c in ex.get("cards", []) if c in cards))
+    a = _flat(answer)
+    if len(a) >= 6 and a in text:
+        return True
+    nums = re.findall(r"\d+(?:\.\d+)?", answer.replace(",", ""))
+    return bool(nums) and all(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", text) for n in nums)
 
 
 class Conflict(EditError):

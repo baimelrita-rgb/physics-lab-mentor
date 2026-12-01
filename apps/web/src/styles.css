@@ -928,3 +928,9 @@ a.secondary.link-btn { color: var(--text); }
 
 .quick-open { position: fixed; inset: 0; margin: auto; width: min(560px, 92vw); height: fit-content; max-height: 90vh; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; z-index: 60; }
 .ex-main { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+
+/* Simple display (plan U3): larger text, calm layout */
+.s2-simple .s2-content { zoom: 1.2; }
+.s2-simple .s2-bubble, .s2-simple .s2-aside-scroll { font-size: 19px; }
+.s2-simple .s2-bar-items { font-size: 19px; }
+.t-closing { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

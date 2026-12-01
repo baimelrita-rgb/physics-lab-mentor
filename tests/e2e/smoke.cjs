@@ -31,7 +31,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8000';
   await s.click('.s2-go');
   await s.waitForSelector('text=שאלת הבנה');
   for (let i = 0; i < 5 && await s.locator('.s2-next:enabled').count(); i++) await s.click('.s2-next');
-  await s.click('.s2-opt:has-text("750")');
+  await s.click('.s2-opt:has-text("1,200")');
   await s.click('.s2-go');
   await s.waitForSelector('.s2-title:has-text("מה לדעתכם יקרה")');
   for (const row of await s.locator('.s2-list .s2-row').all()) await row.locator('.s2-opt').nth(1).click();

@@ -265,7 +265,7 @@ async function chapter(id, fn) {
     await tap('st', '.s2-next', 900); await tap('st', '.s2-next', 900);
     await say('שאלת הבנה', 'תשובה שגויה מקבלת הפניה לכרטיס הרלוונטי, ולא את התשובה הנכונה.', { ring: ['st', '.s2-q'] });
     await tap('st', '.s2-opt:has-text("1,500")', 1300);
-    await tap('st', '.s2-opt:has-text("750")', 1000);
+    await tap('st', '.s2-opt:has-text("1,200")', 1000);
     await tap('st', '.s2-go', 1200);
     await say('תחזית', 'לפני שרואים נתונים, הקבוצה מנחשת מה יקרה לכל ערך. אין כאן תשובה נכונה או לא נכונה.', { ring: ['st', '.s2-list'] });
     const rows = ST().locator('.s2-list .s2-row');

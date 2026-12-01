@@ -17,7 +17,7 @@ export function LessonPrep() {
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
     hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false, safety_briefing: true,
-    station_check: true,
+    station_check: true, simple_view: false,
   });
   const set = (p: Partial<LessonSettings>) => setS((x) => ({ ...x, ...p }));
 
@@ -161,6 +161,10 @@ export function LessonPrep() {
               <label className="prep-check">
                 <input type="checkbox" checked={s.safety_briefing !== false} onChange={(e) => set({ safety_briefing: e.target.checked })} />
                 הקבוצות יאשרו תדריך בטיחות קצר בטאבלט לפני שמתחילים
+              </label>
+              <label className="prep-check">
+                <input type="checkbox" checked={!!s.simple_view} onChange={(e) => set({ simple_view: e.target.checked })} />
+                תצוגה פשוטה לכל הקבוצות: אותיות גדולות יותר, ניסוח קצר וברור, ופחות ערוצים על המסך
               </label>
               <label className="prep-check">
                 <input type="checkbox" checked={s.station_check !== false} onChange={(e) => set({ station_check: e.target.checked })} />

@@ -184,6 +184,7 @@ class NewLesson(BaseModel):
     planned: bool = False
     setup_ack: bool = True
     safety_briefing: bool = True
+    simple_view: bool = False            # simple display for every group (plan U3)
     station_check: bool = False          # groups compare the station's displays before step 1 (the wizard sets it)
 
 
@@ -248,6 +249,8 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
         s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(s.ex.get("station_type", "ST-MOT-VFD")))
         s.require_station_check = bool(getattr(lesson, "station_check", False) and s.check_items())
         s.members = list(members or [])
+    s.require_comprehension = True
+    s.simple = bool(lesson and getattr(lesson, 'simple_view', False))
     SESSIONS[s.id] = s
     STORE.save_session(s)
     if lesson:
@@ -330,6 +333,7 @@ def _live(lesson: Lesson, sessions: dict) -> dict:
     for c in out["cards"]:
         c["member_names"] = [names.get(m, "?") for m in c.get("members", [])]
     out["lesson"]["class_name"] = lesson.class_name
+    out["closes_in_s"] = None if lesson.closed or lesson.planned else int(_lesson_seconds(lesson) - (lesson.clock() - lesson.started))
     # QA P-06: the same student marked in two groups is allowed (a slip is possible) but flagged.
     seen: dict[str, list[str]] = {}
     for c in out["cards"]:
@@ -360,6 +364,10 @@ def _detail(s: Session) -> dict:
 LESSON_HOURS = float(os.environ.get("LESSON_HOURS", "4"))
 
 
+def _lesson_seconds(lesson: Lesson) -> float:
+    return LESSON_HOURS * 3600 + getattr(lesson, "extended_s", 0)
+
+
 def _close(lesson: Lesson, when: float | None = None):
     lesson.closed, lesson.closed_at = True, when or lesson.clock()
     STORE.save_lesson(lesson)
@@ -367,8 +375,8 @@ def _close(lesson: Lesson, when: float | None = None):
 
 def _expire_lessons():
     for lesson in list(LESSONS.values()):
-        if not lesson.closed and not lesson.planned and lesson.clock() - lesson.started > LESSON_HOURS * 3600:
-            _close(lesson, lesson.started + LESSON_HOURS * 3600)
+        if not lesson.closed and not lesson.planned and lesson.clock() - lesson.started > _lesson_seconds(lesson):
+            _close(lesson, lesson.started + _lesson_seconds(lesson))
 
 
 def _new_code() -> str:
@@ -545,7 +553,7 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
     lesson = Lesson(body.exercise_id, owner=user if user not in (DEMO_USER, "script") else "",
                     class_name=body.class_name.strip()[:40], date=body.date[:10], stations=body.stations,
                     hint_quota=body.hint_quota, allow_ask=body.allow_ask, deduction=body.deduction,
-                    safety_briefing=body.safety_briefing, station_check=body.station_check,
+                    safety_briefing=body.safety_briefing, station_check=body.station_check, simple_view=body.simple_view,
                     planned=body.planned, tenant_id=_tenant(user))
     lesson.code = _new_code()
     LESSONS[lesson.id] = lesson
@@ -838,6 +846,17 @@ class Note(BaseModel):
     text: str = ""
 
 
+@app.post("/api/teacher/lessons/{lid}/extend")
+def lesson_extend(lid: str, user: str = Depends(require_teacher)):
+    """The lesson was about to close by itself and the class is still working: one more hour (plan L8)."""
+    lesson = _lesson(lid, user)
+    if lesson.closed:
+        raise HTTPException(409, "lesson already ended")
+    lesson.extended_s = getattr(lesson, "extended_s", 0) + 3600
+    STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
+
+
 @app.post("/api/teacher/lessons/{lid}/note")
 def lesson_note(lid: str, body: Note, user: str = Depends(require_teacher)):
     """A note for the regular teacher, written at the end of a lesson (plan U9, the substitute)."""
@@ -1014,7 +1033,7 @@ def session_detail(sid: str, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     s = _teacher_session(sid, user)
-    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done", "hold_release"):
+    if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done", "hold_release", "simple"):
         raise HTTPException(404, "unknown action")
     if action == "release":                     # the group moves to another tablet: next device claims it
         with session_lock(sid):
@@ -1038,6 +1057,9 @@ def session_action(sid: str, action: str, body: Text | None = None, user: str = 
                 s.concern_done()
             elif action == "hold_release":
                 s.release_hold()
+            elif action == "simple":                      # plan U3: the teacher switches a group's display
+                s.simple = not s.simple
+                s._log("teacher.simple", on=s.simple)
             else:
                 s.send_message(body.text if body else "")
         except GuardError as e:
@@ -1166,6 +1188,15 @@ def station_check(sid: str, body: StationCheck):
 def problem(sid: str, body: Problem):
     """The red "problem at the station" button (improvement plan U7)."""
     return _run(sid, lambda s: s.report_problem(body.text))
+
+
+class Extension(BaseModel):
+    value: float
+
+
+@app.post("/api/sessions/{sid}/extension")
+def extension_answer(sid: str, body: Extension):
+    return _run(sid, lambda s: s.submit_extension(body.value))
 
 
 @app.post("/api/sessions/{sid}/exit")

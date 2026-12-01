@@ -117,6 +117,17 @@ function ScreenFrame({ kicker, title, lead, children, items, go, goLabel, error,
   );
 }
 
+/** Reads a text aloud with the browser's Hebrew voice (simple display). Nothing is sent anywhere. */
+function ReadAloud({ text }: { text: string }) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  return (
+    <button type="button" className="s2-ghost sm" onClick={() => {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = "he-IL"; u.rate = 0.9; window.speechSynthesis.speak(u);
+    }}><span aria-hidden="true">🔊</span> הקראה</button>
+  );
+}
+
 function chanIndex(v: View) {
   const out: Record<string, { name: string; unit: string; info: string; part: string; open: boolean }> = {};
   for (const g of v.groups) for (const c of g.channels) out[c.key] = { ...c, part: g.title };
@@ -215,7 +226,7 @@ export function Station({ id }: { id: string }) {
   const props = { v, act, error };
 
   return (
-    <div className="station s2">
+    <div className={`station s2 ${v.simple ? "s2-simple" : ""}`}>
       <header className="s2-top">
         <div className="s2-top-id">
           {v.practice && <HomeLink />}
@@ -405,6 +416,7 @@ function TheoryScreen({ v, act, error }: P) {
       <article className="s2-card">
         <div className="s2-card-head"><h2>{card.title}</h2><span className="muted">כרטיס {i + 1} מתוך {ex.cards.length}</span></div>
         <p className="s2-card-body">{withTerms(card.body, v.glossary)}</p>
+        {v.simple && <div><ReadAloud text={`${card.title}. ${card.body}`} /></div>}
         {card.formula && <div className="s2-formula" dir="ltr">{card.formula}</div>}
         <div className="s2-card-nav">
           <button type="button" className="s2-ghost" disabled={i === 0} onClick={() => go(i - 1)}>→ הכרטיס הקודם</button>
@@ -569,8 +581,9 @@ function EvidenceScreen({ v, act, error }: P) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const available = Object.keys(idx);
-  const primary = [...new Set([...Object.keys(v.series), ...ex.predict_channels.map((c) => c.key)])].filter((k) => available.includes(k));
-  const rest = available.filter((k) => !primary.includes(k));
+  const primaryAll = [...new Set([...Object.keys(v.series), ...ex.predict_channels.map((c) => c.key)])].filter((k) => available.includes(k));
+  const primary = v.simple ? primaryAll.slice(0, 4) : primaryAll;        // simple display: at most four channels (plan U3)
+  const rest = v.simple ? [] : available.filter((k) => !primary.includes(k));
   const shown = cur && v.series[cur] ? cur : null;
   const tBefore = Math.round((ex.windows.before[0] + ex.windows.before[1]) / 2);
   const tAfter = Math.min(v.visible_t, Math.round((ex.windows.after[0] + ex.windows.after[1]) / 2));
@@ -794,7 +807,30 @@ function ExitScreen({ v, act, error }: P) {
   );
 }
 
-function SummaryScreen({ v }: P) {
+/** Plan L10: an optional number to work out for a group that finished. The right answer is never shown. */
+function ExtensionCard({ v, act }: { v: View; act: Act }) {
+  const e = v.extension;
+  const [val, setVal] = useState("");
+  if (!e) return null;
+  return (
+    <section className="s2-panel" aria-label="שאלת הרחבה">
+      <div className="muted">שאלת הרחבה (לא חובה)</div>
+      <b>{e.question}</b>
+      {e.answered ? (
+        <div className={`note ${e.answered.correct ? "ok" : "warn"}`}>{e.answered.correct ? "נכון! חישבתם נכון." : `יצא לכם ${e.answered.value}${e.unit}. בדקו את החישוב ונסו שוב.`}</div>
+      ) : null}
+      {!e.answered?.correct && (
+        <div className="s2-ask">
+          <label htmlFor="ext" className="sr-only">התשובה שלכם</label>
+          <input id="ext" inputMode="decimal" dir="ltr" value={val} placeholder={`התשובה ב־${e.unit || "מספר"}`} onChange={(ev) => setVal(ev.target.value.replace(/[^\d.,-]/g, ""))} />
+          <button type="button" className="s2-ghost" disabled={!val.trim() || Number.isNaN(Number(val.replace(",", ".")))} onClick={() => act(api.extension(v.id, Number(val.replace(",", "."))))}>בדקו</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SummaryScreen({ v, act }: P) {
   const s = v.summary;
   const gender = (name: string) => v.exercise.predict_channels.find((c) => c.name === name)?.gender ?? "m";
   return (
@@ -814,6 +850,7 @@ function SummaryScreen({ v }: P) {
               ))}
             </section>
           )}
+          <ExtensionCard v={v} act={act} />
           <div className="s2-alert info"><b>בפעם הבאה:</b> {s.tip.replace(/^בפעם הבאה:\s*/, "")}</div>
           <p className="muted">הדרך: {s.attempts} {s.attempts === 1 ? "ניסיון נימוק" : "ניסיונות נימוק"} · {s.hints} רמזים · {v.readings.length} קריאות</p>
         </div>

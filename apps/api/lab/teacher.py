@@ -16,6 +16,20 @@ from .session import HINT_STATES, HINT_QUOTA, PHASES, STEP_OF, STEPS, Session
 # A station is "stuck" after this long in one investigation step (UI doc: max_dwell).
 STUCK_SECONDS = float(os.environ.get("STUCK_SECONDS", "300"))
 INVESTIGATION = {"HYPOTHESIZE", "EVIDENCE", "REASON"}
+# Plan L8: how long a group may stay in a step before it counts as stuck. Background and prediction have their
+# own, shorter limits; an exercise can set its own in `meta: {stuck: {THEORY: 300}}` (seconds, per state).
+EARLY_STUCK = {"THEORY": 240, "PREDICT": 180}
+
+
+def stuck_limit(s: Session) -> float | None:
+    own = ((s.ex.get("meta") or {}).get("stuck") or {}).get(s.state)
+    if own:
+        return float(own)
+    if s.state in INVESTIGATION:
+        return STUCK_SECONDS
+    if s.state in EARLY_STUCK:
+        return min(EARLY_STUCK[s.state], STUCK_SECONDS)      # a shorter STUCK_SECONDS (demos) shortens these too
+    return None
 RUBRIC = ["השערה ותחזית", "בחירת בדיקה", "איכות ראיה", "מסקנה ובדיקה חוזרת"]
 from . import brains as _brains
 # Brain 1 is the single source of misconceptions (content/brains/knowledge.yaml).
@@ -47,7 +61,9 @@ class Lesson:
     tenant_id: str = "default"  # school / network (MVP package 4); the teacher's tenant
     pace_limit: int = -1        # hold the class at this step for a discussion (-1 = free pace)
     safety_briefing: bool = True  # groups confirm the station's safety briefing before step 1 (U7)
+    simple_view: bool = False     # simple display for every group (plan U3)
     station_check: bool = False   # groups compare the station's displays with the expected values first
+    extended_s: float = 0.0       # extra time the teacher gave before the automatic close
     handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)
     snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
@@ -138,7 +154,8 @@ def alerts(s: Session) -> list[dict]:
         out.append({"kind": "hand", "title": "מבקשים את המורה",
                     "text": f"{s.label} ביקשו את המורה לפני {secs // 60}:{secs % 60:02d} דקות, בשלב {STATE_LABEL[s.state]}.",
                     "suggest": "גשו לעמדה, וסמנו ״טיפלתי״ כשסיימתם."})
-    if s.state in INVESTIGATION and s.time_in_state() > STUCK_SECONDS and not s.paused:
+    limit = stuck_limit(s)
+    if limit and s.time_in_state() > limit and not s.paused and not s.hold:
         secs = int(s.time_in_state())
         extra = "" if len(s.open_channels) > len(s.ex["initial_channels"]) else ", בלי ערוץ פתוח נוסף"
         out.append({"kind": "stuck", "title": "תקוע",
@@ -153,6 +170,10 @@ def alerts(s: Session) -> list[dict]:
     if s.hint_quota and s.hints_used >= s.hint_quota:
         out.append({"kind": "hint3", "title": "הגיע לרמז 3", "text": f"{s.label} השתמש ברמז האחרון.",
                     "suggest": "בדקו בעל פה אם הקבוצה יודעת מה היא מחפשת בגרף."})
+    if any(e["type"] == "student.theory_missed" for e in s.events):
+        out.append({"kind": "theory_missed", "title": "שאלת ההבנה לא נענתה נכון",
+                    "text": f"{s.label} עברו את שאלת ההבנה אחרי שתי טעויות.",
+                    "suggest": "כדאי לעבור איתם על הכרטיס הראשון לפני שהם מתקדמים עם ההשערה."})
     now = s.clock()
     confused = [e for e in s.events if e["type"] == "student.asked" and e.get("intent") == "confusion" and now - e["at"] <= 300]
     if len(confused) >= 3 and s.state in INVESTIGATION and not s.paused:       # plan L3: three in five minutes = stuck
@@ -260,7 +281,8 @@ def detail(s: Session) -> dict:
         "exit_answer": s.exit_answer, "rubric": rubric(s), "rubric_aspects": RUBRIC,
         "rubric_why": [d["why"] for d in _rubric_detail(s)],
         "confirmed_scores": s.teacher_scores, "teacher_note": s.teacher_note,
-        "locked": s.scores_locked, "finished": s.state == "CLOSED",
+        "locked": s.scores_locked, "finished": s.state == "CLOSED", "extension": s.extension_answer,
+        "simple": s.simple,
         "asks": s.asks, "hints": [{"level": i + 1, "text": t, "by": s.hint_sources[i]} for i, t in enumerate(s.hint_texts)],
         "timeline": [event(e) for e in s.events],
     }

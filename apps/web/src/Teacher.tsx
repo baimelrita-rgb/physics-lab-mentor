@@ -244,6 +244,13 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
     <div className="t-page">
       <TeacherHeader />
       <div className="t-wrap">
+        {live.closes_in_s != null && live.closes_in_s <= 1800 && (
+          <div className="note warn t-closing" role="status">
+            <b>השיעור ייסגר אוטומטית בעוד {Math.max(1, Math.ceil(live.closes_in_s / 60))} דקות.</b>{" "}
+            {live.working ? `${live.working} קבוצות עדיין עובדות.` : ""}
+            <button className="secondary auto sm-btn" onClick={async () => setLive(await teacherApi.extend(lessonId))}>הוסיפו שעה</button>
+          </div>
+        )}
         {live.alerts.filter((a) => a.kind === "hazard").map((a) => (
           <div key={`hz-${a.session}`} className="t-safety t-distress" role="alert">
             <b>סכנה בעמדה · {a.station}:</b> {a.text} <span className="sm">{a.suggest}</span>
@@ -565,6 +572,10 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
           }}>העבר לטאבלט אחר</button>
         </div>
 
+        <div className="t-card-top">
+          <span className="muted sm">תצוגה פשוטה לקבוצה: אותיות גדולות, ניסוח קצר, פחות ערוצים.</span>
+          <button className="secondary auto sm-btn" aria-pressed={!!d.simple} onClick={async () => setD(await teacherApi.action(d.id, "simple"))}>{d.simple ? "כיבוי" : "הפעלה"}</button>
+        </div>
         {!!d.other_groups?.length && (
           <div className="t-card-top">
             <span className="muted sm">שתי קבוצות שהן בעצם אחת?</span>

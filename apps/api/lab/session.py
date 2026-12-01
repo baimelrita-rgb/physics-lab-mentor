@@ -88,6 +88,8 @@ class Session:
     state_rev: int = 0
     paused: bool = False
     theory_answer: dict | None = None
+    require_comprehension: bool = False                     # sessions made through the app must answer it (plan L7)
+    theory_tries: int = 0                                   # answers given to the comprehension question (plan L7)
     prediction: dict | None = None
     hypothesis: str | None = None
     open_channels: list[str] = field(default_factory=list)
@@ -122,6 +124,8 @@ class Session:
     tutor: object = None                                    # lab.tutor.Tutor, or None for static texts only
     teacher_scores: list | None = None                      # rubric confirmed by the teacher (0-2 per aspect)
     teacher_note: str = ""
+    extension_answer: dict | None = None                    # the optional extension question after the exercise (plan L10)
+    simple: bool = False                                    # simple display: larger text, fewer channels (plan U3)
     scores_locked: bool = False                             # the teacher locked the grade (plan U8)
     channel_opens: list[dict] = field(default_factory=list)  # {channel, hints_used}
     events: list[dict] = field(default_factory=list)          # timeline for the teacher
@@ -322,6 +326,8 @@ class Session:
         if self.require_station_check and not self.station_checked():
             raise GuardError("check the station first")
         ok = diagnosis.check_theory(self.key, choice)
+        if not self.theory_answer or self.theory_answer["choice"] != choice:
+            self.theory_tries += 1
         self.theory_answer = {"choice": choice, "correct": ok}
         self._log("theory.answered", choice=choice, correct=ok)
         return ok
@@ -517,6 +523,22 @@ class Session:
         self._go("RECHECK" if res.passed else "EVIDENCE")
         return self.feedback
 
+    def extension(self) -> dict | None:
+        spec = (self.ex.get("extension") or None) if self.state == "CLOSED" else None
+        if not spec:
+            return None
+        return {"question": spec["question"], "unit": spec.get("unit", ""), "answered": self.extension_answer}
+
+    def submit_extension(self, value: float):
+        """Plan L10: a numeric question for a group that finished. Checked against the key's number; the answer
+        never reaches the student's screen, only whether it was right."""
+        if self.state != "CLOSED" or not self.ex.get("extension"):
+            raise GuardError("no extension question")
+        k = self.key.get("extension") or {}
+        ok = abs(float(value) - float(k["answer"])) <= float(k.get("tolerance", 0))
+        self.extension_answer = {"value": float(value), "correct": ok}
+        self._log("extension.answered", value=float(value), correct=ok)
+
     def submit_exit(self, text: str):
         if self._check_wellbeing(text, "exit") == "hazard":
             raise GuardError("station on hold")
@@ -535,6 +557,13 @@ class Session:
             raise GuardError("held for class discussion")
         if s == "THEORY":
             self._require("THEORY")
+            # Plan L7: the comprehension question is not skipped; after two wrong answers the group goes on
+            # and the teacher sees a mark.
+            if self.require_comprehension:
+                if not (self.theory_answer and self.theory_answer["correct"]) and self.theory_tries < 2:
+                    raise GuardError("answer the comprehension question first")
+                if not self.theory_answer["correct"]:
+                    self._log("student.theory_missed", tries=self.theory_tries)
             self._go("PREDICT")
         elif s == "PREDICT":
             self._require("PREDICT")
@@ -658,7 +687,8 @@ class Session:
             "exercise": {"id": self.exercise_id, "number": exercise_number(self.exercise_id),
                          "goal": ex["goal"], "status": ex["status"], "stop_s": ex["stop_s"],
                          "duration": self.recording.duration, "windows": ex["windows"],
-                         "cards": [{"id": k, **cats["knowledge_cards"][k]} for k in ex["cards"]],
+                         "cards": [{"id": k, **{**cats["knowledge_cards"][k], "body": (cats["knowledge_cards"][k].get("simple") if self.simple else None) or cats["knowledge_cards"][k]["body"]}}
+                                  for k in ex["cards"]],
                          "check": {"question": ex["check"]["question"], "choices": ex["check"]["choices"],
                                    "highlight_card": ex["check"]["highlight_card"]},
                          "predict_channels": [{"key": k, "name": idx[k]["name"], "gender": idx[k].get("gender", "m")}
@@ -686,6 +716,8 @@ class Session:
             "station_check": {"required": self.require_station_check, "done": self.station_checked(),
                               "items": [{**i, "result": self.station_check.get(i["key"])} for i in self.check_items()]},
             "summary": self.summary(),
+            "extension": self.extension(),
+            "simple": self.simple,
             "glossary": content.glossary(),
             "station": _station_view(ex),
             "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,

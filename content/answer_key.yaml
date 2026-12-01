@@ -15,6 +15,7 @@ EX-01:
     - {any_of: [torque_nm, i_u_rms_a, i_v_rms_a, i_w_rms_a], window: [16, 22], label: מומנט או זרם אחרי}
   misconceptions: {H-FREQ: M-01, H-CMD: M-05, H-SUPPLY: M-06}
   conclusion: תדר נשאר 50 Hz, מומנט עלה מ־0.65 ל־1.55 N·m. תוספת עומס.
+  extension: {answer: 2.2, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s
   prep:
     intro: "הציגו את העמדה: ווסת שקובע תדר, מנוע, ציר ובלם. הסבירו שבהקלטה משהו ישתנה, ושהמשימה היא לגלות מה, רק מהמדידות. הזכירו שהמנטור שואל ולא עונה."
     expected:
@@ -44,7 +45,7 @@ EX-02:
 
 EX-03:
   leak_terms: [קריאה ישנה, המהירות קפואה, ערך קפוא, לא התעדכנה, לא מתעדכנת]  # the mentor may never write these
-  check_answer: 1  # index of the correct choice in the theory check question
+  check_answer: 0  # index of the correct choice in the theory check question
   cause: H-STALE
   evidence:
     - {any_of: [speed_rpm], window: [10, 18], quality: stale, label: מהירות בזמן הרמפה}   # the stale value itself is the evidence
@@ -89,6 +90,7 @@ EX-05:
     - {any_of: [speed_rpm], window: [40, 79], label: מהירות בהרצה השנייה}
   misconceptions: {H-SUPPLY: M-06, H-LOAD: M-04}
   conclusion: 717 מתוך 750 ו־1,467 מתוך 1,500. המהירות עוקבת אחרי התדר, והפרש של כ־33 סל״ד בשתי ההרצות באותו מומנט.
+  extension: {answer: 4.4, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s
   prep:
     intro: "הסבירו שהתרגיל כולל שתי הרצות ברצף בתדרים שונים. בקשו לחשב מהי מהירות השדה בכל תדר ולהשוות למהירות הציר."
     expected:
