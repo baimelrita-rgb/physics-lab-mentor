@@ -3,6 +3,7 @@ import { ApiError, api, authApi, teacherApi, type Me, type Card, type Detail, ty
 import { fmt } from "./Chart";
 import qrcode from "qrcode-generator";
 import { HomeLink } from "./HomeLink";
+import { exerciseName, mentorHelp, mentorLabel } from "./texts";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
   "סכנה בעמדה": ["#A12B2B", "#fff"], "פנייה רגישה": ["#A12B2B", "#fff"],
@@ -159,12 +160,7 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
           </span>
         )}
         {llm !== null && (
-          <span className={`t-llm ${llm ? "on" : ""} ${ai?.name === "simulated" ? "sim" : ""}`}
-            title={ai?.name === "claude" ? "המנטור והמחולל עובדים עם Claude"
-              : ai?.name === "simulated" ? "ספק AI מדומה: אותו ממשק כמו Claude, בלי מפתח API. מוסיפים ANTHROPIC_API_KEY ומפעילים מחדש כדי לעבור ל־Claude"
-              : "AI כבוי: המנטור משתמש בטקסטים המאושרים בלבד"}>
-            {ai?.name === "claude" ? `Claude: ${llm ? "פעיל" : "לא זמין"}` : ai?.name === "simulated" ? "AI: מדומה (עד שיתווסף מפתח)" : "AI: כבוי (טקסטים מאושרים)"}
-          </span>
+          <span className={`t-llm ${llm ? "on" : ""}`} title={mentorHelp(ai?.name)}>{mentorLabel(ai?.name, llm)}</span>
         )}
       </div>
       {me?.demo && (
@@ -247,7 +243,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
         <section className="panel t-lesson" aria-label="תרגיל פעיל">
           <div>
             <div className="muted sm">{L.closed ? "תרגיל" : "תרגיל פעיל"}</div>
-            <div className="t-ex">{L.exercise_id} · {L.title}: {L.subtitle}</div>
+            <div className="t-ex">{exerciseName(L.exercise_id)} · {L.title}: {L.subtitle}</div>
           </div>
           {!L.closed ? <>
             <div className="t-code">
@@ -337,7 +333,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
         <div className="t-row">
           <section className="panel t-section grow" aria-label="מחוון כיתתי">
             <div className="t-card-top">
-              <div className="t-h">מחוון כיתתי · {L.exercise_id} <span className="muted sm">(ציון מוצע, לאישור המורה)</span></div>
+              <div className="t-h">מחוון כיתתי · {exerciseName(L.exercise_id)} <span className="muted sm">(ציון מוצע, לאישור המורה)</span></div>
               {live.cards.some((c) => !c.confirmed) && (
                 <button className="secondary auto" onClick={async () => { const r = await teacherApi.confirmAll(lessonId); setLive(r); setReview(r.confirm_result ?? null); }}>
                   אשרו את כל ההצעות המלאות
@@ -362,7 +358,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               const max = Math.max(...live.misconceptions.map((x) => x.count));
               return (
                 <div key={m.id} className="t-mis">
-                  <div className="t-mis-row"><span>{m.id} · {m.label}</span><b>{m.count}</b></div>
+                  <div className="t-mis-row"><span>{m.label}</span><b>{m.count}</b></div>
                   <div className="t-bar"><div style={{ width: `${(m.count / max) * 100}%` }} /></div>
                 </div>
               );

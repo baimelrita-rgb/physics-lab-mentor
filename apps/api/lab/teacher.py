@@ -105,12 +105,12 @@ def alerts(s: Session) -> list[dict]:
     out = []
     for e in safety_events(s):
         unit = content.channel_index()[e["channel"]]["unit"]
-        where = "בהקלטה, חריגה מדומה" if s.recording.data_origin == "synthetic" else "בעמדה"
+        where = "בהקלטה" if s.recording.data_origin == "synthetic" else "בעמדה"
         verb = "מעל" if e["limit"] is not None and e["value"] >= e["limit"] else "מתחת ל־"
         out.append({"kind": "safety" if e["level"] == "stop" else "safety_warn",
-                    "title": f"בטיחות {e['rule']}" + ("" if e["level"] == "stop" else " · התקרבות לסף"),
+                    "title": f"בטיחות: {e['title']}" + ("" if e["level"] == "stop" else " · התקרבות לסף"),
                     "text": f"{s.label}: {CHANNEL_NAME(e['channel'])} {e['value']:g} {unit} {verb} {e['limit']:g} {unit}"
-                            f" ({where}, שנייה {e['t']}). ערך הסף מוצע וממתין לאישור תלם.",
+                            f" ({where}, שנייה {e['t']}). ערך הסף עוד לא אושר סופית.",
                     "suggest": ("בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. "
                                 "בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית.")})
     if s.hold:
@@ -164,7 +164,7 @@ def alerts(s: Session) -> list[dict]:
                     "text": f"{s.label} שאל שאלה שאינה קשורה לתרגיל. הוחזר לתרגיל.",
                     "suggest": "בדקו אם הקבוצה תקועה ומחפשת דרך לצאת מהמשימה."})
     for m in misconceptions_of(s)[-1:]:
-        out.append({"kind": "misconception", "title": f"תפיסה שגויה {m}",
+        out.append({"kind": "misconception", "title": "תפיסה שגויה",
                     "text": f"{s.label}: {MISCONCEPTIONS[m]}.",
                     "suggest": s.redirects.get(m, "")})
     return out

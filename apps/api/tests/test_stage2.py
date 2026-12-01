@@ -122,7 +122,7 @@ def test_safety_alert_first_and_hidden_from_student(recs):
     assert not [a for a in teacher.alerts(s) if a["kind"] == "safety"]   # second 10: not yet
     clock.t = 100
     al = teacher.alerts(s)
-    assert al[0]["kind"] == "safety" and "R-MOT" in al[0]["title"]
+    assert al[0]["kind"] == "safety" and al[0]["title"].startswith("בטיחות:") and "R-MOT" not in al[0]["title"]
     lesson = teacher.Lesson("EX-04"); lesson.session_ids = [s.id]
     assert teacher.live(lesson, {s.id: s})["cards"][0]["flag"] == "בטיחות"
     assert "R-MOT" not in json.dumps(s.student_view())

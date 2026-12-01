@@ -73,8 +73,8 @@ export function Monitor({ id }: { id: string }) {
           <div className="mon-rules">
             {m.rules.map((r) => (
               <div key={r.id} className="mon-rule" style={{ background: RS[r.state][1] }}>
-                <b>{r.id}</b> {r.title}
-                <div className="sm">{RS[r.state][0]} · <span className={r.status === "approved" ? "q-ok" : "q-stale"}>{r.status === "approved" ? "מאושר" : "ערך מוצע, ממתין לתלם"}</span></div>
+                {r.title}
+                <div className="sm">{RS[r.state][0]} · <span className={r.status === "approved" ? "q-ok" : "q-stale"}>{r.status === "approved" ? "מאושר" : "ערך מוצע, ממתין לאישור"}</span></div>
               </div>
             ))}
           </div>

@@ -34,7 +34,7 @@ export function ContentTab() {
               </span>
             </button>
           ))}
-          <a className="secondary auto link-btn ct-export" href="/api/teacher/content/export.yaml">ייצוא השינויים (YAML)</a>
+          <a className="secondary auto link-btn ct-export" href="/api/teacher/content/export.yaml">ייצוא קובץ שינויים (למנהל המערכת)</a>
           <p className="muted sm">השינויים נשמרים בשרת. כדי שייכנסו גם למאגר הקוד, מייצאים אותם ומעדכנים את תיקיית content.</p>
         </nav>
         {cur && <Editor key={cur} id={cur} onChanged={loadList} />}
@@ -89,7 +89,7 @@ function Generator({ onAdded }: { onAdded: (eid: string) => void }) {
                     <b>{l.cause_label}</b>
                     {l.used_by.length ? <span className="muted sm">בשימוש: {l.used_by.join(", ")}</span> : <span className="chip okc sm-chip">לא בשימוש</span>}
                   </div>
-                  <div className="muted sm">הקלטה <bdi dir="ltr">{l.id}</bdi> · {l.station}</div>
+                  <div className="muted sm">{l.station}</div>
                   <div className="gen-rec-actions">
                     <button className="primary" disabled={!!busy} onClick={() => run(l.id)}>{busy === l.id ? "יוצר…" : "יצירת תרגיל"}</button>
                     {mine.length > 0 && (
@@ -120,7 +120,7 @@ function ProposalCard({ p, onChange, onAdded }: { p: Proposal; onChange: () => v
     <section className={`panel t-section gen-prop ${p.ok ? "ok" : "bad"}`} aria-label={`הצעה ${p.title}`}>
       <div className="t-head-row">
         <div><div className="t-h">2 · ההצעה: {p.title}</div>
-          <div className="muted sm">מהקלטה <bdi dir="ltr">{p.label}</bdi> · נוסח ב־{p.provider === "claude" ? "Claude" : p.provider === "simulated" ? "AI מדומה" : p.provider} · {p.created.replace("T", " ").slice(0, 16)}</div></div>
+          <div className="muted sm">נוסח ב־{p.provider === "claude" ? "Claude" : "תשובות מאושרות"} · {p.created.replace("T", " ").slice(0, 16)}</div></div>
         <div className="ct-actions">
           <button className="secondary auto" onClick={async () => { await teacherApi.dropProposal(p.id); onChange(); }}>מחיקה</button>
           <button className="primary" disabled={!p.ok} title={p.ok ? "" : "יש בדיקה שלא עברה"}

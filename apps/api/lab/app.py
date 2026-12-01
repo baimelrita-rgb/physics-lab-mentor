@@ -772,7 +772,7 @@ def prep_stations(user: str = Depends(require_teacher)):
         if not _sees_station(user, k):
             continue
         out.append({"id": k, "name": f"עמדה חיה {k}", "mode": "live", "status": "מחוברת" if v.connected else "מנותקת",
-                    "components": [], "usable": False, "reason": "תרגול על נתונים חיים ייפתח אחרי אישור מפת הרגיסטרים של תלם"})
+                    "components": [], "usable": False, "reason": "תרגול על נתונים חיים ייפתח אחרי שהחיבור לעמדה יאושר"})
     return out
 
 

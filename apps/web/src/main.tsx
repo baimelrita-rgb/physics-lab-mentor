@@ -39,7 +39,7 @@ function Home() {
   return (
     <div className="picker">
       <h1>מנטור מעבדה · עמדה 1</h1>
-      <p className="muted">גרסת הדגמה על נתונים סינתטיים.</p>
+      <p className="muted">גרסת הדגמה: העמדה פועלת על הקלטות.</p>
       <div className="picker-list">
         <a className="picker-item" href="/teacher"><b>מסך מורה</b><span>פתיחת שיעור ומעקב חי אחרי העמדות</span></a>
         <a className="picker-item" href="/join"><b>הצטרפות לעמדה</b><span>הקלדת קוד השיעור שהמורה פתח</span></a>

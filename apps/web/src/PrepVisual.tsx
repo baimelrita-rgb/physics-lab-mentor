@@ -175,9 +175,9 @@ export function EnvelopeCheck({ p }: { p: Preview }) {
     <div className="env">
       {p.setup.envelope.map((r) => (
         <div key={r.id} className={`env-tile ${L[r.level][1]}`}>
-          <div className="sm"><b dir="ltr">{r.id}</b> {r.title}</div>
+          <div className="sm">{r.title}</div>
           <div className="env-state">{L[r.level][0]}{r.value !== null && <span className="env-num">שיא <bdi dir="ltr">{fmt(r.value)}</bdi> מול סף <bdi dir="ltr">{fmt(r.limit ?? 0)}</bdi></span>}</div>
-          <div className="muted sm">{r.status === "approved" ? "סף מאושר" : "סף מוצע, ממתין לתלם"}</div>
+          <div className="muted sm">{r.status === "approved" ? "סף מאושר" : "סף מוצע, ממתין לאישור"}</div>
         </div>
       ))}
     </div>
