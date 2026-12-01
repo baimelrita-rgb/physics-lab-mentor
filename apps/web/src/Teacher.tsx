@@ -16,7 +16,7 @@ const ALERT_STYLE: Record<string, [string, string]> = {
   hand: ["#E4ECFA", "#1E4FA8"],
   stuck: ["#FDECEC", "#A12B2B"], hint3: ["#FFF1E0", "#9A4A06"], misconception: ["#F3F5F8", "#3A4450"],
   offtopic: ["#F3F5F8", "#3A4450"], safety: ["#FDECEC", "#A12B2B"], safety_warn: ["#FFF1E0", "#9A4A06"],
-  hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], struggling: ["#FFF1E0", "#9A4A06"], duplicate_member: ["#FFF1E0", "#9A4A06"],
+  hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], struggling: ["#FFF1E0", "#9A4A06"], moved: ["#E4ECFA", "#1E4FA8"], duplicate_member: ["#FFF1E0", "#9A4A06"],
 };
 const shade = (v: number | null): [string, string] =>
   v === 2 ? ["#DCEFDD", "#2E6B31"] : v === 1 ? ["#FFF1D6", "#8A5A00"] : v === 0 ? ["#F3F5F8", "#5A6573"] : ["#fff", "#5F6B78"];
@@ -29,6 +29,9 @@ export function TeacherHome() {
   useEffect(() => { teacherApi.exercises().then(setItems); teacherApi.lessons().then(setLessons); }, []);
   const [quick, setQuick] = useState<TeacherExercise | null>(null);
   const [quickClass, setQuickClass] = useState("");
+  const [noClass, setNoClass] = useState(false);
+  // Round 2, 4.2: the class of the teacher's last lesson is chosen in advance, so a lesson is not saved "without a class" by mistake.
+  const lastClass = [...lessons].reverse().find((l) => l.class_name)?.class_name ?? "";
   const [classNames, setClassNames] = useState<string[]>([]);
   useEffect(() => { teacherApi.classes().then((x) => setClassNames(x.map((c: { name: string }) => c.name))).catch(() => {}); }, []);
   const start = async () => {
@@ -95,7 +98,7 @@ export function TeacherHome() {
             {(all ? list : list.slice(0, 8)).map((l) => (
               <div key={l.id} className="picker-item">
                 <div><b>{l.number} · {l.title}</b>
-                  <div className="muted sm">{meta(l)} · קוד <span dir="ltr">{l.code}</span> · הצטרפו {l.joined}{l.class_name ? ` מתוך ${l.stations}` : ""}</div></div>
+                  <div className="muted sm">{meta(l)} · קוד <span dir="ltr">{l.code}</span> · הצטרפו {l.joined}{l.class_name ? ` מתוך ${l.stations}` : ""}{l.has_note ? " · 📝 יש פתק" : ""}</div></div>
                 {l.planned
                   ? <button className="primary lesson-go" onClick={() => open(l.id)}>פתיחת השיעור</button>
                   : <a className="secondary auto lesson-go link-btn" href={`/teacher/${l.id}`}>{l.closed ? "לסיכום" : "לשיעור החי"}</a>}
@@ -109,7 +112,7 @@ export function TeacherHome() {
           <p className="muted">פתיחת שיעור עם ברירות המחדל: 3 רמזים, שאלה פתוחה, ללא ניכוי. המערכת תיצור קוד שיעור, והעמדות יצטרפו איתו.</p>
           <div className="picker-list">
             {items.map((e) => (
-              <button key={e.id} className="picker-item" disabled={!e.available} onClick={() => { setQuick(e); setQuickClass(""); }}>
+              <button key={e.id} className="picker-item" disabled={!e.available} onClick={() => { setQuick(e); setQuickClass(lastClass || (classNames.length === 1 ? classNames[0] : "")); setNoClass(false); }}>
                 <b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
                 <span className={`chip ${e.status === "approved" ? "okc" : "draft"}`}>{e.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}</span>
               </button>
@@ -128,12 +131,19 @@ export function TeacherHome() {
             {quick.status === "draft" && <div className="note warn">התוכן של התרגיל הזה עדיין טיוטה וממתין לאישור. אפשר להשתמש בו, אבל כדאי לקרוא אותו קודם.</div>}
             <div className="sm"><a href={`/teacher/prep`}>צריכים להגדיר רמזים וציון? האשף המלא</a> · <a href={`/api/teacher/prep/${quick.id}/sheet`} target="_blank" rel="noopener">דף הכנה להדפסה</a></div>
             {classNames.length > 0 && (
-              <div className="chips" role="group" aria-label="כיתה">
-                {classNames.map((c) => <button key={c} type="button" className={`chip-btn sm ${quickClass === c ? "sel" : ""}`} aria-pressed={quickClass === c} onClick={() => setQuickClass(quickClass === c ? "" : c)}>{c}</button>)}
+              <div className="stack">
+                <b className="sm">איזו כיתה?</b>
+                <div className="chips" role="group" aria-label="כיתה">
+                  {classNames.map((c) => <button key={c} type="button" className={`chip-btn sm ${quickClass === c ? "sel" : ""}`} aria-pressed={quickClass === c}
+                    onClick={() => { setQuickClass(c); setNoClass(false); }}>{quickClass === c ? "✓ " : ""}{c}</button>)}
+                  <button type="button" className={`chip-btn sm ${noClass ? "sel" : ""}`} aria-pressed={noClass} onClick={() => { setQuickClass(""); setNoClass(true); }}>{noClass ? "✓ " : ""}בלי כיתה</button>
+                </div>
               </div>
             )}
+            {live.length > 0 && <div className="note warn sm">יש כבר שיעור חי (קוד <span dir="ltr">{live[0].code}</span>). השיעור החדש ייפתח בנוסף אליו.</div>}
             <div className="muted sm">3 רמזים, שאלה פתוחה, ללא ניכוי, תדריך בטיחות ובדיקת עמדה לקבוצות.</div>
-            <button className="primary big" onClick={start}>פתיחת שיעור</button>
+            <button className="primary big" disabled={classNames.length > 0 && !quickClass && !noClass} onClick={start}>
+              {classNames.length > 0 && !quickClass && !noClass ? "בחרו כיתה כדי לפתוח" : "פתיחת שיעור"}</button>
           </section>
         </div>
       )}
@@ -233,6 +243,11 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
   const [open, setOpen] = useState<string | null>(null);
   const [projector, setProjector] = useState(false);
   const [review, setReview] = useState<Live["confirm_result"] | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  useEffect(() => { authApi.me().then(setMe).catch(() => {}); }, []);
+  const sub = me?.role === "substitute";              // round 2, 4.1: a substitute runs the lesson, not the grades
   const refresh = useCallback(async () => { try { setLive(await teacherApi.live(lessonId)); } catch { /* keep */ } }, [lessonId]);
   useEffect(() => { refresh(); const h = setInterval(refresh, 1000); return () => clearInterval(h); }, [refresh]);
   if (!live) return <div className="loading">טוען…</div>;
@@ -298,20 +313,36 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               title="מסך להקרנה לכיתה: קוד הצטרפות והתקדמות בלי שמות ובלי תשובות">מצב מקרן</button>}
             {!L.closed && <>
               <button className="secondary auto" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "pause"))}>השהה את כולם</button>
-              <button className="primary" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "resume"))}>המשך לכולם</button>
+              {live.cards.some((c) => c.paused) && <button className="primary" onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "resume"))}>המשך לכולם</button>}
+              <button className="secondary auto" disabled={!!L.warned} title="הודעה לכל הטאבלטים: נשארו 5 דקות"
+                onClick={async () => setLive(await teacherApi.lessonAction(lessonId, "warn5"))}>{L.warned ? "נשלח: עוד 5 דקות ✓" : "עוד 5 דקות"}</button>
             </>}
-            <details className="t-exp">
+            <button className="secondary auto" aria-expanded={noteOpen} onClick={() => setNoteOpen(!noteOpen)}>{L.note ? "פתק למורה ✓" : "פתק למורה"}</button>
+            {!sub && <details className="t-exp">
               <summary className="secondary auto">ייצוא ציונים</summary>
               <div className="t-exp-pop">
                 <a className="t-export" href={`/api/teacher/lessons/${lessonId}/export.csv?by=student`}>לפי תלמיד<span className="muted sm"> · שורה לכל תלמיד, מוכן ליומן ציונים</span></a>
                 <a className="t-export" href={`/api/teacher/lessons/${lessonId}/export.csv?by=group`}>לפי קבוצה<span className="muted sm"> · כל ההיבטים וההערות</span></a>
               </div>
-            </details>
-            {!L.closed && <button className="secondary auto t-end" onClick={async () => {
-              if (confirm(`לסיים את השיעור? קבוצות חדשות לא יוכלו להצטרף. ${live.working ? `${live.working} קבוצות עדיין עובדות, והן יוכלו לסיים את התרגיל.` : "כל הקבוצות סיימו."}`)) setLive(await teacherApi.lessonAction(lessonId, "close"));
-            }}>סיום שיעור</button>}
+            </details>}
+            {!L.closed && <button className="secondary auto t-end" onClick={() => setEnding(true)}>סיום שיעור</button>}
           </div>
+          {noteOpen && !L.closed && <HandoffNote live={live} />}
         </section>
+        {ending && !L.closed && (
+          <div className="s2-modal-bg" role="dialog" aria-modal="true" aria-labelledby="end-h" onClick={() => setEnding(false)}>
+            <div className="s2-modal" onClick={(e) => e.stopPropagation()}>
+              <h2 id="end-h">לסיים את השיעור?</h2>
+              <p>קבוצות חדשות לא יוכלו להצטרף. {live.working ? `${live.working === 1 ? "קבוצה אחת עדיין עובדת" : `${live.working} קבוצות עדיין עובדות`}.` : "כל הקבוצות סיימו."}</p>
+              <div className="s2-modal-actions">
+                <button className="secondary auto" onClick={() => setEnding(false)}>ביטול</button>
+                {!!live.working && <button className="secondary auto" onClick={async () => { setLive(await teacherApi.lessonAction(lessonId, "close")); setEnding(false); }}>לסיים, והקבוצות יסיימו את התרגיל</button>}
+                <button className="primary" onClick={async () => { setLive(await teacherApi.lessonAction(lessonId, live.working ? "close_all" : "close")); setEnding(false); }}>
+                  {live.working ? "לסיים ולעצור את כל הקבוצות" : "לסיים"}</button>
+              </div>
+            </div>
+          </div>
+        )}
         {L.closed && <LessonSummary live={live} />}
 
         {live.pace_limit >= 0 && !L.closed && (
@@ -349,7 +380,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               </div>
             )}
             <div className="t-cards">
-              {live.cards.map((c) => <StationCard key={c.id} c={c} onOpen={() => setOpen(c.id)} refresh={refresh} />)}
+              {live.cards.map((c) => <StationCard key={c.id} c={c} closed={L.closed} onOpen={() => setOpen(c.id)} refresh={refresh} />)}
             </div>
           </section>
           <aside className="panel t-alerts" aria-label="התראות">
@@ -405,7 +436,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
         </div>
       </div>
       {open && <DetailDrawer sid={open} onClose={() => setOpen(null)} refresh={refresh}
-        onSnapshot={L.closed ? undefined : async (text) => setLive(await teacherApi.addSnapshot(lessonId, open, text))} />}
+        onSnapshot={L.closed ? undefined : async (text, attempt) => setLive(await teacherApi.addSnapshot(lessonId, open, text, attempt))} />}
     </div>
   );
 }
@@ -449,9 +480,11 @@ function LessonSummary({ live }: { live: Live }) {
   );
 }
 
-function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refresh: () => void }) {
+function StationCard({ c, closed, onOpen, refresh }: { c: Card; closed?: boolean; onOpen: () => void; refresh: () => void }) {
   const [err, setErr] = useState<string | null>(null);
-  const [hintOpen, setHintOpen] = useState(false);
+  const [mode, setMode] = useState<"hint" | "message" | null>(null);
+  const hintOpen = mode !== null;
+  const setHintOpen = (on: boolean) => setMode(on ? "hint" : null);
   const [own, setOwn] = useState("");
   const run = async (p: Promise<unknown>) => { try { await p; setErr(null); refresh(); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); } };
   const border = c.urgency <= -2 ? "#A12B2B" : c.urgency === -1 ? "#1E4FA8" : c.urgency === 0 ? "#D46A6A" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
@@ -459,7 +492,7 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
     <article className="t-card" style={{ borderColor: border, borderWidth: c.urgency < 2 ? (c.urgency < 0 ? 3 : 2) : 1 }}>
       <div className="t-card-top"><b>{c.label}</b><span className="muted sm">{c.paused ? "מושהה" : `שלב ${(c.phase ?? 0) + 1} מתוך 5 · ${c.phase_label ?? c.stage}`}</span></div>
       {!!c.member_names?.length && <div className="t-members sm">{c.member_names.join(" · ")}</div>}
-      <div className="t-card-stage"><span className="t-stage">{c.stage}</span><span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span></div>
+      <div className="t-card-stage"><span className="t-stage">{c.stage}</span>{!closed && !c.finished && <span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span>}</div>
       <div className="sm">השערה אחרונה: <b>{c.hypothesis_label ?? "—"}</b></div>
       <div className="t-card-top sm muted">
         <span>רמזים: {c.hints_used} מתוך {c.quota}{!!(c.questions?.definition || c.questions?.confusion) && <> · <span className="t-info-tag" title="שאלות הבנה: ביקשו הגדרה של מונח או כתבו שלא הבינו">שאלות הבנה {(c.questions?.definition ?? 0) + (c.questions?.confusion ?? 0)}</span></>}</span>
@@ -467,20 +500,21 @@ function StationCard({ c, onOpen, refresh }: { c: Card; onOpen: () => void; refr
       </div>
       <div className="t-card-actions">
         <button onClick={onOpen}>פתח יומן</button>
-        <button onClick={() => setHintOpen(!hintOpen)} aria-expanded={hintOpen}>{c.can_hint ? "תן רמז" : "הודעה"}</button>
-        <button onClick={() => run(teacherApi.action(c.id, c.paused ? "resume" : "pause", undefined, c.label))}>{c.paused ? "המשך" : "השהה"}</button>
+        {!closed && c.can_hint && <button onClick={() => setMode(mode === "hint" ? null : "hint")} aria-expanded={mode === "hint"}>שליחת רמז</button>}
+        {!closed && <button onClick={() => setMode(mode === "message" ? null : "message")} aria-expanded={mode === "message"}>הודעה</button>}
+        {!closed && <button onClick={() => run(teacherApi.action(c.id, c.paused ? "resume" : "pause", undefined, c.label))}>{c.paused ? "המשך" : "השהה"}</button>}
       </div>
       {hintOpen && (
         <div className="t-hint-panel">
-          {c.can_hint && (c.next_hint
+          {mode === "hint" && c.can_hint && (c.next_hint
             ? <div className="sm"><span className="muted">רמז {c.hints_used + 1} מתוך {c.hints_total}:</span> {c.next_hint}</div>
             : <div className="sm muted">הקבוצה קיבלה את כל רמזי הסולם. אפשר לכתוב רמז משלכם.</div>)}
           <textarea rows={2} maxLength={200} value={own} onChange={(e) => setOwn(e.target.value)}
-                    placeholder={c.can_hint ? "או כתבו רמז במילים שלכם (לא חובה)" : "הודעה לקבוצה (הרמזים נפתחים משלב ההשערה)"} />
+                    placeholder={mode === "hint" ? "או כתבו רמז במילים שלכם (לא חובה)" : "הודעה לקבוצה. היא מופיעה בטאבלט ולא נספרת כרמז."} />
           <div className="t-hint-actions">
-            <button className="primary" disabled={!own.trim() && !(c.can_hint && c.next_hint)}
-                    onClick={async () => { await run(teacherApi.action(c.id, "hint", own.trim(), c.label)); setOwn(""); setHintOpen(false); }}>
-              שלחו ל{c.label}
+            <button className="primary" disabled={!own.trim() && !(mode === "hint" && c.next_hint)}
+                    onClick={async () => { await run(teacherApi.action(c.id, mode === "hint" ? "hint" : "message", own.trim(), c.label)); setOwn(""); setHintOpen(false); }}>
+              שליחה: {c.label}
             </button>
             <button onClick={() => { setHintOpen(false); setOwn(""); }}>ביטול</button>
           </div>
@@ -501,7 +535,32 @@ const EVENT_LABEL: Record<string, string> = {
   "channel.closed": "סגירת ערוץ", "contradiction.seen": "סתירה בין ציפייה למדידה", "contradiction.kept": "השאירו את ההשערה", "reading.saved": "קריאה נשמרה", "hint.given": "רמז",
   "reason.evaluated": "נימוק", "exit.answered": "שאלת יציאה", "teacher.paused": "השהיה",
   "teacher.resumed": "המשך", "teacher.message": "הודעת מורה", "student.asked": "שאלה למנטור", "teacher.scored": "ציון אושר",
+  "student.safety_ack": "אישרו את כללי הבטיחות", "student.station_check": "בדיקת עמדה", "student.theory_missed": "עברו את שאלת ההבנה אחרי שתי טעויות",
+  "student.hand_raised": "ביקשו את המורה", "student.hand_lowered": "ביטלו את הבקשה למורה", "student.hazard": "סכנה בעמדה",
+  "student.concern": "פנייה שהמורה צריך/ה לראות", "student.resumed": "המשיכו מטאבלט", "teacher.hand_done": "המורה טיפל/ה בבקשה",
+  "teacher.hold_released": "המורה שחרר/ה את העצירה", "teacher.concern_done": "המורה טיפל/ה בפנייה", "teacher.grade_locked": "הציון ננעל",
+  "teacher.members": "עודכנו תלמידי הקבוצה", "teacher.merged": "אוחדה עם קבוצה אחרת", "teacher.merged_from": "קבוצה אחרת אוחדה לכאן",
+  "teacher.pace": "עצירה לדיון", "teacher.released_device": "העבודה הועברה לטאבלט אחר", "teacher.simple": "תצוגה פשוטה",
+  "exit.asked_to_explain": "התבקשו להסביר את תשובת היציאה", "extension.answered": "שאלת הרחבה", "reflection.written": "נכתב הסיכום האישי",
 };
+const DIR_WORD: Record<string, string> = { up: "עלייה", down: "ירידה", same: "ללא שינוי", unsure: "לא בטוחים" };
+
+function RenameGroup({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(d.label);
+  const [err, setErr] = useState("");
+  if (!open) return <button className="link-like sm" onClick={() => { setName(d.label); setOpen(true); }}>שינוי שם הקבוצה</button>;
+  return (
+    <div className="t-msg">
+      <input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} aria-label="שם חדש לקבוצה" />
+      <button className="primary" disabled={!name.trim()} onClick={async () => {
+        try { onSaved(await teacherApi.rename(d.id, name)); setOpen(false); setErr(""); } catch { setErr("השם לא מתאים. נסו שם אחר."); }
+      }}>שמירה</button>
+      <button className="secondary auto" onClick={() => setOpen(false)}>ביטול</button>
+      {err && <span className="note warn sm">{err}</span>}
+    </div>
+  );
+}
 
 function MembersEditor({ d, onSaved }: { d: Detail; onSaved: () => void }) {
   const [sel, setSel] = useState<string[]>(d.members);
@@ -513,15 +572,23 @@ function MembersEditor({ d, onSaved }: { d: Detail; onSaved: () => void }) {
       <div className="t-card-top"><span className="muted sm">תלמידי הקבוצה</span>
         {!saved && <button className="secondary auto sm-btn" onClick={async () => { await teacherApi.setMembers(d.id, sel); setSaved(true); onSaved(); }}>שמירה</button>}</div>
       <div className="chips">
-        {d.roster.map((r) => (
-          <button key={r.id} className={`chip-btn sm ${sel.includes(r.id) ? "sel" : ""}`} onClick={() => toggle(r.id)} aria-pressed={sel.includes(r.id)}>{r.name}</button>
+        {d.roster.filter((r) => sel.includes(r.id)).map((r) => (
+          <button key={r.id} className="chip-btn sm sel" onClick={() => toggle(r.id)} aria-label={`הסרת ${r.name} מהקבוצה`}>{r.name} ×</button>
         ))}
+        {!sel.length && <span className="muted sm">עוד לא נבחרו תלמידים.</span>}
       </div>
+      <details className="t-add-members"><summary className="muted sm">+ הוספת תלמיד לקבוצה</summary>
+        <div className="chips">
+          {d.roster.filter((r) => !sel.includes(r.id)).map((r) => (
+            <button key={r.id} className="chip-btn sm" onClick={() => toggle(r.id)}>{r.name}</button>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
 
-function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onClose: () => void; refresh: () => void; onSnapshot?: (text: string) => void }) {
+function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onClose: () => void; refresh: () => void; onSnapshot?: (text: string, attempt?: number) => void }) {
   const [snapped, setSnapped] = useState<string[]>([]);
   const [d, setD] = useState<Detail | null>(null);
   const [msg, setMsg] = useState("");
@@ -531,13 +598,16 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
     <div className="t-drawer-bg" onClick={onClose}>
       <aside className="t-drawer" onClick={(e) => e.stopPropagation()} aria-label="פירוט עמדה">
         <div className="t-card-top"><div className="t-h">{d.label} · {d.stage}</div><button className="x big" onClick={onClose} aria-label="סגור">×</button></div>
+        <RenameGroup d={d} onSaved={(nd) => { setD(nd); refresh(); }} />
         {/* Hidden until clicked: teachers project this screen (UI plan, item 3). */}
-        <details className="box t-key"><summary className="muted sm">מסקנה מצופה (למורה בלבד) · לחצו להצגה</summary><div>{d.expected.cause_label}. {d.expected.conclusion}</div></details>
+        {d.expected && <details className="box t-key"><summary className="muted sm">מסקנה מצופה (למורה בלבד) · לחצו להצגה</summary><div>{d.expected.cause_label}. {d.expected.conclusion}</div></details>}
 
         {d.roster.length > 0 && <MembersEditor d={d} onSaved={refresh} />}
 
-        <ScoreEditor d={d} onSaved={(nd) => { setD(nd); refresh(); }} />
-        <GroupAssist key={d.id} load={() => teacherApi.assist(d.id)} />
+        {d.substitute ? <div className="note sm">ציונים והערכה נשארים למורה הקבועה. אפשר להשאיר לה פתק מהמסך הראשי.</div> : <>
+          <ScoreEditor d={d} onSaved={(nd) => { setD(nd); refresh(); }} />
+          <GroupAssist key={d.id} load={() => teacherApi.assist(d.id)} />
+        </>}
 
         <div className="t-h sm2">עבודת התלמידים</div>
         <div className="sm">תחזית: {d.prediction ? Object.entries(d.prediction.directions).map(([k, v]) => `${k} ${v === "up" ? "↑" : v === "down" ? "↓" : "="}`).join(" · ") + (d.prediction.text ? ` · ״${d.prediction.text}״` : "") : "—"}</div>
@@ -545,11 +615,12 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
         <div className="sm">קריאות: {d.readings.length ? d.readings.map((r) => `${r.name} ${r.value === null ? "חסר" : fmt(r.value)} (שנייה ${r.t})`).join(" · ") : "—"}</div>
         {d.attempts.map((a, i) => (
           <div key={i} className={`note ${a.passed ? "ok" : "warn"} sm t-attempt`}>
-            <span>נימוק {i + 1}: ״{a.text || "—"}״ · {a.outcome}{a.misconception ? ` (${a.misconception})` : ""}{a.missing.length ? ` · חסר: ${a.missing.join(", ")}` : ""}</span>
+            <span>נימוק {i + 1}: ״{a.text || "—"}״ · {a.outcome_label ?? a.outcome}{a.misconception_label ? ` (${a.misconception_label})` : ""}
+              {a.hypothesis_label ? ` · השערה: ${a.hypothesis_label}` : ""}{a.missing.length ? ` · חסר: ${a.missing.join(", ")}` : ""}</span>
             {onSnapshot && a.text && (
-              <button className="secondary auto sm-btn" disabled={snapped.includes(a.text)}
-                      onClick={() => { onSnapshot(a.text); setSnapped([...snapped, a.text]); }}>
-                {snapped.includes(a.text) ? "נוסף לדיון ✓" : "לדיון בכיתה"}
+              <button className="secondary auto sm-btn" disabled={snapped.includes(String(i))}
+                      onClick={() => { onSnapshot(a.text, i); setSnapped([...snapped, String(i)]); }}>
+                {snapped.includes(String(i)) ? "נוסף לדיון ✓" : "לדיון בכיתה"}
               </button>
             )}
           </div>
@@ -611,7 +682,7 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
         <div className="t-h sm2">ציר זמן</div>
         <ol className="t-timeline">
           {d.timeline.map((e, i) => (
-            <li key={i}><span className="muted" dir="ltr">{mmss(e.t)}</span> {EVENT_LABEL[e.type] ?? e.type}{describe(e)}</li>
+            <li key={i}><span className="muted" dir="ltr">{mmss(Number(e.at_s ?? 0))}</span> {EVENT_LABEL[e.type] ?? "פעולה"}{describe(e)}</li>
           ))}
         </ol>
       </aside>
@@ -687,9 +758,9 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
           <tr key={a}>
             <td>{a}<div className="muted sm">הצעת המערכת: {d.rubric[i] ?? "—"}{d.rubric_why?.[i] ? ` · ${d.rubric_why[i]}` : ""}</div></td>
             <td>
-              <div className="chips">
+              <div className="t-score-row" role="group" aria-label={`ציון ל${a}`}>
                 {[0, 1, 2].map((v) => (
-                  <button key={v} disabled={locked} className={`chip-btn sm ${scores[i] === v ? "sel" : ""}`}
+                  <button key={v} disabled={locked} aria-label={`${a}: ${v}`} aria-pressed={scores[i] === v} className={`chip-btn sm ${scores[i] === v ? "sel" : ""}`}
                           onClick={() => { const n = [...scores]; n[i] = v; setScores(n); setSaved(false); }}>{v}</button>
                 ))}
               </div>
@@ -718,13 +789,16 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
 
 function describe(e: Record<string, unknown>): string {
   if (e.type === "state.changed") return ` → ${e.to}`;
-  if (e.type === "channel.opened") return `: ${e.channel} (ציפייה: ${e.expectation ?? "—"})`;
-  if (e.type === "reading.saved") return `: ${e.name} ${e.value ?? "חסר"} ש׳${e.t}`;
+  if (e.type === "channel.opened") return `: ${e.channel}${e.expectation ? ` (ציפו ל${DIR_WORD[String(e.expectation)] ?? "—"})` : ""}`;
+  if (e.type === "reading.saved") return `: ${e.name} ${e.value ?? "חסר"} (שנייה ${e.t} בהקלטה)`;
   if (e.type === "hint.given") return ` ${e.level}${e.by === "teacher" ? " (מהמורה)" : ""}`;
-  if (e.type === "hypothesis.chosen") return `: ${e.code}${e.after_contradiction ? " (אחרי סתירה)" : ""}`;
-  if (e.type === "contradiction.seen") { const d: Record<string, string> = { up: "עלייה", down: "ירידה", same: "ללא שינוי" }; return `: ${e.name} · ציפו ל${d[String(e.expected)] ?? e.expected}, נמדד: ${d[String(e.actual)] ?? e.actual}`; }
-  if (e.type === "reason.evaluated") return `: ${e.outcome}`;
+  if (e.type === "hypothesis.chosen") return `: ${e.code_label ?? ""}${e.after_contradiction ? " (אחרי סתירה)" : ""}`;
+  if (e.type === "contradiction.seen") return `: ${e.name} · ציפו ל${DIR_WORD[String(e.expected)] ?? e.expected}, נמדד: ${DIR_WORD[String(e.actual)] ?? e.actual}`;
+  if (e.type === "reason.evaluated") return `: ${e.outcome_label ?? ""}`;
   if (e.type === "teacher.message") return `: ״${e.text}״`;
+  if (e.type === "student.station_check") return `: ${e.result === "bad" ? "לא תואם" : e.result === "ok" ? "תואם" : "בוטל"}`;
+  if (e.type === "student.asked") return `: ״${e.q}״`;
+  if (e.type === "student.hand_raised" && e.reason) return `: ${e.reason}`;
   return "";
 }
 
@@ -793,7 +867,7 @@ function Projector({ live, joinUrl, onClose, onRemove }: { live: Live; joinUrl: 
       </div>
       </>}
       {live.pace_limit >= 0 && <div className="proj-paused">עוצרים אחרי שלב {live.steps[live.pace_limit]} לדיון</div>}
-      {live.cards.some((c) => c.paused) && <div className="proj-paused">העבודה מושהית. המתינו להוראות.</div>}
+      {live.cards.length > 0 && live.cards.every((c) => c.paused || c.finished) && live.cards.some((c) => c.paused) && <div className="proj-paused">העבודה מושהית. המתינו להוראות.</div>}
     </div>
   );
 }

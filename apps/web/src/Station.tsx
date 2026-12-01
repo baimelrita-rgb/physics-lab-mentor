@@ -201,8 +201,8 @@ export function Station({ id }: { id: string }) {
 
   if (foreign) return (
     <div className="loading foreign">
-      <b>העמדה הזו פתוחה בטאבלט אחר.</b>
-      <span>כל קבוצה עובדת מהטאבלט שבו הצטרפה. כדי לעבור לטאבלט הזה, בקשו מהמורה ״העבר לטאבלט אחר״ ורעננו את הדף.</span>
+      <b>העבודה של הקבוצה עברה לטאבלט אחר.</b>
+      <span>כל קבוצה עובדת מטאבלט אחד. אם זו טעות, קראו למורה: אפשר להעביר את העבודה בחזרה לטאבלט הזה.</span>
     </div>
   );
   if (!v) return <div className="loading">טוען…</div>;
@@ -213,6 +213,23 @@ export function Station({ id }: { id: string }) {
       <h1 id="hold-title">עצרו</h1>
       <p>הרחיקו ידיים מהעמדה ואל תגעו בה.</p>
       <p>המורה קיבל/ה הודעה ובדרך אליכם. העבודה תמשיך אחרי שהמורה יבדוק את העמדה.</p>
+    </div>
+  );
+
+  if (v.merged_into) return (
+    <div className="hold-screen ended" role="status">
+      <div className="hold-sign" aria-hidden="true">⇄</div>
+      <h1>אוחדתם עם {v.merged_into.label}</h1>
+      <p>המורה איחד/ה את הקבוצה שלכם עם ״{v.merged_into.label}״. ממשיכים לעבוד יחד בטאבלט של ״{v.merged_into.label}״.</p>
+    </div>
+  );
+
+  if (v.stopped) return (
+    <div className="hold-screen ended" role="status">
+      <div className="hold-sign" aria-hidden="true">✓</div>
+      <h1>השיעור הסתיים</h1>
+      <p>המורה סיים/ה את השיעור. העבודה שלכם נשמרה, ותודה על העבודה!</p>
+      <p>אפשר להניח את הטאבלט.</p>
     </div>
   );
 
@@ -235,7 +252,6 @@ export function Station({ id }: { id: string }) {
           {v.practice && <HomeLink />}
           <b>{v.station?.title ?? "עמדה"}</b>
           <span>{v.label} · {v.exercise.number}</span>
-          {v.exercise.status === "draft" && <span className="chip draft">תוכן טיוטה</span>}
         </div>
         <nav aria-label="שלבי התרגיל" className="s2-phases">
           {PHASES.map((name, i) => (
@@ -336,7 +352,7 @@ function ProblemDialog({ v, act, onClose }: { v: View; act: Act; onClose: () => 
 }
 
 function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thinking: boolean }) {
-  const hintsLeft = v.hints.quota - v.hints.used;
+  const hintsLeft = v.hints.left ?? v.hints.quota - v.hints.used;
   const [problem, setProblem] = useState(false);
   return (
     <aside className="s2-aside" aria-label="מנטור ועזרה">
@@ -349,6 +365,7 @@ function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thin
             {v.mentor_reply.chips.map((c) => <button key={c} type="button" className="s2-chip" onClick={() => act(api.ask(v.id, c), true)}>{c}</button>)}
           </div>
         )}
+        {v.lesson_closed && v.state !== "CLOSED" && <div className="note teacher"><div className="muted sm">מהמורה</div>השיעור הסתיים. אפשר לסיים את השלב שאתם בו.</div>}
         {v.note_from_teacher && <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>}
         {v.hints.given.map((h, i) => (
           <div key={i} className="hint"><span className="badge">רמז {i + 1}{v.hints.sources[i] === "teacher" ? " · מהמורה" : ""}</span><p>{h}</p>

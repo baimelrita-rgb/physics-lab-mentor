@@ -69,7 +69,9 @@ function Join() {
     try { const s = await api.join(code, label, members, resume); location.href = `/station/${s.id}`; }
     catch (e) {
       if (e instanceof ApiError && e.detail?.code === "GROUP_EXISTS") { setAgain({ label: e.detail.label, stage: e.detail.stage }); return; }
-      setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה." : "שגיאה בהצטרפות");
+      setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה."
+        : e instanceof ApiError && e.message === "choose another name" ? "השם הזה לא מתאים לשיעור. בחרו שם אחר לקבוצה."
+        : "שגיאה בהצטרפות");
     }
   };
   return (
@@ -102,11 +104,11 @@ function Join() {
               <span>קבוצה בשם ״{again.label}״ כבר עובדת בשיעור הזה, בשלב {again.stage}. להמשיך מאיפה שעצרתם?</span>
               <div className="s2-pair">
                 <button className="primary" onClick={() => go(true)}>כן, להמשיך</button>
-                <button className="secondary auto" onClick={() => { setAgain(null); setLabel(""); }}>לא, זו קבוצה אחרת</button>
+                <button className="secondary auto" onClick={() => { setAgain(null); setLabel(""); setError("בחרו לקבוצה שלכם שם אחר, למשל עם מספר: ״קבוצה 5״."); document.getElementById("label")?.focus(); }}>לא, זו קבוצה אחרת</button>
               </div>
             </div>
           )}
-          {error && <div className="note warn">{error}</div>}
+          {error && <div className="note warn" role="alert">{error}</div>}
         </div>
       </div>
     </div>

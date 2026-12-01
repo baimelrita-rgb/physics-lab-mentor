@@ -988,3 +988,7 @@ a.secondary.link-btn { color: var(--text); }
 .s2-go-btn { min-height: 48px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font: inherit; font-weight: 700; }
 .s2-stop:disabled, .s2-go-btn:disabled { opacity: .45; }
 .t-total { margin: 6px 0; font-size: 15px; }
+.hold-screen.ended { background: #1F5130; }
+.t-score-row { display: flex; flex-wrap: nowrap; gap: 4px; justify-content: flex-end; } .t-score-row .chip-btn { min-width: 36px; }
+.t-add-members summary { cursor: pointer; padding: 6px 0; }
+.link-like { background: none; border: 0; color: var(--primary); text-decoration: underline; padding: 4px 0; min-height: 32px; font: inherit; cursor: pointer; }

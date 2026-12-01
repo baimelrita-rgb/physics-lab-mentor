@@ -65,6 +65,8 @@ class Lesson:
     station_check: bool = False   # groups compare the station's displays with the expected values first
     extended_s: float = 0.0       # extra time the teacher gave before the automatic close
     handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)
+    handoff_by: str = ""
+    warned_at: float = 0.0        # "5 minutes left" was sent to the tablets (round 2, 4.3)
     snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
     def __post_init__(self):
@@ -142,7 +144,7 @@ def alerts(s: Session) -> list[dict]:
                         "suggest": "גשו לקבוצה עכשיו, בשקט ובנפרד מהכיתה. במידת הצורך פנו ליועצת. סמנו ״טיפלתי״ כשסיימתם."})
         elif s.concern["kind"] == "struggling":
             out.append({"kind": "struggling", "title": "מתקשים ומבקשים עזרה",
-                        "text": f"{s.label} כתבו: ״{s.concern['text']}״ (בשלב {STATE_LABEL[s.state]})",
+                        "text": f"{s.label} כתבו: ״{s.concern['text']}״ (בשלב {step_name(s)})",
                         "suggest": "גשו לקבוצה ושאלו מה כבר ברור להם. סמנו ״טיפלתי״ כשסיימתם."})
         else:
             out.append({"kind": "offensive", "title": "שפה פוגענית",
@@ -153,10 +155,14 @@ def alerts(s: Session) -> list[dict]:
         out.append({"kind": "station_check", "title": "בדיקת עמדה: ערך לא תואם",
                     "text": f"{s.label}: " + ", ".join(f"{i['what']} (צפוי {i['expect']})" for i in bad) + ".",
                     "suggest": "גשו לעמדה ובדקו את ההגדרה לפי דף ההכנה. אחרי התיקון הקבוצה מסמנת ״תואם״."})
+    if s.moved_at and s.clock() - s.moved_at < 180:
+        out.append({"kind": "moved", "title": "עברו לטאבלט אחר",
+                    "text": f"{s.label} המשיכו את העבודה בטאבלט אחר {ago(int(s.clock() - s.moved_at))}. הטאבלט הקודם נעצר.",
+                    "suggest": "אם זו טעות, אפשר להעביר בחזרה מהיומן של הקבוצה."})
     if s.hand_at:
         secs = int(s.clock() - s.hand_at)
         out.append({"kind": "hand", "title": "מבקשים את המורה",
-                    "text": f"{s.label} ביקשו את המורה לפני {secs // 60}:{secs % 60:02d} דקות, בשלב {STATE_LABEL[s.state]}."
+                    "text": f"{s.label} ביקשו את המורה {ago(secs)}, בשלב {step_name(s)}."
                             + (f" הסיבה: {s.hand_reason}." if s.hand_reason else ""),
                     "suggest": "גשו לעמדה, וסמנו ״טיפלתי״ כשסיימתם."})
     limit = stuck_limit(s)
@@ -164,16 +170,16 @@ def alerts(s: Session) -> list[dict]:
         secs = int(s.time_in_state())
         extra = "" if len(s.open_channels) > len(s.ex["initial_channels"]) else ", בלי ערוץ פתוח נוסף"
         out.append({"kind": "stuck", "title": "תקוע",
-                    "text": f"{s.label}: {secs // 60}:{secs % 60:02d} דקות בשלב {STATE_LABEL[s.state]}{extra}.",
-                    "suggest": "שאלו: איזו מדידה תבדיל בין שתי ההשערות שלכם?"})
+                    "text": f"{s.label}: {duration(secs)} בשלב {step_name(s)}{extra if s.state in INVESTIGATION else ''}.",
+                    "suggest": "גשו לבדוק את ההכנה בעמדה." if s.phase() == 0 else STUCK_ASK.get(s.state, STUCK_ASK["EVIDENCE"])})
     rejected = [a for a in s.attempts if not a.get("passed")]
     if len(rejected) >= 3 and s.state in INVESTIGATION and not any(a.get("passed") for a in s.attempts):
         missing = (rejected[-1].get("detail") or {}).get("missing_evidence", [])
         out.append({"kind": "loop", "title": "חוזרים על נימוק",
                     "text": f"{s.label}: {len(rejected)} נימוקים לא התקבלו" + (f". חסר: {', '.join(missing)}." if missing else "."),
                     "suggest": "גשו לקבוצה ושאלו מה ההשערה שלהם ואיזו קריאה תבדוק אותה."})
-    if s.hint_quota and s.hints_used >= s.hint_quota:
-        out.append({"kind": "hint3", "title": "הגיע לרמז 3", "text": f"{s.label} השתמש ברמז האחרון.",
+    if s.hint_quota and s.hint_sources.count("student") >= s.hint_quota:
+        out.append({"kind": "hint3", "title": "השתמשו בכל הרמזים", "text": f"{s.label}: נוצלו כל {s.hint_quota} הרמזים של הקבוצה.",
                     "suggest": "בדקו בעל פה אם הקבוצה יודעת מה היא מחפשת בגרף."})
     if any(e["type"] == "student.theory_missed" for e in s.events):
         out.append({"kind": "theory_missed", "title": "שאלת ההבנה לא נענתה נכון",
@@ -205,6 +211,43 @@ def deduction(s: Session, policy: str) -> int:
     return _d(s, policy)
 
 
+OUTCOME_LABEL = {"supported": "נתמך בראיות", "insufficient_valid": "נתמך (אין די ראיות)", "unsupported": "חסרה ראיה",
+                 "misconception": "תפיסה שגויה", "not_matching": "הראיות לא מתאימות להשערה",
+                 "insufficient_unjustified": "לא הוסבר מה חסר", "weak_reason": "הקריאות טובות, הניסוח חלש"}
+
+
+def step_name(s: Session) -> str:
+    """The step as the teacher sees it: "הכנה" while safety or the station check is still to be done."""
+    return PHASES[0] if s.phase() == 0 else STATE_LABEL[s.state]
+
+
+def ago(secs: int) -> str:
+    """Round 2, 5.6: "לפני 40 שניות", "לפני דקה", "לפני 3 דקות" (not "לפני 0:11 דקות")."""
+    if secs < 60:
+        return f"לפני {secs} שניות" if secs != 1 else "לפני שנייה"
+    m = secs // 60
+    return "לפני דקה" if m == 1 else "לפני שתי דקות" if m == 2 else f"לפני {m} דקות"
+
+
+def duration(secs: int) -> str:
+    m = secs // 60
+    return f"{secs} שניות" if m == 0 else "דקה" if m == 1 else "שתי דקות" if m == 2 else f"{m} דקות"
+
+
+# Round 2, 4.4: what to ask a group that is stuck, by step. A question about "your two hypotheses"
+# means nothing before the group has chosen one.
+STUCK_ASK = {
+    "THEORY": "שאלו: איזה משפט בכרטיס לא ברור לכם?",
+    "PREDICT": "שאלו: מה לדעתכם יקרה למהירות כשמשהו משתנה בעמדה?",
+    "OBSERVE": "שאלו: מה אתם רואים שמשתנה בגרף?",
+    "HYPOTHESIZE": "שאלו: איזו מההשערות מתאימה למה שראיתם, ולמה?",
+    "EVIDENCE": "שאלו: איזו מדידה תבדיל בין ההשערה שלכם להשערה אחרת?",
+    "REASON": "שאלו: על אילו שתי קריאות הנימוק שלכם נשען?",
+    "RECHECK": "שאלו: מה קורה בהמשך ההקלטה, והאם זה מתאים למסקנה?",
+    "EXIT": "שאלו: מה למדתם היום על מה שקרה בעמדה?",
+}
+
+
 def card(s: Session, index: int, policy: str = "none") -> dict:
     al = alerts(s)
     urgency = min([URGENCY.get(a["kind"], 2) for a in al], default=3)
@@ -217,7 +260,7 @@ def card(s: Session, index: int, policy: str = "none") -> dict:
     return {
         "id": s.id, "label": s.label, "members": s.members, "index": index,
         "questions": {"definition": sum(1 for q in s.asks if q["intent"] == "definition"),
-                      "confusion": sum(1 for q in s.asks if q["intent"] == "confusion")}, "state": s.state, "stage": STATE_LABEL[s.state],
+                      "confusion": sum(1 for q in s.asks if q["intent"] == "confusion")}, "state": s.state, "stage": step_name(s),
         "step": STEP_OF[s.state], "phase": s.phase(), "phase_label": PHASES[s.phase()], "seconds_in_state": int(s.time_in_state()), "paused": s.paused,
         "hypothesis": s.hypothesis, "hypothesis_label": hyp, "hints_used": s.hints_used, "quota": s.hint_quota,
         "flag": flag, "urgency": urgency,
@@ -246,6 +289,7 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
         "lesson": {"id": lesson.id, "note": lesson.handoff_note, "code": lesson.code, "exercise_id": lesson.exercise_id,
                    "title": ex["title"], "subtitle": ex["subtitle"], "status": ex["status"],
                    "stop_s": ex["stop_s"], "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
+                   "warned": bool(lesson.warned_at), "note_by": lesson.handoff_by,
                    "closed": lesson.closed},
         "cards": cards,
         "attention": attention,
@@ -270,18 +314,27 @@ def detail(s: Session) -> dict:
                 "text": s.prediction["text"]}
 
     def event(e: dict) -> dict:
-        out = {"t": int(e["at"] - t0), **{k: v for k, v in e.items() if k != "at"}}
+        # Round 2, 4.5: one clock. "at_s" is the lesson time; a reading's own second stays "t" (the recording's).
+        out = {**{k: v for k, v in e.items() if k != "at"}, "at_s": int(e["at"] - t0)}
+        if e.get("code") in hyp:
+            out["code_label"] = hyp[e["code"]]
+        if e.get("outcome"):
+            out["outcome_label"] = OUTCOME_LABEL.get(e["outcome"], e["outcome"])
         if "to" in out:
             out["to"] = STATE_LABEL.get(out["to"], out["to"])
         if "channel" in out:
             out["channel"] = names.get(out["channel"], out["channel"])
         return out
     return {
-        "id": s.id, "label": s.label, "state": s.state, "stage": STATE_LABEL[s.state],
+        "id": s.id, "label": s.label, "state": s.state, "stage": step_name(s),
         "expected": {"cause": key["cause"], "cause_label": hyp[key["cause"]], "conclusion": key["conclusion"]},
         "prediction": pred, "theory_answer": s.theory_answer,
         "hypothesis_label": hyp.get(s.hypothesis) if s.hypothesis else None,
-        "readings": s.readings, "attempts": [{k: v for k, v in a.items() if k != "detail"} | {"missing": a["detail"]["missing_evidence"]}
+        "readings": s.readings, "attempts": [{k: v for k, v in a.items() if k != "detail"}
+                                              | {"missing": a["detail"]["missing_evidence"],
+                                                 "outcome_label": OUTCOME_LABEL.get(a.get("outcome"), a.get("outcome")),
+                                                 "misconception_label": MISCONCEPTIONS.get(a.get("misconception")) if a.get("misconception") else None,
+                                                 "hypothesis_label": hyp.get(a.get("hypothesis")) if a.get("hypothesis") else None}
                                               for a in s.attempts],
         "exit_answer": s.exit_answer, "exit_check": s.exit_check, "rubric": rubric(s), "rubric_aspects": RUBRIC,
         "rubric_why": [d["why"] for d in _rubric_detail(s)],

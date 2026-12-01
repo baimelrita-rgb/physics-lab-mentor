@@ -279,6 +279,9 @@ def create_session(body: NewSession, request: Request):
 @app.post("/api/join")
 def join(body: Join, request: Request):
     lesson = _code_lesson(body.code, request)
+    from .wellbeing import scan
+    if scan(body.label) == "offensive":                 # round 2, 4.4: a group name the whole class will see
+        raise HTTPException(422, {"code": "BAD_NAME", "detail": "choose another name"})
     members = _valid_members(lesson, body.members)
     existing = _existing_group(lesson, body.label, members)
     if existing and not body.resume:
@@ -289,6 +292,7 @@ def join(body: Join, request: Request):
         with session_lock(existing.id):
             existing.token = new_token()                    # this tablet takes the group over; the old one is released
             existing.members = list(dict.fromkeys(existing.members + members))
+            existing.moved_at = existing.clock()            # round 2, 4.7: the teacher sees it
             existing._log("student.resumed")
             STORE.save_session(existing)
         return _set_group_cookie(JSONResponse(existing.student_view()), existing)
@@ -583,7 +587,7 @@ def list_lessons(user: str = Depends(require_teacher)):
     return [{"id": l.id, "code": l.code, "exercise_id": l.exercise_id, "number": exercise_number(l.exercise_id),
              "title": content.exercises()["exercises"].get(l.exercise_id, {}).get("title", l.exercise_id),
              "joined": len(l.session_ids), "stations": l.stations, "class_name": l.class_name, "date": l.date,
-             "planned": l.planned, "closed": l.closed, **_attention(l)}
+             "planned": l.planned, "closed": l.closed, "has_note": bool(l.handoff_note), **_attention(l)}
             for l in LESSONS.values() if _owns(user, l)]
 
 
@@ -668,6 +672,10 @@ class ContentEdit(BaseModel):
 
 def _who(user: str) -> str:
     return {"demo": "מצב הדגמה", "script": "סקריפט"}.get(user) or AUTH.name(user)
+
+
+def _is_substitute(user: str) -> bool:
+    return user not in (DEMO_USER, "script") and AUTH.role(user) == "substitute"
 
 
 def _not_substitute(user: str):
@@ -890,9 +898,10 @@ def lesson_extend(lid: str, user: str = Depends(require_teacher)):
 
 @app.post("/api/teacher/lessons/{lid}/note")
 def lesson_note(lid: str, body: Note, user: str = Depends(require_teacher)):
-    """A note for the regular teacher, written at the end of a lesson (plan U9, the substitute)."""
+    """A note for the regular teacher, any time during the lesson or after it (plan U9, round 2 4.1)."""
     lesson = _lesson(lid, user)
     lesson.handoff_note = body.text.strip()[:600]
+    lesson.handoff_by = user
     STORE.save_lesson(lesson)
     return _live(lesson, SESSIONS)
 
@@ -927,6 +936,7 @@ def lesson_pace(lid: str, body: Pace, user: str = Depends(require_teacher)):
 class Snapshot(BaseModel):
     session_id: str
     text: str
+    attempt: int | None = None        # which reason (round 2, 4.6): its own hypothesis and readings
 
 
 @app.post("/api/teacher/lessons/{lid}/snapshots")
@@ -935,13 +945,20 @@ def add_snapshot(lid: str, body: Snapshot, user: str = Depends(require_teacher))
     lesson = _lesson(lid, user)
     if body.session_id not in lesson.session_ids or not body.text.strip():
         raise HTTPException(422, "unknown group or empty text")
-    if not any(x["session_id"] == body.session_id and x["text"] == body.text for x in lesson.snapshots):
+    if not any(x["session_id"] == body.session_id and x["text"] == body.text and x.get("attempt") == body.attempt
+               for x in lesson.snapshots):
         s = SESSIONS.get(body.session_id)
-        hyp = content.exercises()["hypotheses"].get(s.hypothesis, "") if s and s.hypothesis else ""
-        cited = {c for a in (s.attempts if s else []) for c in a.get("cited", [])}
+        atts = s.attempts if s else []
+        # Round 2, 4.6: the snapshot shows the hypothesis and the readings of that reason, as they were then.
+        a = atts[body.attempt] if body.attempt is not None and 0 <= body.attempt < len(atts) else \
+            next((x for x in reversed(atts) if x.get("text") == body.text.strip()), None)
+        hyp_code = (a or {}).get("hypothesis") or (s.hypothesis if s else None)
+        hyp = content.exercises()["hypotheses"].get(hyp_code, "") if hyp_code else ""
+        cited = set((a or {}).get("cited", []))
         used = [r for r in (s.readings if s else []) if not cited or r["id"] in cited][:6]
         # plan U12: the graph's evidence and the reasoning side by side, never the group's name
-        lesson.snapshots.append({"id": new_token()[:10], "session_id": body.session_id, "text": body.text.strip()[:300],
+        lesson.snapshots.append({"id": new_token()[:10], "session_id": body.session_id, "attempt": body.attempt,
+                                 "text": body.text.strip()[:300],
                                  "hypothesis": hyp, "readings": [{"name": r["name"], "t": r["t"], "value": r["value"], "unit": r["unit"]} for r in used]})
         lesson.snapshots = lesson.snapshots[-12:]
         STORE.save_lesson(lesson)
@@ -958,6 +975,7 @@ def remove_snapshot(lid: str, snap_id: str, user: str = Depends(require_teacher)
 
 @app.post("/api/teacher/lessons/{lid}/confirm_all")
 def lesson_confirm_all(lid: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)                         # round 2, 4.1: grades are the regular teacher's
     lesson = _lesson(lid, user)
     res = {"confirmed": [], "review": []}
     for sid in lesson.session_ids:
@@ -975,6 +993,25 @@ def lesson_confirm_all(lid: str, user: str = Depends(require_teacher)):
     return dict(_live(lesson, SESSIONS), confirm_result=res)
 
 
+class Rename(BaseModel):
+    label: str
+
+
+@app.post("/api/teacher/sessions/{sid}/rename")
+def rename_group(sid: str, body: Rename, user: str = Depends(require_teacher)):
+    """Round 2, 4.4: the teacher fixes a group's name (a rude or a duplicate one)."""
+    s = _teacher_session(sid, user)
+    label = body.label.strip()[:30]
+    from .wellbeing import scan
+    if not label or scan(label) == "offensive":
+        raise HTTPException(422, "choose another name")
+    with session_lock(sid):
+        s._log("teacher.renamed", old=s.label, new=label)
+        s.label = label
+        STORE.save_session(s)
+    return _detail(s)
+
+
 @app.post("/api/teacher/sessions/{sid}/merge")
 def merge_groups(sid: str, body: Merge, user: str = Depends(require_teacher)):
     """Plan A3: two groups that are really one. The students and the readings stay with `into`; this group
@@ -986,6 +1023,7 @@ def merge_groups(sid: str, body: Merge, user: str = Depends(require_teacher)):
     with session_lock(a.id), session_lock(b.id):
         b.members = list(dict.fromkeys(b.members + a.members))
         a.merged_into = b.id
+        a.merged_label = b.label
         a._log("teacher.merged", into=b.id)
         b._log("teacher.merged_from", source=a.id, label=a.label)
         lesson.session_ids = [x for x in lesson.session_ids if x != a.id]
@@ -996,7 +1034,7 @@ def merge_groups(sid: str, body: Merge, user: str = Depends(require_teacher)):
 @app.post("/api/teacher/lessons/{lid}/{action}")
 def lesson_action(lid: str, action: str, user: str = Depends(require_teacher)):
     lesson = _lesson(lid, user)
-    if action not in ("pause", "resume", "close", "open"):
+    if action not in ("pause", "resume", "close", "open", "warn5", "close_all"):
         raise HTTPException(404, "unknown action")
     if action == "open":
         if lesson.planned:
@@ -1011,8 +1049,18 @@ def lesson_action(lid: str, action: str, user: str = Depends(require_teacher)):
                 SESSIONS[sid].pause()
             elif action == "resume":
                 SESSIONS[sid].resume()
+            elif action == "warn5" and SESSIONS[sid].state != "CLOSED":      # round 2, 4.3
+                SESSIONS[sid].send_message("נשארו 5 דקות לסוף השיעור. סיימו את השלב שאתם בו.")
+            elif action == "close_all":
+                SESSIONS[sid].lesson_closed = True
+                SESSIONS[sid].stopped = SESSIONS[sid].state != "CLOSED"
+            elif action == "close":
+                SESSIONS[sid].lesson_closed = True
             STORE.save_session(SESSIONS[sid])
-    if action == "close" and not lesson.closed:
+    if action == "warn5":
+        lesson.warned_at = lesson.clock()
+        STORE.save_lesson(lesson)
+    if action in ("close", "close_all") and not lesson.closed:
         _close(lesson)
     return _live(lesson, SESSIONS)
 
@@ -1032,6 +1080,7 @@ def station_monitor(station_id: str, user: str = Depends(require_teacher)):
 
 @app.get("/api/teacher/lessons/{lid}/export.csv")
 def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
+    _not_substitute(user)
     lesson = _lesson(lid, user)
     if by not in ("group", "student"):
         raise HTTPException(422, "by must be group or student")
@@ -1041,6 +1090,7 @@ def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
 
 @app.post("/api/teacher/sessions/{sid}/scores")
 def confirm(sid: str, body: Scores, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     s = _teacher_session(sid, user)
     with session_lock(sid):
         try:
@@ -1055,6 +1105,7 @@ def confirm(sid: str, body: Scores, user: str = Depends(require_teacher)):
 
 @app.post("/api/teacher/sessions/{sid}/lock")
 def lock_grade(sid: str, body: Locked, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     s = _teacher_session(sid, user)
     with session_lock(sid):
         try:
@@ -1067,7 +1118,11 @@ def lock_grade(sid: str, body: Locked, user: str = Depends(require_teacher)):
 
 @app.get("/api/teacher/sessions/{sid}")
 def session_detail(sid: str, user: str = Depends(require_teacher)):
-    return _detail(_teacher_session(sid, user))
+    d = _detail(_teacher_session(sid, user))
+    if _is_substitute(user):                     # round 2, 4.1: no answer key and no grade tools for a substitute
+        d["expected"] = None
+        d["substitute"] = True
+    return d
 
 
 @app.post("/api/teacher/sessions/{sid}/{action}")
@@ -1255,6 +1310,7 @@ def _member_names(s: Session) -> list[str]:
 @app.get("/api/teacher/sessions/{sid}/assist")
 def session_assist(sid: str, user: str = Depends(require_teacher)):
     """Item 3: the assessment assistant for one group. A suggestion; the teacher confirms the grade."""
+    _not_substitute(user)
     s = _teacher_session(sid, user)
     lesson = LESSONS.get(s.lesson_id) if s.lesson_id else None
     return assessor.group_assessment(TUTOR.gw, s, lesson.deduction if lesson else "none", _member_names(s))

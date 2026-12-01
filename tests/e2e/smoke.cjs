@@ -39,8 +39,8 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8000';
   await s.waitForSelector('text=מה לדעתכם גרם לשינוי', { timeout: 30000 });
 
   await t.waitForSelector('.t-card:has-text("קבוצה 1")', { timeout: 10000 });
-  t.once('dialog', (d) => d.accept());
   await t.click('button:has-text("סיום שיעור")');
+  await t.click('.s2-modal .primary');                       // the in-app end dialog (round 2, 4.3)
   await t.waitForSelector('text=השיעור הסתיים', { timeout: 10000 });
 
   await b.close();

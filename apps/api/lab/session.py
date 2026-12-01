@@ -124,6 +124,10 @@ class Session:
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
+    moved_at: float = 0.0                                    # the group continued on another tablet (round 2, 4.7)
+    merged_label: str = ""
+    lesson_closed: bool = False                             # the teacher ended the lesson (round 2, 4.3)
+    stopped: bool = False                                   # ...and stopped this group before it finished
     hand_reason: str = ""                                     # why the hand is up, when the group said
     offtopic_seen: int = 0                                   # asks before this index: the teacher marked "handled"
     reflection: dict | None = None                           # item 5: the group's personal wrap-up, written once
@@ -188,6 +192,8 @@ class Session:
             raise GuardError(f"not allowed in {self.state}")
         if self.paused:
             raise GuardError("paused by teacher")
+        if self.stopped:
+            raise GuardError("the lesson ended")
 
     def _go(self, new: str):
         if new == "RECHECK" and self.ex["stop_s"] >= self.recording.duration:
@@ -432,7 +438,8 @@ class Session:
 
     def request_hint(self) -> str:
         self._require(*HINT_STATES)
-        if self.hints_used >= self.hint_quota:
+        # Round 2, 4.4: the quota is the group's own requests; a hint the teacher sent does not use it up.
+        if self.hint_sources.count("student") >= self.hint_quota or self.hints_used >= len(self.ex["hints"]):
             raise GuardError("no hints left")
         self.hints_used += 1
         self.hint_sources.append("student")
@@ -769,6 +776,7 @@ class Session:
                        for k in self.open_channels} if upto >= 0 else {},
             "readings": self.readings,
             "hints": {"used": self.hints_used, "quota": self.hint_quota,
+                      "left": max(0, min(self.hint_quota - self.hint_sources.count("student"), len(self.ex["hints"]) - self.hints_used)),
                       "given": self.hint_texts,
                       "sources": self.hint_sources,
                       "why": [self._explain("hint" if src == "student" else "teacher_hint",
@@ -785,6 +793,8 @@ class Session:
             "station_check": {"required": self.require_station_check, "done": self.station_checked(),
                               "items": [{**i, "result": self.station_check.get(i["key"])} for i in self.check_items()]},
             "summary": self.summary(),
+            "lesson_closed": self.lesson_closed, "stopped": self.stopped,
+            "merged_into": {"id": self.merged_into, "label": self.merged_label} if self.merged_into else None,
             "reflection": ({k: self.reflection[k] for k in ("report", "source", "source_label")}
                            if self.reflection and self.state == "CLOSED" else None),
             "extension": self.extension(),

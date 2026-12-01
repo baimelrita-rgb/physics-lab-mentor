@@ -40,7 +40,8 @@ export type View = {
   groups: { id: string; title: string; channels: { key: string; name: string; unit: string; info: string; open: boolean }[] }[];
   series: Record<string, { name: string; unit: string; points: Point[] }>;
   readings: Reading[];
-  hints: { used: number; quota: number; given: string[]; sources: string[]; why?: WhyInfo[] };
+  hints: { used: number; quota: number; left?: number; given: string[]; sources: string[]; why?: WhyInfo[] };
+  lesson_closed?: boolean; stopped?: boolean; merged_into?: { id: string; label: string } | null;
   note_from_teacher: string | null;
   mentor_reply: ({ text: string; chips: string[] } & Partial<WhyInfo>) | null;
   can_ask: boolean;
@@ -78,6 +79,7 @@ export type LessonSettings = {
   simple_view?: boolean;
 };
 export type LessonItem = {
+  has_note?: boolean;
   id: string; code: string; exercise_id: string; number: string; title: string; joined: number; stations: number;
   class_name: string; date: string; planned: boolean; closed: boolean; attention?: number; safety?: number;
 };
@@ -146,7 +148,7 @@ export type Card = {
 export type Live = {
   working?: number;
   closes_in_s?: number | null;
-  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string };
+  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string; warned?: boolean; note_by?: string };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string; hypothesis?: string; readings?: { name: string; t: number; value: number | null; unit: string }[] }[]; rubric_help: Record<string, string>;
@@ -155,17 +157,19 @@ export type Live = {
 export type Detail = {
   id: string; label: string; state: string; stage: string;
   members: string[]; roster: { id: string; name: string }[]; other_groups?: { id: string; label: string }[];
-  expected: { cause: string; cause_label: string; conclusion: string };
+  expected: { cause: string; cause_label: string; conclusion: string } | null;
   prediction: { directions: Record<string, string>; text: string } | null;
   theory_answer: { choice: number; correct: boolean } | null;
   hypothesis_label: string | null; readings: Reading[];
-  attempts: { text: string; outcome: string; message: string; passed: boolean; misconception: string | null; missing: string[] }[];
+  attempts: { text: string; outcome: string; message: string; passed: boolean; misconception: string | null; missing: string[];
+    outcome_label?: string; misconception_label?: string | null; hypothesis_label?: string | null }[];
   total?: { sum: number; deduction: number; total: number; formula: string };
+  substitute?: boolean;
   exit_answer: string | null; exit_check?: { ok: boolean; concepts: string[]; wrong: string[] } | null; rubric: (number | null)[]; rubric_aspects: string[]; rubric_why?: string[];
   asks: { q: string; a: string; intent: string; source: string; state: string }[];
   confirmed_scores: number[] | null; teacher_note: string; locked?: boolean; finished?: boolean; simple?: boolean;
   hints: { level: number; text: string; by: string }[];
-  timeline: { t: number; state: string; type: string; [k: string]: unknown }[];
+  timeline: { t?: number; at_s?: number; state?: string; type: string; [k: string]: unknown }[];
 };
 
 export class ApiError extends Error {
@@ -260,12 +264,13 @@ export const teacherApi = {
   prepStations: () => call<PrepStation[]>("GET", "/teacher/prep/stations"),
   preview: (id: string) => call<Preview>("GET", `/teacher/prep/${id}`),
   live: (lid: string) => call<Live>("GET", `/teacher/lessons/${lid}`),
-  lessonAction: (lid: string, action: "pause" | "resume" | "close") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),
+  lessonAction: (lid: string, action: "pause" | "resume" | "close" | "close_all" | "warn5") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),
   pace: (lid: string, step: number) => call<Live>("POST", `/teacher/lessons/${lid}/pace`, { step }),
-  addSnapshot: (lid: string, session_id: string, text: string) => call<Live>("POST", `/teacher/lessons/${lid}/snapshots`, { session_id, text }),
+  addSnapshot: (lid: string, session_id: string, text: string, attempt?: number) => call<Live>("POST", `/teacher/lessons/${lid}/snapshots`, { session_id, text, attempt }),
   removeSnapshot: (lid: string, id: string) => call<Live>("DELETE", `/teacher/lessons/${lid}/snapshots/${id}`),
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
+  rename: (sid: string, label: string) => call<Detail>("POST", `/teacher/sessions/${sid}/rename`, { label }),
   assist: (sid: string) => call<AssistReport<GroupAssessment>>("GET", `/teacher/sessions/${sid}/assist`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),

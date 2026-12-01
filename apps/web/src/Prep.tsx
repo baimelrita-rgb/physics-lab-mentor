@@ -25,8 +25,12 @@ export function LessonPrep() {
     teacherApi.prepStations().then(setStations);
     teacherApi.exercises().then(setExercises);
     // Classes with a roster or a past lesson, plus classes that so far have only planned lessons.
-    Promise.all([teacherApi.classes().catch(() => []), teacherApi.lessons().catch(() => [])]).then(([c, ls]) =>
-      setClasses([...new Set([...c.map((x) => x.name), ...ls.map((l) => l.class_name).filter(Boolean)])]));
+    Promise.all([teacherApi.classes().catch(() => []), teacherApi.lessons().catch(() => [])]).then(([c, ls]) => {
+      setClasses([...new Set([...c.map((x) => x.name), ...ls.map((l) => l.class_name).filter(Boolean)])]);
+      // Round 2, 4.2: the class of the last lesson is chosen in advance (and shown with ✓).
+      const last = [...ls].reverse().find((l) => l.class_name)?.class_name;
+      if (last) setS((x) => (x.class_name ? x : { ...x, class_name: last }));
+    });
   }, []);
   useEffect(() => {
     if (s.exercise_id) teacherApi.preview(s.exercise_id).then(setPreview);
@@ -67,7 +71,7 @@ export function LessonPrep() {
                 {classes.length > 0 && (
                   <div className="chips">
                     {classes.map((c) => (
-                      <button key={c} type="button" className={`chip-btn sm ${s.class_name === c ? "sel" : ""}`} onClick={() => set({ class_name: c })}>{c}</button>
+                      <button key={c} type="button" className={`chip-btn sm ${s.class_name === c ? "sel" : ""}`} aria-pressed={s.class_name === c} onClick={() => set({ class_name: c })}>{s.class_name === c ? "✓ " : ""}{c}</button>
                     ))}
                   </div>
                 )}
@@ -212,6 +216,7 @@ export function LessonPrep() {
           <div className="prep-nav">
             {step > 0 && <button className="secondary auto" onClick={() => setStep(step - 1)}>הקודם</button>}
             <button className="primary" disabled={!canNext} onClick={() => setStep(step + 1)}>הבא</button>
+            {!canNext && <span className="muted sm" role="status">{["בחרו כמה קבוצות", "בחרו תרגיל כדי להמשיך", "טוען את התצוגה המקדימה…", "סמנו ״עברתי על ההגדרה והבטיחות״ כדי להמשיך", ""][step]}</span>}
           </div>
         )}
       </div>
