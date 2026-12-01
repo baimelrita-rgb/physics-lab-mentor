@@ -192,7 +192,8 @@ def play(g, sid: str, ex: str, wrong_first: bool = False, seen: list | None = No
         call("POST", "/readings", json={"channel": ch, "t": e["stop_s"] + 2})
         v = call("POST", "/advance")
     assert v["state"] == "EXIT", f"expected EXIT, got {v['state']}: {v.get('feedback')}"
-    return call("POST", "/exit", json={"text": "סיכום הקבוצה"})
+    concept = ((k.get("exit_check") or {}).get("concepts") or ["מה שראינו"])[0]   # round 2: the exit answer is checked
+    return call("POST", "/exit", json={"text": f"לדעתנו זה קשור ל{concept}, כמו שראינו בגרף"})
 
 
 def mk_frame(station: str, seq: int, values: dict, t0: float | None = None) -> dict:
