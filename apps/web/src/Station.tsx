@@ -528,6 +528,8 @@ function TheoryScreen({ v, act, error }: P) {
     api.ui(v.id, "card", n);
   };
   const card = ex.cards[i];
+  // docs/19: the level (or the simple display) puts the formula behind the "i"
+  const tipFormula = v.simple || card.formula_mode === "tip";
   const answered = v.theory_answer;
   const allSeen = seen.every(Boolean);
   const passed = !!answered?.correct || wrong >= 2;      // plan L7: after two tries the group may go on
@@ -543,10 +545,10 @@ function TheoryScreen({ v, act, error }: P) {
         <div className="s2-card-head"><h2>{card.title}</h2><span className="muted">כרטיס {i + 1} מתוך {ex.cards.length}</span></div>
         <p className="s2-card-body">{withTerms(card.body, v.glossary)}</p>
         <div><ReadAloud text={`${card.title}. ${card.body}`} /></div>
-        {card.formula && !v.simple && <div className="s2-formula" dir="ltr">{card.formula}</div>}
-        {card.formula_note && !v.simple && <div className="muted sm">{card.formula_note}</div>}
+        {card.formula && !tipFormula && <div className="s2-formula" dir="ltr">{card.formula}</div>}
+        {card.formula_note && !tipFormula && <div className="muted sm">{card.formula_note}</div>}
         {/* Round 3 (docs/18): in the simple display the formula is one tap away, not on the card. */}
-        {card.formula && v.simple && (
+        {card.formula && tipFormula && (
           <div className="s2-formula-tip"><span className="muted sm">רוצים לראות את הנוסחה?</span>
             <Tip label="הנוסחה"><span dir="ltr" className="s2-formula">{card.formula}</span>{card.formula_note && <span className="sm"> {card.formula_note}</span>}</Tip></div>
         )}

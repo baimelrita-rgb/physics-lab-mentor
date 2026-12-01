@@ -1,6 +1,7 @@
 """The three brains as data (architecture doc: "שלושת המוחות כנתונים").
 
     brain 1 · knowledge   content/brains/knowledge.yaml      concepts, cards, hypotheses, misconceptions
+                          content/brains/syllabus.yaml       levels, syllabus topics, style per level (docs/19)
     brain 2 · stations    content/brains/stations/*.yaml     station types: path, channel roles
     brain 3 · labels      content/brains/labels.yaml         what really happened in each recording
 
@@ -62,8 +63,129 @@ def explain(move: str, source: str = "static", provider: str = "", state: str = 
 
 
 def reload():
-    for f in (knowledge, stations, labels, moves):
+    for f in (knowledge, stations, labels, moves, syllabus):
         f.cache_clear()
+
+
+# ---------------------------------------------------------------- brain 1 · syllabus and levels (docs/19)
+
+@lru_cache
+def syllabus() -> dict:
+    return _load(BRAINS / "syllabus.yaml")
+
+
+def levels() -> list[dict]:
+    return syllabus().get("levels", [])
+
+
+def level_ids() -> list[str]:
+    return [l["id"] for l in levels()]
+
+
+def level(level_id: str | None) -> dict:
+    """The level record; an unknown or empty id is the default level."""
+    ids = level_ids()
+    lid = level_id if level_id in ids else syllabus().get("default_level", ids[0] if ids else None)
+    return next((l for l in levels() if l["id"] == lid), {"id": lid, "style": {}})
+
+
+def level_of(grade: str, units: int | None = None) -> str:
+    """'י״א', 5 -> 'G11-5'. Without a match on units, the first level of that grade."""
+    same = [l for l in levels() if l["grade"] == grade]
+    hit = next((l for l in same if l.get("units") == units), same[0] if same else None)
+    return hit["id"] if hit else syllabus().get("default_level")
+
+
+def _rank(level_id: str | None) -> int:
+    ids = level_ids()
+    return ids.index(level_id) if level_id in ids else ids.index(level(None)["id"])
+
+
+def concept_level(concept_id: str) -> str | None:
+    """The level from which a concept is taught (its syllabus topic)."""
+    for t in syllabus().get("topics", {}).values():
+        if concept_id in (t.get("concepts") or {}):
+            return t["concepts"][concept_id]
+    return None
+
+
+def topic_of(concept_id: str) -> dict | None:
+    return next(({"id": k, **v} for k, v in syllabus().get("topics", {}).items() if concept_id in (v.get("concepts") or {})), None)
+
+
+def _card_concept(card_id: str) -> str | None:
+    return next((c for c, v in knowledge().get("concepts", {}).items() if v.get("card") == card_id), None)
+
+
+def card_for(card_id: str, card: dict, level_id: str | None, simple: bool = False) -> dict:
+    """The student-facing card for a level: the version written for that level (or the nearest lower
+    one), then the simple wording if the display is simple. Facts and versions never reach the tablet."""
+    r = _rank(level_id)
+    out = {k: card[k] for k in ("title", "body", "formula", "formula_note", "aspects") if k in card}
+    versions = card.get("by_level") or {}
+    # The card's own fields are written for the default level; a version is used from its level up,
+    # until a higher version or the default level takes over.
+    base = _rank(level(None)["id"])
+    cands = [lid for lid in versions if lid in level_ids() and _rank(lid) <= r]
+    best = max(cands, key=_rank, default=None)
+    if best and base <= r and _rank(best) < base:
+        best = None
+    if best:
+        out.update({k: v for k, v in versions[best].items() if k in ("title", "body", "formula", "formula_note")})
+    if simple and card.get("simple") and not (best and "body" in versions[best] and _rank(best) < base):
+        out["body"] = card["simple"]          # a version for a young level is already plain
+    lv = level(level_id)
+    out["formula_mode"] = "tip" if (simple or lv.get("formulas") == "tip") else "card"
+    return out
+
+
+def levels_for_cards(card_ids: list[str]) -> list[str]:
+    """The levels at which every card of an exercise is in the syllabus (its concept is taught)."""
+    kn = knowledge().get("concepts", {})
+    need = [c for c, v in kn.items() if v.get("card") in card_ids]
+    return [l for l in level_ids() if all(_rank(concept_level(c) or l) <= _rank(l) for c in need)]
+
+
+def check_for(check: dict, level_id: str | None) -> dict:
+    """An exercise's comprehension question in the words of a level (docs/19). Only question, choices and
+    explain may change; the order of the choices stays, so the answer key holds for every level."""
+    versions = check.get("by_level") or {}
+    r, base = _rank(level_id), _rank(level(None)["id"])
+    best = max((lid for lid in versions if lid in level_ids() and _rank(lid) <= r), key=_rank, default=None)
+    if best and base <= r and _rank(best) < base:
+        best = None
+    out = {k: v for k, v in check.items() if k != "by_level"}
+    if best:
+        out.update({k: v for k, v in versions[best].items() if k in ("question", "choices", "explain")})
+    return out
+
+
+def facts_for(card_ids: list[str], level_id: str | None) -> list[str]:
+    """Allowed facts of these cards at this level, for the mentor (and Claude's prompt)."""
+    r, cards, out = _rank(level_id), knowledge().get("cards", {}), []
+    for cid in card_ids:
+        for f in (cards.get(cid) or {}).get("facts", []):
+            if _rank(f.get("from")) <= r:
+                out.append(f["text"])
+    return out
+
+
+def for_level(level_id: str | None, card_ids: list[str] | None = None) -> dict:
+    """One package of brain 1 for a lesson level: which concepts are in the syllabus at this level, the
+    cards as the group sees them, the facts the mentor may use and the style to say them in.
+    This is the single retrieval point: the tablet, the fixed texts and the Claude prompts all use it."""
+    lv = level(level_id)
+    r = _rank(lv["id"])
+    kn = knowledge()
+    concepts = [c for c in kn.get("concepts", {}) if _rank(concept_level(c) or lv["id"]) <= r]
+    ids = card_ids if card_ids is not None else [kn["concepts"][c]["card"] for c in concepts if kn["concepts"][c].get("card")]
+    return {
+        "level": {k: lv.get(k) for k in ("id", "grade", "units", "label", "simple_default", "formulas", "numbers")},
+        "style": lv.get("style", {}),
+        "concepts": [{"id": c, "title": kn["concepts"][c]["title"], "topic": (topic_of(c) or {}).get("title")} for c in concepts],
+        "cards": {cid: card_for(cid, kn["cards"][cid], lv["id"]) for cid in ids if cid in kn.get("cards", {})},
+        "facts": facts_for(ids, lv["id"]),
+    }
 
 
 def station(type_id: str = "ST-MOT-VFD") -> dict:
@@ -186,6 +308,31 @@ def problems(recordings: dict | None = None) -> list[str]:
             for ch in chs:
                 if ch not in idx:
                     out.append(f"station {sid}: role {role} channel {ch} not in channels.yaml")
+    # docs/19: the syllabus layer
+    ids = level_ids()
+    if syllabus().get("default_level") not in ids:
+        out.append("syllabus: default_level is not a level")
+    placed: dict[str, int] = {}
+    for tid, t in syllabus().get("topics", {}).items():
+        for c, lid in (t.get("concepts") or {}).items():
+            placed[c] = placed.get(c, 0) + 1
+            if c not in concepts:
+                out.append(f"topic {tid}: unknown concept {c}")
+            if lid not in ids:
+                out.append(f"topic {tid}: concept {c} from unknown level {lid}")
+    for c in concepts:
+        if placed.get(c, 0) != 1:
+            out.append(f"concept {c}: must be in exactly one syllabus topic")
+    leaks = {t for k in content.answer_key().values() for t in k.get("leak_terms", [])}
+    for cid, card in cards.items():
+        for lid in (card.get("by_level") or {}):
+            if lid not in ids:
+                out.append(f"card {cid}: version for unknown level {lid}")
+        for f in card.get("facts", []):
+            if f.get("from") not in ids:
+                out.append(f"card {cid}: fact from unknown level {f.get('from')}")
+            if any(t in f.get("text", "") for t in leaks):
+                out.append(f"card {cid}: a fact contains a leak term")
     for rid, lab in labels().items():
         if lab.get("cause") not in hyps:
             out.append(f"label {rid}: unknown cause {lab.get('cause')}")

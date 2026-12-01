@@ -30,7 +30,7 @@ export type View = {
   exercise: {
     id: string; number: string; status: string; stop_s: number;
     duration: number; windows: Record<string, [number, number]>;
-    cards: { id: string; title: string; body: string; formula?: string; formula_note?: string }[];
+    cards: { id: string; title: string; body: string; formula?: string; formula_note?: string; formula_mode?: "card" | "tip" }[];
     check: { question: string; choices: string[]; highlight_card: string; explain?: string | null };
     predict_channels: { key: string; name: string; gender: "m" | "f" | "fpl" }[];
     hypotheses: { code: string; label: string; explain: string }[];
@@ -72,13 +72,15 @@ export type View = {
              attempts: number; hints: number; teacher_hints?: number; tip: string } | null;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
-export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; goal?: string; meta_minutes?: number | string; meta_grades?: string; meta_prior?: string };
+export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; goal?: string; meta_minutes?: number | string; meta_grades?: string; meta_prior?: string; levels_ok?: string[] };
+export type Level = { id: string; grade: string; units: number | null; label: string; simple_default: boolean };
 export type LessonSettings = {
   exercise_id: string; class_name: string; date: string; stations: number;
   hint_quota: number; allow_ask: boolean; deduction: "none" | "per_hint"; planned: boolean; setup_ack: boolean;
   safety_briefing?: boolean;
   station_check?: boolean;
   simple_view?: boolean;
+  level?: string;
 };
 export type LessonItem = {
   has_note?: boolean;
@@ -253,6 +255,7 @@ export const teacherApi = {
   dropProposal: (pid: string) => call<{ ok: boolean }>("DELETE", `/teacher/generator/proposals/${pid}`),
   contentAction: (id: string, action: "approve" | "revert") => call<ContentDoc>("POST", `/teacher/content/${id}/${action}`),
   roster: (class_name: string) => call<RosterStudent[]>("GET", `/teacher/roster?class_name=${encodeURIComponent(class_name)}`),
+  levels: () => call<{ levels: Level[]; default: string }>("GET", "/teacher/levels"),
   demoClass: () => call<{ class_name: string; students: number; lessons: number }>("POST", "/teacher/demo-class"),
   rosterAdd: (class_name: string, names: string[]) =>
     call<{ students: RosterStudent[]; skipped: string[] }>("POST", "/teacher/roster", { class_name, names }),

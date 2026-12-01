@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { countF, countM } from "./texts";
-import { ApiError, teacherApi, type LessonSettings, type Preview, type PrepStation, type TeacherExercise } from "./api";
+import { ApiError, teacherApi, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level } from "./api";
 import { TeacherHeader } from "./Teacher";
 import { EnvelopeCheck, ExerciseFlow, Scenario, StationSetup } from "./PrepVisual";
 
@@ -15,6 +15,7 @@ export function LessonPrep() {
   const [showKey, setShowKey] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
+  const [levels, setLevels] = useState<Level[]>([]);
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
     hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false, safety_briefing: true,
@@ -25,6 +26,8 @@ export function LessonPrep() {
   useEffect(() => {
     teacherApi.prepStations().then(setStations);
     teacherApi.exercises().then(setExercises);
+    // docs/19: the class level picks the card versions, the mentor's wording and the simple display default.
+    teacherApi.levels().then((r) => { setLevels(r.levels); setS((x) => (x.level ? x : { ...x, level: r.default })); }).catch(() => {});
     // Classes with a roster or a past lesson, plus classes that so far have only planned lessons.
     Promise.all([teacherApi.classes().catch(() => []), teacherApi.lessons().catch(() => [])]).then(([c, ls]) => {
       setClasses([...new Set([...c.map((x) => x.name), ...ls.map((l) => l.class_name).filter(Boolean)])]);
@@ -107,6 +110,15 @@ export function LessonPrep() {
 
         {step === 1 && (
           <section className="panel t-section">
+            <div className="t-h">רמת הכיתה</div>
+            <div className="chips" role="group" aria-label="רמת הכיתה">
+              {levels.map((l) => (
+                <button key={l.id} type="button" className={`chip-btn ${s.level === l.id ? "sel" : ""}`} aria-pressed={s.level === l.id}
+                  onClick={() => set({ level: l.id, simple_view: !!l.simple_default })}>{l.label}</button>
+              ))}
+            </div>
+            <p className="muted sm">הרמה קובעת איזה נוסח של כרטיסי הרקע הקבוצות רואות, איך המנטור מנסח, והאם הנוסחאות מוצגות בכרטיס או מאחורי i.
+              {levels.find((l) => l.id === s.level)?.simple_default ? " ברמה הזו התצוגה הפשוטה מופעלת מראש (אפשר לכבות בשלב ההגדרה)." : ""}</p>
             <div className="t-h">תרגיל</div>
             <div className="picker-list">
               {exercises.map((e) => (
@@ -114,7 +126,8 @@ export function LessonPrep() {
                   onClick={() => set({ exercise_id: e.id })} aria-pressed={s.exercise_id === e.id}>
                   <span className="ex-main"><b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
                     {e.meta_minutes ? <span className="muted sm">כ־{e.meta_minutes} דקות · {e.meta_grades}{e.meta_prior ? ` · ידע קודם: ${e.meta_prior}` : ""}</span> : null}
-                    {e.goal && <span className="muted sm">מטרה: {e.goal}</span>}</span>
+                    {e.goal && <span className="muted sm">מטרה: {e.goal}</span>}
+                    {s.level && e.levels_ok && !e.levels_ok.includes(s.level) && <span className="note warn sm">חלק מהרקע של התרגיל הזה לא נלמד עדיין ברמה שבחרתם. הכרטיסים יוצגו, אבל כדאי להקדיש להם זמן.</span>}</span>
                   <span className={`chip ${e.status === "approved" ? "okc" : "draft"}`}>
                     {!e.available ? "אין הקלטה" : e.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}</span>
                 </button>

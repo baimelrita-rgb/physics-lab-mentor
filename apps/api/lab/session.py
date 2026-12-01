@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import content, diagnosis, guidance
+from . import brains, content, diagnosis, guidance
 from .ingest import Recording
 
 STATES = ["THEORY", "PREDICT", "OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON",
@@ -142,6 +142,7 @@ class Session:
     teacher_note: str = ""
     extension_answer: dict | None = None                    # the optional extension question after the exercise (plan L10)
     simple: bool = False                                    # simple display: larger text, fewer channels (plan U3)
+    level: str = ""                                         # docs/19: the lesson's syllabus level
     scores_locked: bool = False                             # the teacher locked the grade (plan U8)
     channel_opens: list[dict] = field(default_factory=list)  # {channel, hints_used}
     events: list[dict] = field(default_factory=list)          # timeline for the teacher
@@ -819,6 +820,7 @@ class Session:
         ex, upto = self.ex, self.visible_t()
         idx = content.channel_index()
         cats = content.exercises()
+        chk = brains.check_for(ex["check"], self.level)          # docs/19: the question in the level's words
         hyp_names = cats["hypotheses"]
         available = list(dict.fromkeys(ex["initial_channels"] + ex["openable_channels"]))
         groups = []
@@ -841,12 +843,13 @@ class Session:
             "exercise": {"id": self.exercise_id, "number": exercise_number(self.exercise_id),
                          "status": ex["status"], "stop_s": ex["stop_s"],
                          "duration": self.recording.duration, "windows": ex["windows"],
-                         "cards": [{"id": k, **{**cats["knowledge_cards"][k], "body": (cats["knowledge_cards"][k].get("simple") if self.simple else None) or cats["knowledge_cards"][k]["body"]}}
+                         # docs/19: the card as written for the lesson's level (brain 1, syllabus layer)
+                         "cards": [{"id": k, **brains.card_for(k, cats["knowledge_cards"][k], self.level, self.simple)}
                                   for k in ex["cards"]],
-                         "check": {"question": ex["check"]["question"], "choices": ex["check"]["choices"],
-                                   "highlight_card": ex["check"]["highlight_card"],
+                         "check": {"question": chk["question"], "choices": chk["choices"],
+                                   "highlight_card": chk["highlight_card"],
                                    # after the second wrong answer, how to get to it (never the answer itself)
-                                   "explain": ex["check"].get("explain") if self.theory_tries >= 2 and not
+                                   "explain": chk.get("explain") if self.theory_tries >= 2 and not
                                               (self.theory_answer or {}).get("correct") else None},
                          "predict_channels": [{"key": k, "name": idx[k]["name"], "gender": idx[k].get("gender", "m")}
                                               for k in ex["predict"]["channels"]],

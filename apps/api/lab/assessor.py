@@ -81,6 +81,8 @@ def group_facts(s: Session, policy: str = "none", names: list[str] | None = None
         "exit_answer": scrub(s.exit_answer or "", names)[:300] or None,
         "teacher_note": scrub(s.teacher_note or "", names)[:300] or None,
         "behaviors": s.behaviors(), "wrap_up": s.wrap_up(),
+        # docs/19: the lesson's level, so the report and the wrap-up are written for that grade
+        "audience": {"level": brains.level(getattr(s, "level", ""))["label"], **brains.level(getattr(s, "level", "")).get("style", {})},
     }
 
 

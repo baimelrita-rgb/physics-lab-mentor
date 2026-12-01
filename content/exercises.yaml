@@ -10,7 +10,7 @@ exercises:
     title: האטה בציר
     subtitle: עומס או תדר
     status: approved
-    meta: {minutes: 35, grades: "י׳ עד י״ב", prior: "מושג התדר ומהירות המנוע; מה זה עומס ומומנט"}
+    meta: {minutes: 35, grades: "ט׳ עד י״ב", prior: "מושג התדר ומהירות המנוע; מה זה עומס ומומנט"}
     extension: {question: "בתדר 50 הרץ המהירות הסינכרונית היא 1,500 סל״ד, והציר הסתובב ב־1,467 סל״ד לפני השינוי. מהי ההחלקה באחוזים?", unit: "%"}
     goal: להבחין בעזרת מדידות בין שינוי עומס לשינוי בתדר הווסת.
     recording: E03
@@ -22,6 +22,9 @@ exercises:
       choices: ["1,200 סל״ד", "1,370 סל״ד", "1,500 סל״ד"]
       highlight_card: K-01
       explain: "מהירות השדה במנוע שלנו היא 30 כפול התדר (ב־50 הרץ: 1,500 סל״ד). חשבו אותו דבר עבור 40 הרץ."   # shown after the second wrong answer (round 2, 5.4)
+      # docs/19: the question in the words of a level (same choices order, so the answer key holds)
+      by_level:
+        G9: {question: "כמה סיבובים בדקה עושה השדה במנוע שלנו כשהתדר 40 הרץ?"}
     initial_channels: [speed_rpm]
     openable_channels: [f_set_hz, f_drive_hz, torque_nm, i_u_rms_a, i_v_rms_a, i_w_rms_a, grid_v_rms_v, grid_i_rms_a, grid_f_hz, grid_p_active_w]
     predict:

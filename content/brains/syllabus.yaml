@@ -1,0 +1,101 @@
+# Brain 1, the syllabus layer (docs/19). Which knowledge fits which grade and level, and how to say it.
+#
+# The knowledge brain (knowledge.yaml) holds WHAT is true: concepts, cards, hypotheses, misconceptions.
+# This file says FOR WHOM: the levels of a lesson, the syllabus topics a concept belongs to, the grade
+# from which a concept is taught, and the style the mentor (fixed texts and Claude alike) uses at each level.
+# lab/brains.py for_level() reads both and returns one package per lesson. Nothing in code names a grade.
+#
+# Adding a level, a topic or a card version needs no code change: edit this file or knowledge.yaml.
+
+# Levels, from the youngest. A lesson has one level (the teacher picks it in the lesson wizard).
+# A card version written for a level is used from that level up, until a higher level has its own.
+levels:
+  - id: G9
+    grade: ט׳
+    units: null
+    label: "ט׳ · חטיבת ביניים"
+    simple_default: true          # the simple display is on unless the teacher turns it off
+    formulas: tip                 # formulas are one tap away (the "i"), not on the card
+    numbers: whole                # numbers in texts are rounded to whole numbers where possible
+    style:
+      max_sentences: 2
+      vocabulary: "מילים יומיומיות. בלי מונחים שלא הוסברו בכרטיסים. במקום ״סינכרונית״: ״המהירות של השדה״."
+      math: "בלי נוסחאות בתשובה. מותר כפל פשוט (30 כפול התדר)."
+  - id: G10
+    grade: י׳
+    units: null
+    label: "י׳ · מבוא לחשמל"
+    simple_default: false
+    formulas: card
+    numbers: as_measured
+    style:
+      max_sentences: 2
+      vocabulary: "מונחי הכרטיסים (תדר, מומנט, זרם, הספק). מונח חדש מוסבר במילים."
+      math: "נוסחה אחת לכל היותר, עם יחידות."
+  - id: G11-3
+    grade: י״א
+    units: 3
+    label: "י״א · 3 יח״ל"
+    simple_default: false
+    formulas: card
+    numbers: as_measured
+    style:
+      max_sentences: 2
+      vocabulary: "מונחי הכרטיסים. ״החלקה״ ו״מהירות סינכרונית״ מותרים."
+      math: "נוסחה אחת לכל היותר, עם הצבה של מספר מהמדידה."
+  - id: G11-5
+    grade: י״א
+    units: 5
+    label: "י״א · 5 יח״ל"
+    simple_default: false
+    formulas: card
+    numbers: as_measured
+    style:
+      max_sentences: 3
+      vocabulary: "שפה מדעית מלאה. אפשר לקשר לשדה מגנטי מסתובב ולהשראה."
+      math: "נוסחאות עם הצבה, אחוזים ויחסים."
+  - id: G12-3
+    grade: י״ב
+    units: 3
+    label: "י״ב · 3 יח״ל"
+    simple_default: false
+    formulas: card
+    numbers: as_measured
+    style:
+      max_sentences: 2
+      vocabulary: "מונחי הכרטיסים. ״החלקה״ ו״מהירות סינכרונית״ מותרים."
+      math: "נוסחה אחת לכל היותר, עם הצבה של מספר מהמדידה."
+  - id: G12-5
+    grade: י״ב
+    units: 5
+    label: "י״ב · 5 יח״ל (כולל מעבדת חקר)"
+    simple_default: false
+    formulas: card
+    numbers: as_measured
+    style:
+      max_sentences: 3
+      vocabulary: "שפה מדעית מלאה, כולל אי־ודאות מדידה ותלות בין ראיות."
+      math: "נוסחאות עם הצבה, אחוזים, יחסים והערכת שגיאה."
+
+default_level: G10
+
+# Syllabus topics. Each concept of knowledge.yaml belongs to one topic and is taught from a level on.
+# from: the first level at which the concept is part of the lesson (earlier levels do not get its card,
+#       and the mentor does not use it). The titles follow the physics syllabus wording.
+topics:
+  T-ENERGY:
+    title: "אנרגיה ומעגלים חשמליים"
+    syllabus: "חשמל · מקור, צרכן ומעבר אנרגיה"
+    concepts: {C-ENERGY-PATH: G9}
+  T-ROTATION:
+    title: "תנועה סיבובית ומנוע חשמלי"
+    syllabus: "מכניקה ואלקטרומגנטיות · מהירות סיבובית, תדר, שדה מסתובב"
+    concepts: {C-FREQ-SPEED: G9, C-LOAD-TORQUE: G9}
+  T-POWER:
+    title: "הספק ואנרגיה מכנית"
+    syllabus: "מכניקה · עבודה, הספק ומומנט"
+    concepts: {C-EVIDENCE-INDEP: G11-3}
+  T-INQUIRY:
+    title: "מדידה וחקר"
+    syllabus: "מעבדה וחקר · איכות מדידה, ראיה ומסקנה"
+    concepts: {C-MEAS-QUALITY: G9}

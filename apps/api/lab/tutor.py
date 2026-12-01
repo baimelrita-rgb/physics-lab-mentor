@@ -40,6 +40,11 @@ def facts_of(session) -> list[str]:
     return out
 
 
+def level_pack(session) -> dict:
+    from . import brains
+    return brains.for_level(getattr(session, "level", ""), list(session.ex.get("cards", [])))
+
+
 class Tutor:
     def __init__(self, gateway: Gateway | None = None):
         self.gw = gateway or Gateway()
@@ -53,9 +58,13 @@ class Tutor:
         mis = [f"{m}: {MISC_TEXT[m]}" for m in session.ex.get("misconceptions_shown", [])] or list(MISC_TEXT.values())
         if not self.live:
             return {"text": approved, "chips": [], "source": "static", "failures": []}
-        out, fails = self.gw.phrase(move=move, state=session.state, approved=approved, facts=facts_of(session),
+        # docs/19: brain 1 for this lesson's level: the facts the mentor may use and how to say them.
+        pack = level_pack(session)
+        out, fails = self.gw.phrase(move=move, state=session.state, approved=approved,
+                                    facts=facts_of(session) + pack["facts"],
                                     student_text=student_text, forbidden=leak_terms(session),
-                                    misconceptions=mis)
+                                    misconceptions=mis, max_sentences=int(pack["style"].get("max_sentences", 2)),
+                                    audience={"level": pack["level"]["label"], **pack["style"]})
         if out is None:
             return {"text": approved, "chips": [], "source": "static", "failures": fails}
         return {"text": out["text"].strip(), "chips": out.get("chips", [])[:3], "source": "llm", "failures": []}

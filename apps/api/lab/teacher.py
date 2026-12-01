@@ -62,6 +62,7 @@ class Lesson:
     pace_limit: int = -1        # hold the class at this step for a discussion (-1 = free pace)
     safety_briefing: bool = True  # groups confirm the station's safety briefing before step 1 (U7)
     simple_view: bool = False     # simple display for every group (plan U3)
+    level: str = ""               # docs/19: syllabus level (content/brains/syllabus.yaml); "" = the default level
     station_check: bool = False   # groups compare the station's displays with the expected values first
     extended_s: float = 0.0       # extra time the teacher gave before the automatic close
     handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)

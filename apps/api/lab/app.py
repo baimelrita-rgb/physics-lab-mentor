@@ -189,6 +189,7 @@ class NewLesson(BaseModel):
     setup_ack: bool = True
     safety_briefing: bool = True
     simple_view: bool = False            # simple display for every group (plan U3)
+    level: str = ""                      # docs/19: syllabus level id (content/brains/syllabus.yaml)
     station_check: bool = False          # groups compare the station's displays before step 1 (the wizard sets it)
 
 
@@ -257,6 +258,7 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
         s.members = list(members or [])
     s.require_comprehension = True
     s.simple = bool(lesson and getattr(lesson, 'simple_view', False))
+    s.level = getattr(lesson, "level", "") if lesson else ""
     SESSIONS[s.id] = s
     STORE.save_session(s)
     if lesson:
@@ -567,11 +569,13 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
         raise HTTPException(422, "invalid lesson settings")
     if not body.setup_ack:
         raise HTTPException(409, "setup and safety list not confirmed")
+    if body.level and body.level not in brains.level_ids():
+        raise HTTPException(422, "unknown level")
     lesson = Lesson(body.exercise_id, owner=user if user not in (DEMO_USER, "script") else "",
                     class_name=body.class_name.strip()[:40], date=body.date[:10], stations=body.stations,
                     hint_quota=body.hint_quota, allow_ask=body.allow_ask, deduction=body.deduction,
                     safety_briefing=body.safety_briefing, station_check=body.station_check, simple_view=body.simple_view,
-                    planned=body.planned, tenant_id=_tenant(user))
+                    level=body.level, planned=body.planned, tenant_id=_tenant(user))
     lesson.code = _new_code()
     LESSONS[lesson.id] = lesson
     STORE.save_lesson(lesson)
@@ -583,8 +587,16 @@ def teacher_exercises(user: str = Depends(require_teacher)):
     exs = content.exercises()["exercises"]
     return [{"id": k, "number": exercise_number(k), "title": v["title"], "subtitle": v["subtitle"],
              "status": v["status"], "available": resolve(RECORDINGS, v["recording"]) is not None,
-             "goal": v["goal"], **{f"meta_{m}": (v.get("meta") or {}).get(m, "") for m in ("minutes", "grades", "prior")}}
+             "goal": v["goal"], **{f"meta_{m}": (v.get("meta") or {}).get(m, "") for m in ("minutes", "grades", "prior")},
+             "levels_ok": brains.levels_for_cards(v.get("cards", []))}
             for k, v in exs.items()]
+
+
+@app.get("/api/teacher/levels")
+def teacher_levels(user: str = Depends(require_teacher)):
+    """docs/19: the syllabus levels a lesson can be set to (from content/brains/syllabus.yaml)."""
+    return {"levels": [{k: l.get(k) for k in ("id", "grade", "units", "label", "simple_default")} for l in brains.levels()],
+            "default": brains.level(None)["id"]}
 
 
 @app.get("/api/teacher/lessons")
