@@ -33,6 +33,12 @@ EX_FIELDS = {
     "hints": ("רמזים", "list", "student"),
     "recheck_prompt": ("בדיקה חוזרת", "text", "student"),
     "exit_question": ("שאלת יציאה", "text", "student"),
+    "exit_question_simple": ("שאלת יציאה בתצוגה פשוטה", "text", "student"),
+    "check.explain": ("הסבר אחרי שתי טעויות בשאלת ההבנה", "text", "student"),
+    # Round 2, 6.3: the exercise's details for the teacher, editable here too.
+    "meta.minutes": ("משך משוער (דקות)", "text", "teacher"),
+    "meta.grades": ("שכבות גיל", "text", "teacher"),
+    "meta.prior": ("ידע קודם", "text", "teacher"),
 }
 KEY_FIELDS = {
     "check_answer": ("התשובה הנכונה", "index", "teacher"),
@@ -40,6 +46,7 @@ KEY_FIELDS = {
     "leak_terms": ("מילים שאסור למנטור ולתלמיד לראות", "list", "teacher"),
 }
 MAX_TEXT, MAX_HINT = 400, 220
+OPTIONAL = {"exit_question_simple", "check.explain", "meta.minutes", "meta.grades", "meta.prior"}
 
 
 class EditError(Exception):
@@ -89,7 +96,21 @@ def current(eid: str) -> dict:
                   "cause": content.exercises()["hypotheses"].get(key["cause"], key["cause"]),
                   "evidence": [e["label"] for e in key["evidence"]]},
         "history": [h for h in layer.get("history", []) if h["exercise"] == eid][-30:][::-1],
+        # Round 2, 6.3: with review on, a teacher's change waits here until the coordinator approves it.
+        "review": review_on(),
+        "pending": [{"path": k, "label": (EX_FIELDS.get(k) or KEY_FIELDS.get(k) or (k,))[0], "value": v}
+                    for k, v in layer.get("pending", {}).get(eid, {}).items()],
     }
+
+
+def review_on() -> bool:
+    return bool(content.overrides().get("settings", {}).get("review"))
+
+
+def set_review(on: bool):
+    layer = content.overrides()
+    layer.setdefault("settings", {})["review"] = bool(on)
+    _save(layer)
 
 
 def validate(eid: str, ex: dict | None = None, key: dict | None = None) -> list[dict]:
@@ -105,9 +126,9 @@ def validate(eid: str, ex: dict | None = None, key: dict | None = None) -> list[
         err("leak_terms", "צריך לפחות מילה אחת שחושפת את התשובה, כדי שהמנטור יידע ממה להימנע.")
     for path, (label, kind, aud) in EX_FIELDS.items():
         v = _get(ex, path)
-        if v is None and path == "recheck_prompt":
+        if (v is None or v == "") and (path == "recheck_prompt" or path in OPTIONAL):
             continue
-        values = v if isinstance(v, list) else [v]
+        values = [str(x) for x in v] if isinstance(v, list) else [str(v)]
         if not values or any(not (x or "").strip() for x in values):
             err(path, "שדה ריק.")
             continue
@@ -169,7 +190,7 @@ def version(eid: str) -> str:
     return hashlib.sha256(json.dumps(snap, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def save(eid: str, changes: dict, user: str, base_version: str | None = None) -> dict:
+def save(eid: str, changes: dict, user: str, base_version: str | None = None, direct: bool = True) -> dict:
     """changes: {path: value} for EX_FIELDS and KEY_FIELDS paths. base_version: the version the
     editor was opened on; a save over someone else's newer save is refused, not silently merged."""
     if eid not in content.exercises()["exercises"]:
@@ -202,6 +223,16 @@ def save(eid: str, changes: dict, user: str, base_version: str | None = None) ->
 
     layer = content.overrides()
     now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    if not direct and review_on():
+        # Round 2, 6.3: the change is kept aside; the students keep the approved version until the coordinator approves.
+        pend = layer.setdefault("pending", {}).setdefault(eid, {})
+        for path, value in clean.items():
+            pend[path] = value
+            layer.setdefault("history", []).append({"exercise": eid, "at": now, "by": user, "field": path,
+                                                    "old": _get(ex, path) if path in EX_FIELDS else key.get(path),
+                                                    "new": value, "pending": True})
+        _save(layer)
+        return {"saved": True, "pending": True, "changed": list(clean), "errors": []}
     changed = []
     for path, value in clean.items():
         src = "exercises" if path in EX_FIELDS else "answer_key"
@@ -221,6 +252,16 @@ def save(eid: str, changes: dict, user: str, base_version: str | None = None) ->
 
 
 def approve(eid: str, user: str) -> dict:
+    layer = content.overrides()
+    pend = layer.get("pending", {}).pop(eid, None)
+    if pend:                                           # round 2, 6.3: the coordinator approves waiting changes
+        _save(layer)
+        res = save(eid, pend, user, direct=True)
+        if not res["saved"]:
+            layer = content.overrides()
+            layer.setdefault("pending", {})[eid] = pend
+            _save(layer)
+            raise EditError("fix the errors before approving")
     errors = validate(eid)
     if errors:
         raise EditError("fix the errors before approving")

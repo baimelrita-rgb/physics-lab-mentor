@@ -5,6 +5,20 @@ import { TeacherHeader } from "./Teacher";
 type Values = Record<string, unknown>;
 const STATUS: Record<string, [string, string]> = { approved: ["תוכן מאושר", "okc"], draft: ["טיוטה", "draft"] };
 
+/** Round 2, 6.3: two-step approval, switched on by the coordinator. */
+function ReviewSetting() {
+  const [r, setR] = useState<{ review: boolean; can_set?: boolean } | null>(null);
+  useEffect(() => { teacherApi.review().then(setR).catch(() => {}); }, []);
+  if (!r) return null;
+  return (
+    <div className="note sm">
+      {r.review ? "אישור בשני שלבים פעיל: שינוי של מורה ממתין לאישור הרכז/ת, ורק אז מגיע לתלמידים."
+        : "שינוי שנשמר פעיל מיד לתלמידים, ומסומן כטיוטה עד אישור."}
+      {r.can_set && <div><label><input type="checkbox" checked={r.review} onChange={async (e) => setR({ ...r, ...(await teacherApi.setReview(e.target.checked)) })} /> אישור רכז/ת לפני שינוי מגיע לתלמידים</label></div>}
+    </div>
+  );
+}
+
 export function ContentTab() {
   const [list, setList] = useState<ContentItem[]>([]);
   const [cur, setCur] = useState<string | null>(new URLSearchParams(location.search).get("ex"));
@@ -35,7 +49,8 @@ export function ContentTab() {
             </button>
           ))}
           <a className="secondary auto link-btn ct-export" href="/api/teacher/content/export.yaml">ייצוא קובץ שינויים (למנהל המערכת)</a>
-          <p className="muted sm">השינויים נשמרים ופעילים מיד לתלמידים. מנהל המערכת יכול לייצא אותם לקובץ שמעדכן את המאגר.</p>
+          <ReviewSetting />
+          <p className="muted sm">מנהל המערכת יכול לייצא את השינויים לקובץ שמעדכן את המאגר.</p>
         </nav>
         {cur && <Editor key={cur} id={cur} onChanged={loadList} />}
       </div>}
@@ -208,7 +223,10 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
     try {
       const r = await teacherApi.contentSave(id, Object.fromEntries(dirty.map((p) => [p, vals[p]])), doc.version);
       if (!r.saved) { setServerErrors(r.errors); setMsg("לא נשמר. יש שדות לתיקון."); return; }
-      apply(r.exercise); setMsg(r.changed.length ? "נשמר ופעיל לתלמידים. התרגיל מסומן כטיוטה עד שרכז/ת יאשר/תאשר אותו שוב." : "אין שינוי לשמור."); onChanged();
+      apply(r.exercise);
+      setMsg(!r.changed.length ? "אין שינוי לשמור." : r.pending ? "נשמר וממתין לאישור הרכז/ת. התלמידים ממשיכים לראות את הנוסח המאושר."
+        : "נשמר ופעיל לתלמידים. התרגיל מסומן כטיוטה עד שרכז/ת יאשר/תאשר אותו שוב.");
+      onChanged();
     } catch (e) { setMsg(e instanceof ApiError ? e.message : "שגיאה"); }
   };
   const action = async (a: "approve" | "revert") => {
@@ -221,7 +239,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const teacherOnly = doc.fields.filter((f) => f.audience === "teacher");
   const edited = doc.fields.some((f) => f.changed);
   const approver = me?.can_approve !== false;          // the tenant's content approver (MVP package 4)
-  const canApprove = approver && !dirty.length && !serverErrors.length && doc.status !== "approved";
+  const canApprove = approver && !dirty.length && !serverErrors.length && (doc.status !== "approved" || !!doc.pending?.length);
 
   const fieldBox = (f: ContentField) => {
     const errs = errorsFor(f.path);
@@ -261,6 +279,11 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
               : <span className="muted sm">את השינויים מאשר/ת אחראי/ת התוכן של בית הספר.</span>}
           </div>
         </div>
+        {!!doc.pending?.length && (
+          <div className="note warn sm" role="status"><b>שינויים שממתינים לאישור הרכז/ת:</b>
+            <ul>{doc.pending.map((p) => <li key={p.path}>{p.label}: ״{Array.isArray(p.value) ? p.value.join(" · ") : String(p.value)}״</li>)}</ul>
+            {approver ? "אישור התוכן יפעיל אותם לתלמידים." : "התלמידים רואים בינתיים את הנוסח המאושר."}</div>
+        )}
         {serverErrors.length > 0 && (
           <div className="note warn sm">{serverErrors.length} דברים לתקן לפני אישור. השדות מסומנים באדום.</div>
         )}

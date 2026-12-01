@@ -85,6 +85,29 @@ class Auth:
         os.chmod(tmp, 0o600)
         os.replace(tmp, self._file)
 
+    def _save(self, users: dict):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        tmp = self._file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(users, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self._file)
+
+    def update(self, username: str, *, role: str | None = None, active: bool | None = None):
+        """Round 2, 6.2: the coordinator changes a role or turns an account off (it is kept, not deleted)."""
+        users = self.teachers()
+        if username not in users:
+            raise AuthError("no such user")
+        if role is not None:
+            if role not in ROLES:
+                raise AuthError(f"role must be one of {', '.join(ROLES)}")
+            users[username]["role"] = role
+        if active is not None:
+            users[username]["active"] = bool(active)
+        self._save(users)
+
+    def active(self, username: str) -> bool:
+        return self.teachers().get(username, {}).get("active", True)
+
     @staticmethod
     def _hash(password: str, salt: str, iterations: int) -> str:
         return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), iterations).hex()
@@ -101,7 +124,8 @@ class Auth:
         user = self.teachers().get(username)
         # Hash even for unknown users, so response time does not reveal which usernames exist.
         salt, it = (user["salt"], user["iterations"]) if user else ("00" * 16, ITERATIONS)
-        ok = user is not None and hmac.compare_digest(self._hash(password, salt, it), user["hash"])
+        ok = user is not None and hmac.compare_digest(self._hash(password, salt, it), user["hash"]) \
+            and user.get("active", True)
         if not ok:
             self.fails[username].append(now)
             raise AuthError("wrong username or password")
@@ -118,7 +142,7 @@ class Auth:
             data = json.loads(base64.urlsafe_b64decode(body.encode()))
         except ValueError:
             return None
-        if data.get("exp", 0) < self.clock() or data.get("u") not in self.teachers():
+        if data.get("exp", 0) < self.clock() or data.get("u") not in self.teachers() or not self.active(data["u"]):
             return None
         return data["u"]
 

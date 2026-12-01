@@ -107,7 +107,8 @@ export type ContentDoc = {
   id: string; number: number; status: string; base_status: string; version: string; approved_by: string | null; approved_at: string | null;
   fields: ContentField[]; errors: { path: string; message: string }[];
   fixed: { recording: string; stop_s: number; cause: string; evidence: string[] };
-  history: { exercise: string; at: string; by: string; field: string; old?: unknown; new?: unknown }[];
+  history: { exercise: string; at: string; by: string; field: string; old?: unknown; new?: unknown; pending?: boolean }[];
+  review?: boolean; pending?: { path: string; label: string; value: unknown }[];
 };
 export type RosterStudent = { id: string; name: string; active: boolean };
 export type Mis = { id: string; label: string };
@@ -243,7 +244,7 @@ export const teacherApi = {
   contentList: () => call<ContentItem[]>("GET", "/teacher/content"),
   content: (id: string) => call<ContentDoc>("GET", `/teacher/content/${id}`),
   contentSave: (id: string, changes: Record<string, unknown>, version?: string) =>
-    call<{ saved: boolean; changed: string[]; errors: { path: string; message: string }[]; exercise: ContentDoc }>("PUT", `/teacher/content/${id}`, { changes, version }),
+    call<{ saved: boolean; pending?: boolean; changed: string[]; errors: { path: string; message: string }[]; exercise: ContentDoc }>("PUT", `/teacher/content/${id}`, { changes, version }),
   generator: () => call<GeneratorHome>("GET", "/teacher/generator"),
   generate: (rid: string) => call<Proposal>("POST", `/teacher/generator/${encodeURIComponent(rid)}`),
   addProposal: (pid: string) => call<{ exercise_id: string }>("POST", `/teacher/generator/proposals/${pid}/add`),
@@ -261,6 +262,13 @@ export const teacherApi = {
   student: (id: string, class_name: string) =>
     call<StudentDetail>("GET", `/teacher/students/${id}?class_name=${encodeURIComponent(class_name)}`),
   classes: () => call<{ name: string; lessons: number; years?: string[] }[]>("GET", "/teacher/classes"),
+  users: () => call<UserRow[]>("GET", "/teacher/users"),
+  limits: () => call<LimitRow[]>("GET", "/teacher/safety-limits"),
+  approveLimit: (id: string, note: string) => call<LimitRow[]>("POST", `/teacher/safety-limits/${id}/approve`, { note }),
+  review: () => call<{ review: boolean; can_set?: boolean }>("GET", "/teacher/content-review"),
+  setReview: (on: boolean) => call<{ review: boolean }>("POST", "/teacher/content-review", { on }),
+  userAdd: (username: string, name: string, role: string) => call<{ username: string; password: string }>("POST", "/teacher/users", { username, name, role }),
+  userPatch: (username: string, patch: { role?: string; active?: boolean }) => call<UserRow[]>("PATCH", `/teacher/users/${username}`, patch),
   trend: (year?: string) => call<TrendRow[]>("GET", `/teacher/trend${year ? `?year=${encodeURIComponent(year)}` : ""}`),
   classView: (name: string, days: number | null, year?: string | null) =>
     call<ClassData>("GET", `/teacher/class?name=${encodeURIComponent(name)}${days ? `&days=${days}` : ""}${year ? `&year=${encodeURIComponent(year)}` : ""}`),
@@ -285,4 +293,8 @@ export const teacherApi = {
       text !== undefined || expect !== undefined ? { text: text ?? "", expect: expect ?? "" } : undefined),
 };
 
-export type TrendRow = { class_name: string; year: string; change: number | null; lessons: { date: string; exercise: string; groups: number; average: number }[] };
+export type LimitRow = { id: string; title: string; min: number | null; max: number | null; source: string; status: string;
+  approved_by: string | null; approved_at: string | null; note: string };
+export type UserRow = { username: string; name: string; role: string; role_label: string; active: boolean; me: boolean };
+export type TrendRow = { teacher?: string; class_name: string; year: string; change: number | null; aspects?: number[];
+  lessons: { date: string; exercise: string; groups: number; joined?: number; average: number; aspects?: number[] }[] };

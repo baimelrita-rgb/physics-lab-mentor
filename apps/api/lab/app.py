@@ -697,6 +697,23 @@ def content_list(user: str = Depends(require_teacher)):
              "edited": k in layer.get("exercises", {}) or k in layer.get("answer_key", {})} for k, v in exs.items()]
 
 
+class Review(BaseModel):
+    on: bool
+
+
+@app.get("/api/teacher/content-review")
+def content_review_get(user: str = Depends(require_teacher)):
+    return {"review": editor.review_on(), "can_set": user in (DEMO_USER, "script") or AUTH.role(user) == "content_admin"}
+
+
+@app.post("/api/teacher/content-review")
+def content_review(body: Review, user: str = Depends(require_teacher)):
+    """Round 2, 6.3: the coordinator turns two-step approval on or off for the school."""
+    _coordinator(user)
+    editor.set_review(body.on)
+    return {"review": editor.review_on()}
+
+
 @app.get("/api/teacher/content/export.yaml")
 def content_export(user: str = Depends(require_teacher)):
     return Response(editor.export_yaml(), media_type="text/yaml; charset=utf-8",
@@ -715,7 +732,7 @@ def content_get(eid: str, user: str = Depends(require_teacher)):
 def content_save(eid: str, body: ContentEdit, user: str = Depends(require_teacher)):
     _not_substitute(user)
     try:
-        res = editor.save(eid, body.changes, _who(user), body.version)
+        res = editor.save(eid, body.changes, _who(user), body.version, direct=_can_approve(user))
     except editor.Conflict:
         raise HTTPException(409, "התרגיל נשמר בינתיים על ידי מורה אחר. טענו מחדש כדי לראות את הנוסח החדש, ואז ערכו שוב.")
     except editor.EditError as e:
@@ -802,7 +819,93 @@ def classes(user: str = Depends(require_teacher)):
 def class_over_time(name: str, days: int | None = None, year: str | None = None, user: str = Depends(require_teacher)):
     if days is not None and not 1 <= days <= 3650:
         raise HTTPException(422, "days out of range")
-    return classview.build([l for l in LESSONS.values() if _owns(user, l)], SESSIONS, name, days, year=year)
+    names = {x["id"]: x["name"] for x in ROSTER.students(_roster_owner(user), name)} if name else {}
+    return classview.build([l for l in LESSONS.values() if _owns(user, l)], SESSIONS, name, days, year=year, names=names or None)
+
+
+# ---------- users and roles (round 2, 6.2): the coordinator manages the school's accounts ----------
+def _coordinator(user: str):
+    if user not in (DEMO_USER, "script") and AUTH.role(user) != "content_admin":
+        raise HTTPException(403, "for the department coordinator")
+
+
+class NewUser(BaseModel):
+    username: str
+    name: str = ""
+    role: str = "teacher"
+
+
+class UserPatch(BaseModel):
+    role: str | None = None
+    active: bool | None = None
+
+
+@app.get("/api/teacher/users")
+def users_list(user: str = Depends(require_teacher)):
+    _coordinator(user)
+    from .auth import ROLE_LABEL
+    t = _tenant(user)
+    return [{"username": u, "name": d.get("name", u), "role": d.get("role", "teacher"),
+             "role_label": ROLE_LABEL.get(d.get("role", "teacher"), ""), "active": d.get("active", True), "me": u == user}
+            for u, d in sorted(AUTH.teachers().items()) if d.get("tenant", "default") == t]
+
+
+@app.post("/api/teacher/users")
+def users_add(body: NewUser, user: str = Depends(require_teacher)):
+    """A new account with a one-time password. The coordinator hands it over; it is shown only once."""
+    _coordinator(user)
+    import secrets
+    from .auth import AuthError
+    if body.username.strip().lower() in AUTH.teachers():
+        raise HTTPException(409, "username exists")
+    pw = secrets.token_urlsafe(9)
+    try:
+        AUTH.add_teacher(body.username, body.name, pw, tenant=_tenant(user), role=body.role)
+    except AuthError as e:
+        raise HTTPException(422, str(e))
+    return {"username": body.username.strip().lower(), "password": pw}
+
+
+@app.patch("/api/teacher/users/{username}")
+def users_patch(username: str, body: UserPatch, user: str = Depends(require_teacher)):
+    _coordinator(user)
+    from .auth import AuthError
+    d = AUTH.teachers().get(username)
+    if not d or d.get("tenant", "default") != _tenant(user):
+        raise HTTPException(404, "no such user")
+    if username == user and (body.active is False or (body.role and body.role != "content_admin")):
+        raise HTTPException(409, "you cannot remove your own coordinator access")
+    try:
+        AUTH.update(username, role=body.role, active=body.active)
+    except AuthError as e:
+        raise HTTPException(422, str(e))
+    return users_list(user)
+
+
+class LimitApproval(BaseModel):
+    note: str = ""
+
+
+@app.get("/api/teacher/safety-limits")
+def safety_limits(user: str = Depends(require_teacher)):
+    from . import envelope
+    return [{"id": r["id"], "title": r["title"], "min": r.get("min"), "max": r.get("max"), "source": r.get("source", ""),
+             "status": r["status"], "approved_by": r.get("approved_by"), "approved_at": r.get("approved_at"),
+             "note": r.get("approval_note", "")} for r in envelope.rules()]
+
+
+@app.post("/api/teacher/safety-limits/{rule_id}/approve")
+def safety_limit_approve(rule_id: str, body: LimitApproval, user: str = Depends(require_teacher)):
+    """Round 2, 6.3: the coordinator confirms a proposed threshold after checking it with Talem."""
+    _coordinator(user)
+    from . import envelope
+    if not body.note.strip():
+        raise HTTPException(422, "write who checked it and how")
+    try:
+        envelope.approve(rule_id, _who(user), body.note.strip())
+    except KeyError:
+        raise HTTPException(404, "no such rule")
+    return safety_limits(user)
 
 
 @app.get("/api/teacher/trend")
@@ -811,7 +914,9 @@ def trend_report(year: str | None = None, user: str = Depends(require_teacher)):
     if user not in (DEMO_USER, "script") and AUTH.role(user) not in ("content_admin",):
         raise HTTPException(403, "for the department coordinator")
     tenant = _tenant(user)
-    return classview.trend([l for l in LESSONS.values() if l.tenant_id == tenant], SESSIONS, year)
+    users = AUTH.teachers()
+    return classview.trend([l for l in LESSONS.values() if l.tenant_id == tenant], SESSIONS, year,
+                           teacher_name=lambda o: users.get(o, {}).get("name") or o or "הדגמה")
 
 
 @app.get("/api/teacher/prep/stations")
@@ -1084,7 +1189,8 @@ def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
     lesson = _lesson(lid, user)
     if by not in ("group", "student"):
         raise HTTPException(422, "by must be group or student")
-    return Response(teacher.export_csv(lesson, SESSIONS, by, _names(lesson)), media_type="text/csv; charset=utf-8",
+    active = {x["id"] for x in ROSTER.students(lesson.owner, lesson.class_name, active_only=True)} if lesson.class_name else set()
+    return Response(teacher.export_csv(lesson, SESSIONS, by, _names(lesson), active), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="lesson-{lesson.code}-grades-{by}.csv"'})
 
 

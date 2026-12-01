@@ -44,29 +44,32 @@ def class_names(lessons: list[Lesson]) -> list[dict]:
             for k, v in sorted(out.items(), key=lambda x: (x[0] == NO_CLASS, x[0]))]
 
 
-def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None = None) -> list[dict]:
-    """For the coordinator (plan A7): per class and school year, how the average grade moved from lesson to lesson.
-    Display names of groups and students never appear here."""
+def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None = None,
+          teacher_name=lambda owner: owner) -> list[dict]:
+    """For the coordinator (plan A7, round 2 6.2): per teacher, class and school year, how the average grade
+    and each rubric aspect moved from lesson to lesson, over every teacher of the school. Only groups that
+    finished count (an unfinished group is not a 0). Names of groups and students never appear here."""
     from .teacher import rubric
     from .grading import total
-    out: dict[tuple[str, str], list[dict]] = {}
+    out: dict[tuple[str, str, str], list[dict]] = {}
     for l in sorted((x for x in lessons if not x.planned), key=lambda x: x.started):
         y = school_year(l)
         if year and y != year:
             continue
-        totals = []
-        for i in l.session_ids:
-            s = sessions.get(i)
-            if s:
-                sc = s.teacher_scores or [x or 0 for x in rubric(s)]
-                totals.append(total(sc, s, l.deduction)["total"])
-        if totals:
-            ex = content.exercises()["exercises"].get(l.exercise_id, {})
-            out.setdefault((l.class_name or NO_CLASS, y), []).append(
-                {"date": l.date or "", "exercise": ex.get("title", ""), "groups": len(totals), "average": round(sum(totals) / len(totals), 1)})
-    return [{"class_name": c, "year": y, "lessons": v,
+        done = [s for s in (sessions.get(i) for i in l.session_ids) if s and s.state in FINISHED]
+        if not done:
+            continue
+        scores = [s.teacher_scores or [x or 0 for x in rubric(s)] for s in done]
+        totals = [total(sc, s, l.deduction)["total"] for sc, s in zip(scores, done)]
+        ex = content.exercises()["exercises"].get(l.exercise_id, {})
+        out.setdefault((teacher_name(l.owner), l.class_name or NO_CLASS, y), []).append(
+            {"date": l.date or "", "exercise": ex.get("title", ""), "groups": len(done), "joined": len(l.session_ids),
+             "average": round(sum(totals) / len(totals), 1),
+             "aspects": [round(sum(sc[i] for sc in scores) / len(scores), 1) for i in range(len(RUBRIC))]})
+    return [{"teacher": t, "class_name": c, "year": y, "lessons": v,
+             "aspects": [round(sum(x["aspects"][i] for x in v) / len(v), 1) for i in range(len(RUBRIC))],
              "change": round(v[-1]["average"] - v[0]["average"], 1) if len(v) > 1 else None}
-            for (c, y), v in sorted(out.items())]
+            for (t, c, y), v in sorted(out.items())]
 
 
 def stage_durations(s: Session, now: float) -> dict[str, float]:
@@ -97,7 +100,7 @@ def _avg(xs):
 
 
 def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, days: int | None,
-          now: float | None = None, year: str | None = None) -> dict:
+          now: float | None = None, year: str | None = None, names: dict[str, str] | None = None) -> dict:
     now = now if now is not None else time.time()
     since = now - days * 86400 if days else 0
     chosen = sorted([l for l in lessons if (l.class_name or NO_CLASS) == class_name and l.started >= since
@@ -106,10 +109,14 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
     ss: list[tuple[Lesson, Session]] = [(l, sessions[i]) for l in chosen for i in l.session_ids if i in sessions]
 
     # ---------- heatmap ----------
+    # Round 2, 6.1: a row per student when the class list is known (group names change every lesson);
+    # a group whose students were not marked keeps a row under its own name.
     groups: dict[str, list[Session]] = {}
     closed_of = {s.id: l.closed for l, s in ss}
     for _, s in ss:
-        groups.setdefault(s.label.strip() or "עמדה", []).append(s)
+        known = [names[m] for m in s.members if names and m in names]
+        for key in known or [f"{s.label.strip() or 'עמדה'} (בלי שמות)" if names else (s.label.strip() or "עמדה")]:
+            groups.setdefault(key, []).append(s)
     heat = []
     for label, items in sorted(groups.items()):
         scored = [final_scores(s, closed_of[s.id]) for s in items]
@@ -157,9 +164,11 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
     cards = exs["knowledge_cards"]
     mastery = []
     for cid, card in cards.items():
-        def score(s: Session):
-            sc = [x for x in final_scores(s, closed_of[s.id]) if x is not None]
-            return sum(sc) / (2 * len(RUBRIC)) if sc else None
+        which = card.get("aspects") or list(range(len(RUBRIC)))
+
+        def score(s: Session, which=which):
+            sc = [x for i, x in enumerate(final_scores(s, closed_of[s.id])) if x is not None and i in which]
+            return sum(sc) / (2 * len(sc)) if sc else None
         rel = [s for _, s in ss if cid in exs["exercises"][s.exercise_id]["cards"]
                and (s.state in FINISHED or s.teacher_scores is not None or closed_of[s.id])]
         by_group = {label: _avg([score(s) for s in items if s in rel]) for label, items in groups.items()}

@@ -25,7 +25,7 @@ def _rows(lessons: list[Lesson], sessions: dict[str, Session], class_name: str):
 
 def _score01(sc: list) -> float | None:
     xs = [x for x in sc if x is not None]
-    return sum(xs) / (2 * len(RUBRIC)) if xs else None
+    return sum(xs) / (2 * len(xs)) if xs else None
 
 
 def overview(lessons, sessions, class_name: str, roster: list[dict]) -> dict:
@@ -73,7 +73,9 @@ def detail(lessons, sessions, class_name: str, roster: list[dict], student_id: s
         })
     mastery = []
     for cid, card in exs["knowledge_cards"].items():
-        vals = [_score01(i["scores"]) for i in items if cid in exs["exercises"][f'EX-{i["number"]:02d}']["cards"]]
+        which = card.get("aspects") or list(range(len(RUBRIC)))            # round 2, 6.1: each card its own aspects
+        vals = [_score01([x for k, x in enumerate(i["scores"]) if k in which]) for i in items
+                if cid in exs["exercises"][f'EX-{i["number"]:02d}']["cards"]]
         mastery.append({"id": cid, "title": card["title"], "value": _avg(vals), "sessions": len([v for v in vals if v is not None])})
     return {"student": st, "aspects": RUBRIC, "sessions": items, "mastery": mastery,
             "averages": [_avg([i["scores"][k] for i in items]) for k in range(len(RUBRIC))]}

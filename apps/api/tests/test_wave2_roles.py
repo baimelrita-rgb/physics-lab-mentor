@@ -42,9 +42,12 @@ def test_a_substitute_runs_lessons_but_not_content_or_students(accounts):
 def test_trend_report_is_for_the_coordinator_only(accounts):
     t = _login("coord1", "content_admin")
     live = t.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "setup_ack": True, "class_name": "י׳9", "date": "2026-10-05"}).json()
-    TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה 1"})
+    sid = TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה 1"}).json()["id"]
+    assert not any(r["class_name"] == "י׳9" for r in t.get("/api/teacher/trend").json())   # round 2: unfinished groups do not count
+    appmod.SESSIONS[sid].state = "CLOSED"
     rep = t.get("/api/teacher/trend").json()
     row = next(r for r in rep if r["class_name"] == "י׳9")
     assert row["year"] == "2026/27" and row["lessons"][0]["groups"] == 1 and "קבוצה" not in str(rep)
+    assert row["teacher"] == "coord1" and len(row["aspects"]) == 4
     assert _login("teach1", "teacher").get("/api/teacher/trend").status_code == 403
     assert t.get("/api/teacher/class", params={"name": "י׳9", "year": "2025/26"}).json()["lessons"] == []

@@ -13,8 +13,27 @@ from . import content
 
 
 @lru_cache
-def rules() -> list[dict]:
+def _base() -> list[dict]:
     return yaml.safe_load((content.CONTENT / "envelope.yaml").read_text(encoding="utf-8"))["rules"]
+
+
+def rules() -> list[dict]:
+    """The rules, with the school's approvals (round 2, 6.3): a coordinator confirms a threshold after
+    checking it with Talem; the approval is kept with who and when, beside the repository file."""
+    ok = content.overrides().get("envelope", {})
+    return [dict(r, **ok[r["id"]]) if r["id"] in ok else r for r in _base()]
+
+
+def approve(rule_id: str, user: str, note: str = ""):
+    import time
+    if rule_id not in {r["id"] for r in _base()}:
+        raise KeyError(rule_id)
+    layer = content.overrides()
+    layer.setdefault("envelope", {})[rule_id] = {"status": "approved", "approved_by": user,
+                                                 "approved_at": time.strftime("%Y-%m-%d"), "approval_note": note[:200]}
+    from .editor import _save
+    _save(layer)
+    _cache.clear()                                    # cached events carry the status
 
 
 def _level(rule: dict, value: float) -> str | None:

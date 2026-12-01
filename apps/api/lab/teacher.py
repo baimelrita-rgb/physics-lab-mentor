@@ -129,7 +129,7 @@ def alerts(s: Session) -> list[dict]:
         out.append({"kind": "safety" if e["level"] == "stop" else "safety_warn",
                     "title": f"בטיחות: {e['title']}" + ("" if e["level"] == "stop" else " · התקרבות לסף"),
                     "text": f"{s.label}: {CHANNEL_NAME(e['channel'])} {e['value']:g} {unit} {verb} {e['limit']:g} {unit}"
-                            f" ({where}, שנייה {e['t']}). ערך הסף עוד לא אושר סופית.",
+                            f" ({where}, שנייה {e['t']})." + ("" if e.get("status") == "approved" else " ערך הסף עוד לא אושר סופית."),
                     "suggest": ("בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. "
                                 "בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית.")})
     if s.hold:
@@ -413,7 +413,8 @@ def _final(s: Session, lesson: Lesson):
     return sug, total(final, s, lesson.deduction)
 
 
-def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", names: dict[str, str] | None = None) -> str:
+def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", names: dict[str, str] | None = None,
+               active: set[str] | None = None) -> str:
     """Lesson grades as CSV (UTF-8 with BOM so Excel shows Hebrew). by="group": a row per group with the
     detail. by="student": a row per student, ready for a grade book: name, class, date, grade out of 8,
     note, confirmed (plan U8). The scale is in the header; no technical columns."""
@@ -424,21 +425,41 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", 
     buf = io.StringIO()
     w = csv.writer(buf)
     ex = content.exercises()["exercises"].get(lesson.exercise_id, {})
+    def exit_cols(s: Session) -> list:
+        c = s.exit_check or {}
+        mark = "" if not s.exit_answer else "רעיון שגוי: " + ", ".join(c["wrong"]) if c.get("wrong") \
+            else ("בלי מושג מהתרגיל" if c and not c.get("ok") else "תקינה")
+        ext = s.extension_answer or {}
+        return [s.exit_answer or "", mark, "" if not ext else ("נכון" if ext.get("correct") else "לא נכון")]
+
     if by == "student":
-        w.writerow(["שם", "כיתה", "תאריך", "קבוצה", "ציון (מתוך 8)", "הערת מורה", "ציון אושר", "סיימו את התרגיל"])
+        # Round 2, 6.1: everything a grade book or a parent meeting needs, and a row for each absent student.
+        w.writerow(["שם", "כיתה", "תאריך", "קבוצה", *[f"{a} (מתוך 2)" for a in RUBRIC], "ניכוי רמזים", "חישוב",
+                    "ציון (מתוך 8)", "הערת מורה", "ציון אושר", "סיימו את התרגיל",
+                    "שאלת יציאה", "סימון שאלת יציאה", "שאלת הרחבה"])
+        present = set()
         for sid in lesson.session_ids:
             s = sessions.get(sid)
             if not s:
                 continue
-            _, t = _final(s, lesson)
+            sug, t = _final(s, lesson)
+            final = s.teacher_scores or sug
             for m in s.members or [None]:
+                present.add(m)
                 nm = (names or {}).get(m, "") if m else "(ללא שמות)"
-                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, s.label, t["total"],
-                            s.teacher_note, "כן" if s.teacher_scores else "לא", "כן" if s.state == "CLOSED" else "לא"]])
+                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, s.label,
+                            *["" if x is None else x for x in final], t["deduction"], t["formula"], t["total"],
+                            s.teacher_note, "כן" if s.teacher_scores else "לא", "כן" if s.state == "CLOSED" else "לא",
+                            *exit_cols(s)]])
+        for sid_, nm in sorted((names or {}).items(), key=lambda x: x[1]):
+            if sid_ not in present and (active is None or sid_ in active):    # a student who left the class is not "absent"
+                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, "לא נכח/ה", *[""] * len(RUBRIC),
+                            "", "", "", "", "", "", "", "", ""]])
         return "\ufeff" + buf.getvalue()
     w.writerow(["קבוצה", "תרגיל", "שלב אחרון", "השערה", "רמזים", "קריאות", "ניסיונות נימוק",
                 *[f"{a} (מוצע, מתוך 2)" for a in RUBRIC], *[f"{a} (מאושר, מתוך 2)" for a in RUBRIC],
-                "ניכוי רמזים", "סה״כ (מתוך 8)", "ציון אושר", "הערת מורה", "סיימו", "גרסת תוכן"])
+                "ניכוי רמזים", "סה״כ (מתוך 8)", "ציון אושר", "הערת מורה", "סיימו",
+                "שאלת יציאה", "סימון שאלת יציאה", "שאלת הרחבה", "גרסת תוכן"])
     for sid in lesson.session_ids:
         s = sessions.get(sid)
         if not s:
@@ -448,5 +469,5 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", 
                     s.hints_used, len(s.readings), len(s.attempts),
                     *["" if x is None else x for x in sug], *(s.teacher_scores or [""] * len(RUBRIC)),
                     t["deduction"], t["total"], "כן" if s.teacher_scores else "לא", s.teacher_note,
-                    "כן" if s.state == "CLOSED" else "לא", s.content_version]])
+                    "כן" if s.state == "CLOSED" else "לא", *exit_cols(s), s.content_version]])
     return "\ufeff" + buf.getvalue()

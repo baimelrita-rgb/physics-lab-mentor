@@ -151,7 +151,7 @@ export function TeacherHome() {
   );
 }
 
-export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class" | "students" | "content" | "stations" }) {
+export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class" | "students" | "content" | "stations" | "users" }) {
   const [llm, setLlm] = useState<boolean | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [liveLesson, setLiveLesson] = useState<LessonItem | null>(null);
@@ -181,6 +181,7 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
           <a href="/teacher/class" className={tab === "class" || tab === "students" ? "cur" : ""}>כיתות</a>
           <a href="/teacher/stations" className={tab === "stations" ? "cur" : ""}>עמדות</a>
           <a href="/teacher/content" className={tab === "content" ? "cur" : ""}>תוכן</a>
+          {(me?.role === "content_admin" || me?.demo) && <a href="/teacher/users" className={tab === "users" ? "cur" : ""}>משתמשים</a>}
         </nav>
         {liveLesson && !onThatLesson && (
           <a className={`t-livebadge ${liveLesson.safety ? "safety" : liveLesson.attention ? "attn" : ""}`} href={`/teacher/${liveLesson.id}`}>
@@ -458,7 +459,9 @@ function LessonSummary({ live }: { live: Live }) {
   const done = live.cards.filter((c) => c.state === "CLOSED").length;
   const working = live.cards.filter((c) => c.state !== "CLOSED").length;
   const confirmed = live.cards.filter((c) => c.confirmed).length;
-  const avg = live.cards.length ? live.cards.reduce((a, c) => a + c.total, 0) / live.cards.length : 0;
+  // Round 2, 6.1: the average counts only the groups that finished (an unfinished group is not a 0).
+  const fin = live.cards.filter((c) => c.state === "CLOSED");
+  const avg = fin.length ? fin.reduce((a, c) => a + c.total, 0) / fin.length : 0;
   const top = [...live.misconceptions].sort((a, b) => b.count - a.count).filter((m) => m.count > 0).slice(0, 3);
   return (
     <section className="panel t-section t-summary" aria-label="סיכום שיעור">
@@ -466,7 +469,7 @@ function LessonSummary({ live }: { live: Live }) {
       <div className="t-sum-grid">
         <div><b>{done}</b><span>קבוצות סיימו</span></div>
         <div><b>{working}</b><span>עדיין עובדות (יכולות לסיים)</span></div>
-        <div><b>{avg.toFixed(1)}/8</b><span>ממוצע מחוון</span></div>
+        <div><b>{fin.length ? `${avg.toFixed(1)}/8` : "—"}</b><span>ממוצע מחוון ({fin.length} מתוך {live.cards.length} סיימו)</span></div>
         <div><b>{confirmed}/{live.cards.length}</b><span>ציונים אושרו</span></div>
       </div>
       {top.length > 0 && <div className="sm">תפיסות שגויות בשיעור: {top.map((m) => `${m.label} (${m.count})`).join(" · ")}</div>}

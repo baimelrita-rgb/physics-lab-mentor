@@ -194,7 +194,7 @@ export function ClassView() {
                 </div>
               </section>
             </div>
-            <p className="muted sm">הקבוצות מזוהות לפי השם שהקלידו בהצטרפות. מעקב אחרי תלמיד יחיד ייכנס עם רשימת תלמידי הכיתה.</p>
+            <p className="muted sm">השורות לפי תלמידי הכיתה (מהשמות שסימנו בהצטרפות). קבוצה שלא סימנה שמות מופיעה בשם הקבוצה. לפירוט על תלמיד אחד: דף התלמידים.</p>
           </>
         )}
       </div>
@@ -207,20 +207,24 @@ function TrendReport() {
   const [rows, setRows] = useState<TrendRow[] | null>(null);
   useEffect(() => { teacherApi.trend().then(setRows).catch(() => setRows([])); }, []);
   if (!rows?.length) return null;
+  const ASPECTS = ["השערה ותחזית", "בחירת בדיקה", "איכות ראיה", "מסקנה"];
+  const teachers = new Set(rows.map((r) => r.teacher)).size;
   return (
-    <details className="panel t-section cv-trend">
-      <summary><b>דוח מגמה לרכז/ת</b> <span className="muted sm">· איך הממוצע זז משיעור לשיעור, בכל כיתה ובכל שנה</span></summary>
-      <table className="t-rubric"><thead><tr><th>כיתה</th><th>שנה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th></tr></thead>
+    <details open className="panel t-section cv-trend">
+      <summary><b>דוח מגמה לרכז/ת</b> <span className="muted sm">· כל המורים והכיתות בבית הספר ({teachers} {teachers === 1 ? "מורה" : "מורים"}) · רק קבוצות שסיימו</span></summary>
+      <div className="note sm">בדוח הזה אין שמות של תלמידים או של קבוצות. ההיבטים מוצגים כממוצע מתוך 2.</div>
+      <table className="t-rubric"><thead><tr><th>מורה</th><th>כיתה</th><th>שנה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th>
+        {ASPECTS.map((a) => <th key={a}>{a}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.class_name + r.year}>
-              <td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.lessons.length}</td>
+            <tr key={(r.teacher ?? "") + r.class_name + r.year}>
+              <td>{r.teacher ?? "—"}</td><td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.lessons.length}</td>
               <td>{r.lessons[0].average}/8</td><td>{r.lessons[r.lessons.length - 1].average}/8</td>
               <td>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${r.change}`}</td>
+              {(r.aspects ?? []).map((x, i) => <td key={i}>{x}</td>)}
             </tr>
           ))}
         </tbody></table>
-      <div className="muted sm">הדוח לא כולל שמות של תלמידים או של קבוצות.</div>
     </details>
   );
 }
