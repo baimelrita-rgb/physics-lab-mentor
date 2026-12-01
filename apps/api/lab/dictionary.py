@@ -42,7 +42,7 @@ def find_term(text: str) -> dict | None:
     # a word with up to two prefix letters (ה, ב, ל, ו, מ, ש...) still counts: "ההחלקה" is "החלקה"
     has = lambda w: any(k == w or k[1:] == w or k[2:] == w for k in tokens)
     best, score = None, 0
-    for g in content.glossary():
+    for g in content.glossary_full():
         for n in [_norm(g["term"])] + [_norm(a) for a in g.get("aka", [])]:
             if n and (n in t if " " in n else has(n)) and len(n) > score:
                 best, score = g, len(n)

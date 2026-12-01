@@ -51,3 +51,10 @@ def test_three_confusions_in_five_minutes_make_the_group_stuck(recs):
     assert any(a["title"] == "תקועים: לא מבינים" for a in teacher.alerts(s))
     card = teacher.card(s, 0)
     assert card["questions"] == {"definition": 0, "confusion": 3}
+
+
+def test_aliases_never_reach_a_student():
+    """QA SEC-05: an alias such as the old "frozen value" is a leak term of EX-03, so it stays on the server."""
+    from lab import content
+    assert all(set(g) == {"term", "def"} for g in content.glossary())
+    assert any("aka" in g for g in content.glossary_full())

@@ -28,9 +28,16 @@ def channels() -> dict:
 
 
 @lru_cache
-def glossary() -> list[dict]:
+def glossary_full() -> list[dict]:
+    """Terms with their aliases (`aka`): for the mentor's own matching. Never sent to a student: an alias can be
+    a word the exercise must not say."""
     f = CONTENT / "glossary.yaml"
     return _load("glossary.yaml")["terms"] if f.exists() else []
+
+
+def glossary() -> list[dict]:
+    """What a student's screen gets: the term and its definition."""
+    return [{"term": g["term"], "def": g["def"]} for g in glossary_full()]
 
 
 @lru_cache
