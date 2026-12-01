@@ -3,12 +3,14 @@
 # which the student API never reads out.
 # status: approved = from the written lesson script; draft = awaiting teacher approval.
 
+# meta: planning facts for the teacher (A8): minutes, grades, what students should already know.
 # Knowledge cards and hypotheses live in brain 1: content/brains/knowledge.yaml
 exercises:
   EX-01:
     title: האטה בציר
     subtitle: עומס או תדר
     status: approved
+    meta: {minutes: 35, grades: "י׳ עד י״ב", prior: "מושג התדר ומהירות המנוע; מה זה עומס ומומנט"}
     goal: להבחין בעזרת מדידות בין שינוי עומס לשינוי בתדר הווסת.
     recording: E03
     stop_s: 22
@@ -36,6 +38,7 @@ exercises:
     title: ערוץ זרם חסר
     subtitle: פער בנתונים
     status: draft
+    meta: {minutes: 35, grades: "י״א עד י״ב", prior: "קריאת גרף; ההבדל בין מדידה לבין מצב המנוע"}
     goal: להבחין בין תקלה פיזית לבין חוסר בנתונים.
     recording: E01
     stop_s: 20
@@ -63,6 +66,7 @@ exercises:
     title: מהירות ישנה
     subtitle: גיל המדידה
     status: draft
+    meta: {minutes: 35, grades: "י״א עד י״ב", prior: "קריאת גרף; מה זה זמן מדידה"}
     goal: לבדוק מתי נמדד ערך לפני שמסיקים ממנו.
     recording: E02
     stop_s: 18
@@ -90,6 +94,7 @@ exercises:
     title: עומס יתר
     subtitle: השוואה לערכי לוחית
     status: draft
+    meta: {minutes: 35, grades: "י״א עד י״ב", prior: "ערכי לוחית של מנוע; מומנט וזרם"}
     goal: להשוות מדידה לערכים הנקובים ולזהות חריגה.
     recording: E04
     stop_s: 20
@@ -117,6 +122,7 @@ exercises:
     title: תדר ומהירות
     subtitle: שתי הרצות
     status: draft
+    meta: {minutes: 40, grades: "י׳ עד י״ב", prior: "מהירות סינכרונית והחלקה"}
     goal: לבדוק איך תדר היציאה של הווסת קובע את מהירות הציר.
     recording: N01_25HZ+N02_50HZ      # two full runs, one after the other
     stop_s: 79

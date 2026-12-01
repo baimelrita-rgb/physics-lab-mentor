@@ -56,7 +56,7 @@ export type View = {
              attempts: number; hints: number; tip: string } | null;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
-export type TeacherExercise = ExerciseItem & { title: string; subtitle: string };
+export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; goal?: string; meta_minutes?: number | string; meta_grades?: string; meta_prior?: string };
 export type LessonSettings = {
   exercise_id: string; class_name: string; date: string; stations: number;
   hint_quota: number; allow_ask: boolean; deduction: "none" | "per_hint"; planned: boolean; setup_ack: boolean;
@@ -130,7 +130,8 @@ export type Card = {
   hints_total: number; can_hint: boolean; next_hint: string | null;
 };
 export type Live = {
-  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string };
+  working?: number;
+  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string }[]; rubric_help: Record<string, string>;
@@ -246,6 +247,7 @@ export const teacherApi = {
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),
+  lessonNote: (lid: string, text: string) => call<Live>("POST", `/teacher/lessons/${lid}/note`, { text }),
   merge: (sid: string, into: string) => call<Live>("POST", `/teacher/sessions/${sid}/merge`, { into }),
   action: (sid: string, action: "pause" | "resume" | "hint" | "message" | "release" | "hand_done" | "concern_done" | "hold_release", text?: string, expect?: string) =>
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,

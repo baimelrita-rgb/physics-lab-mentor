@@ -105,7 +105,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 
   await step('T-04', 'פתיחה מהירה ממסך הבית', async () => {
     await t.goto(BASE + '/teacher');
-    await t.click('button.picker-item:has-text("תרגיל 1 ·")');
+    await t.click('button.picker-item:has-text("תרגיל 1 ·")'); await t.waitForSelector('.quick-open'); await t.click('.quick-open .primary.big');
     await t.waitForURL(/teacher\/\w{32}$/);
     const lid = t.url().split('/').pop();
     const live = await (await api('GET', `/teacher/lessons/${lid}`)).json();

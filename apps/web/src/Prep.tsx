@@ -107,7 +107,9 @@ export function LessonPrep() {
               {exercises.map((e) => (
                 <button key={e.id} className={`picker-item ${s.exercise_id === e.id ? "sel" : ""}`} disabled={!e.available}
                   onClick={() => set({ exercise_id: e.id })} aria-pressed={s.exercise_id === e.id}>
-                  <b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
+                  <span className="ex-main"><b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
+                    {e.meta_minutes ? <span className="muted sm">כ־{e.meta_minutes} דקות · {e.meta_grades}{e.meta_prior ? ` · ידע קודם: ${e.meta_prior}` : ""}</span> : null}
+                    {e.goal && <span className="muted sm">מטרה: {e.goal}</span>}</span>
                   <span className={`chip ${e.status === "approved" ? "okc" : "draft"}`}>
                     {!e.available ? "אין הקלטה" : e.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}</span>
                 </button>
@@ -141,6 +143,7 @@ export function LessonPrep() {
                 <button className="secondary auto no-print" onClick={() => window.print()}>הדפסה ללבורנט</button>
               </div>
               <p className="muted sm">{preview.setup.note} ערך עם סימן ? הוא הצעה שצריך לאמת בעמדה.</p>
+              <a className="secondary auto link-btn" href={`/api/teacher/prep/${preview.id}/sheet`} target="_blank" rel="noopener">דף הכנה למורה (להדפסה)</a>
               <StationSetup p={preview} />
               <div className="print-only print-sign">הוכן בידי: ____________ · נבדק בעמדה: ____________ · שעה: ________</div>
             </section>

@@ -26,8 +26,13 @@ export function TeacherHome() {
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { teacherApi.exercises().then(setItems); teacherApi.lessons().then(setLessons); }, []);
-  const start = async (id: string) => {
-    try { const l = await teacherApi.createLesson({ exercise_id: id }); location.href = `/teacher/${l.lesson.id}`; }
+  const [quick, setQuick] = useState<TeacherExercise | null>(null);
+  const [quickClass, setQuickClass] = useState("");
+  const [classNames, setClassNames] = useState<string[]>([]);
+  useEffect(() => { teacherApi.classes().then((x) => setClassNames(x.map((c: { name: string }) => c.name))).catch(() => {}); }, []);
+  const start = async () => {
+    if (!quick) return;
+    try { const l = await teacherApi.createLesson({ exercise_id: quick.id, class_name: quickClass, setup_ack: true }); location.href = `/teacher/${l.lesson.id}`; }
     catch (e) { setError(e instanceof ApiError ? e.message : "שגיאה"); }
   };
   const open = async (lid: string) => { await teacherApi.openLesson(lid); location.href = `/teacher/${lid}`; };
@@ -63,7 +68,7 @@ export function TeacherHome() {
             </section>
           )}
           <section className="panel today-card" aria-label="השיעור הבא">
-            <div className="muted sm">השיעור הבא</div>
+            <div className="muted sm">{next && next.date === t0 ? "השיעור שהוכן להיום" : "השיעור הבא"}</div>
             {next ? <>
               <div className="today-title">{next.number} · {next.title}</div>
               <div className="sm">{meta(next)} · {next.stations} עמדות</div>
@@ -103,7 +108,7 @@ export function TeacherHome() {
           <p className="muted">פתיחת שיעור עם ברירות המחדל: 3 רמזים, שאלה פתוחה, ללא ניכוי. המערכת תיצור קוד שיעור, והעמדות יצטרפו איתו.</p>
           <div className="picker-list">
             {items.map((e) => (
-              <button key={e.id} className="picker-item" disabled={!e.available} onClick={() => start(e.id)}>
+              <button key={e.id} className="picker-item" disabled={!e.available} onClick={() => { setQuick(e); setQuickClass(""); }}>
                 <b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
                 <span className={`chip ${e.status === "approved" ? "okc" : "draft"}`}>{e.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}</span>
               </button>
@@ -112,6 +117,24 @@ export function TeacherHome() {
           {error && <div className="note warn">{error}</div>}
         </section>
       </div>
+      {quick && (
+        <div className="t-drawer-bg" onClick={() => setQuick(null)}>
+          <section className="panel quick-open" role="dialog" aria-label="פתיחת שיעור" onClick={(e) => e.stopPropagation()}>
+            <div className="t-card-top"><div className="t-h">{quick.number} · {quick.title}</div><button className="x big" onClick={() => setQuick(null)} aria-label="סגור">×</button></div>
+            <p>{quick.goal}</p>
+            <div className="muted sm">{quick.meta_minutes ? `כ־${quick.meta_minutes} דקות · ` : ""}{quick.meta_grades}{quick.meta_prior ? ` · ידע קודם: ${quick.meta_prior}` : ""}</div>
+            {quick.status === "draft" && <div className="note warn">התוכן של התרגיל הזה עדיין טיוטה וממתין לאישור. אפשר להשתמש בו, אבל כדאי לקרוא אותו קודם.</div>}
+            <div className="sm"><a href={`/teacher/prep`}>צריכים להגדיר רמזים וציון? האשף המלא</a> · <a href={`/api/teacher/prep/${quick.id}/sheet`} target="_blank" rel="noopener">דף הכנה להדפסה</a></div>
+            {classNames.length > 0 && (
+              <div className="chips" role="group" aria-label="כיתה">
+                {classNames.map((c) => <button key={c} type="button" className={`chip-btn sm ${quickClass === c ? "sel" : ""}`} aria-pressed={quickClass === c} onClick={() => setQuickClass(quickClass === c ? "" : c)}>{c}</button>)}
+              </div>
+            )}
+            <div className="muted sm">3 רמזים, שאלה פתוחה, ללא ניכוי, תדריך בטיחות ובדיקת עמדה לקבוצות.</div>
+            <button className="primary big" onClick={start}>פתיחת שיעור</button>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -276,7 +299,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               </div>
             </details>
             {!L.closed && <button className="secondary auto t-end" onClick={async () => {
-              if (confirm("לסיים את השיעור? קבוצות חדשות לא יוכלו להצטרף, וקבוצות שעובדות עכשיו יוכלו לסיים את התרגיל.")) setLive(await teacherApi.lessonAction(lessonId, "close"));
+              if (confirm(`לסיים את השיעור? קבוצות חדשות לא יוכלו להצטרף. ${live.working ? `${live.working} קבוצות עדיין עובדות, והן יוכלו לסיים את התרגיל.` : "כל הקבוצות סיימו."}`)) setLive(await teacherApi.lessonAction(lessonId, "close"));
             }}>סיום שיעור</button>}
           </div>
         </section>
@@ -378,6 +401,19 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
   );
 }
 
+function HandoffNote({ live }: { live: Live }) {
+  const [text, setText] = useState(live.lesson.note ?? "");
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="stack">
+      <label className="field-label" htmlFor="hn">הערה למורה הקבועה</label>
+      <textarea id="hn" rows={2} maxLength={600} value={text} placeholder="למשל: קבוצה 3 צריכה חיזוק בקריאת גרף. נשאר לחזור על מושג ההחלקה." onChange={(e) => { setText(e.target.value); setSaved(false); }} />
+      <div><button className="secondary auto" onClick={async () => { await teacherApi.lessonNote(live.lesson.id, text); setSaved(true); }}>שמירת ההערה</button>
+        {saved && <span className="muted sm"> נשמר. ההערה מופיעה בסיכום השיעור.</span>}</div>
+    </div>
+  );
+}
+
 function LessonSummary({ live }: { live: Live }) {
   const done = live.cards.filter((c) => c.state === "CLOSED").length;
   const working = live.cards.filter((c) => c.state !== "CLOSED").length;
@@ -394,6 +430,8 @@ function LessonSummary({ live }: { live: Live }) {
         <div><b>{confirmed}/{live.cards.length}</b><span>ציונים אושרו</span></div>
       </div>
       {top.length > 0 && <div className="sm">תפיסות שגויות בשיעור: {top.map((m) => `${m.label} (${m.count})`).join(" · ")}</div>}
+      {working > 0 && <div className="note warn sm">{working === 1 ? "קבוצה אחת עדיין עובדת" : `${working} קבוצות עדיין עובדות`}: הן יכולות לסיים את התרגיל, והציונים שלהן יתעדכנו.</div>}
+      <HandoffNote live={live} />
       <div className="t-actions">
         {live.lesson.class_name && <a className="secondary auto link-btn" href={`/teacher/class`}>לסיכום הכיתה</a>}
         <a className="secondary auto link-btn" href="/teacher">למסך הבית</a>

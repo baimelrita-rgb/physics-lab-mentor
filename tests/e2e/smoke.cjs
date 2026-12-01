@@ -16,6 +16,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8000';
   const t = await page(1440, 1000);
   await t.goto(`${BASE}/teacher`);
   await t.click('button.picker-item:has-text("תרגיל 1 ·")');
+  await t.click('.quick-open .primary.big');                  // the quick open asks first (preview, class, draft warning)
   await t.waitForURL(/teacher\/\w{32}$/);
   const code = (await t.textContent('.t-code-n')).trim();
   if (!/^\d{6}$/.test(code)) throw new Error(`bad lesson code ${code}`);

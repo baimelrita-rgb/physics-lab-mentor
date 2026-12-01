@@ -925,3 +925,6 @@ a.secondary.link-btn { color: var(--text); }
   box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 6px; display: flex; flex-direction: column; }
 .t-exp-pop a { padding: 10px 12px; border-radius: 8px; color: var(--text); text-decoration: none; display: flex; flex-direction: column; }
 .t-exp-pop a:hover { background: var(--primary-soft); }
+
+.quick-open { position: fixed; inset: 0; margin: auto; width: min(560px, 92vw); height: fit-content; max-height: 90vh; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; z-index: 60; }
+.ex-main { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }

@@ -48,6 +48,7 @@ class Lesson:
     pace_limit: int = -1        # hold the class at this step for a discussion (-1 = free pace)
     safety_briefing: bool = True  # groups confirm the station's safety briefing before step 1 (U7)
     station_check: bool = False   # groups compare the station's displays with the expected values first
+    handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)
     snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
     def __post_init__(self):
@@ -215,7 +216,8 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
     ex = content.exercises()["exercises"][lesson.exercise_id]
     return {
         "pace_limit": lesson.pace_limit, "snapshots": lesson.snapshots, "rubric_help": RUBRIC_HELP,
-        "lesson": {"id": lesson.id, "code": lesson.code, "exercise_id": lesson.exercise_id,
+        "working": sum(1 for x in (sessions.get(i) for i in lesson.session_ids) if x and x.state != "CLOSED"),
+        "lesson": {"id": lesson.id, "note": lesson.handoff_note, "code": lesson.code, "exercise_id": lesson.exercise_id,
                    "title": ex["title"], "subtitle": ex["subtitle"], "status": ex["status"],
                    "stop_s": ex["stop_s"], "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
                    "closed": lesson.closed},

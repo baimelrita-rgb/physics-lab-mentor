@@ -557,7 +557,8 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
 def teacher_exercises(user: str = Depends(require_teacher)):
     exs = content.exercises()["exercises"]
     return [{"id": k, "number": exercise_number(k), "title": v["title"], "subtitle": v["subtitle"],
-             "status": v["status"], "available": resolve(RECORDINGS, v["recording"]) is not None}
+             "status": v["status"], "available": resolve(RECORDINGS, v["recording"]) is not None,
+             "goal": v["goal"], **{f"meta_{m}": (v.get("meta") or {}).get(m, "") for m in ("minutes", "grades", "prior")}}
             for k, v in exs.items()]
 
 
@@ -821,6 +822,29 @@ def prep_preview(exercise_id: str, user: str = Depends(require_teacher)):
                       note="במצב הקלטה התלמידים לא מפעילים את העמדה: הנתונים מנוגנים מהקלטה. "
                            "ההגדרות כאן הן מצב ההתחלה שצריך לכוון בעמדה פיזית כדי לשחזר את התרגיל."),
     }
+
+
+@app.get("/api/teacher/prep/{exercise_id}/sheet")
+def prep_sheet(exercise_id: str, user: str = Depends(require_teacher)):
+    """A page to print before the lesson (plan A8, U9)."""
+    from . import prepsheet
+    ex = content.exercises()["exercises"].get(exercise_id)
+    if not ex:
+        raise HTTPException(404, "exercise not found")
+    return Response(prepsheet.html(exercise_id, resolve(RECORDINGS, ex["recording"])), media_type="text/html; charset=utf-8")
+
+
+class Note(BaseModel):
+    text: str = ""
+
+
+@app.post("/api/teacher/lessons/{lid}/note")
+def lesson_note(lid: str, body: Note, user: str = Depends(require_teacher)):
+    """A note for the regular teacher, written at the end of a lesson (plan U9, the substitute)."""
+    lesson = _lesson(lid, user)
+    lesson.handoff_note = body.text.strip()[:600]
+    STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
 
 
 @app.get("/api/teacher/lessons/{lid}")
