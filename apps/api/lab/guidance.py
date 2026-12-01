@@ -45,9 +45,12 @@ def missing_message(items: list[dict], level: int, station_type: str, leak_terms
         return first
     item = items[0]
     if level == 2:
-        parts = [p for p in dict.fromkeys(_part_of(c, station_type) for c in item["any_of"]) if p]
+        # Round 3 (docs/18): point to what is on the student's screen: the part names in the channel list
+        # (not the energy path, which the investigation screen does not show).
+        part_of = {c["key"]: g["title"] for g in content.channels()["groups"] for c in g["channels"]}
+        parts = [p for p in dict.fromkeys(part_of.get(c) for c in item["any_of"]) if p]
         which = "אותה" if n == 1 else "אחת מהן"
-        msg = f"{first} חפשו {which} בחלק \"{' או '.join(parts)}\" במסלול האנרגיה." if parts else first
+        msg = f"{first} חפשו {which} בין הערוצים של ״{' או '.join(parts)}״ ברשימת הערוצים." if parts else first
     else:
         idx = content.channel_index()
         names = " או ".join(dict.fromkeys(idx[c]["name"] for c in item["any_of"]))

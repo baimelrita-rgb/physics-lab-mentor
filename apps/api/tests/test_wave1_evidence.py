@@ -31,7 +31,7 @@ def test_missing_message_gets_clearer_and_never_names_the_cause(recs):
         ids = [s.add_reading("f_drive_hz", 5)["id"], s.add_reading("f_drive_hz", 20)["id"]]
         msgs.append(_reason(s, "התדר נשאר אותו דבר כל הזמן", ids)["message"])
     assert "חסרה עוד ראיה אחת" in msgs[0] and "מסלול האנרגיה" not in msgs[0]
-    assert "מסלול האנרגיה" in msgs[1]
+    assert "ברשימת הערוצים" in msgs[1] and "מסלול האנרגיה" not in msgs[1]   # round 3: only what is on the screen
     assert "בשניות 16–22" in msgs[2] and "מומנט" in msgs[2]
     for m in msgs:
         assert not any(t in m for t in s.key["leak_terms"])

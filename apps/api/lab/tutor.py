@@ -10,6 +10,11 @@ from . import content
 from .llm import Gateway, LLMError, MISC_TEXT
 
 OFF_TOPIC = "השאלה הזו לא קשורה לתרגיל. בואו נחזור לגרף: מה עוד צריך לבדוק כדי להכריע?"
+# Round 3 (docs/18): before there is a graph, "back to the graph" makes no sense.
+OFF_TOPIC_BY_STATE = {
+    "THEORY": "בואו נחזור לכרטיסים: איזה משפט בהם עוד לא ברור?",
+    "PREDICT": "בואו נחזור לתחזית: מה לדעתכם יקרה לכל ערוץ?",
+}
 ANSWER_REQUEST = "את התשובה תמצאו בנתונים, ואני אעזור לכם להגיע אליה. איזו קריאה עוד חסרה לכם?"
 UNCLEAR = "לא בטוח שהבנתי. אפשר לנסח את השאלה אחרת, או לבחור אחת מהתשובות המהירות?"
 GENERIC_PROBE = {
@@ -69,7 +74,7 @@ class Tutor:
         cls = self.classify(session, text)
         intent = cls["intent"] if cls else "question"
         if intent == "off_topic":
-            return {"text": OFF_TOPIC, "chips": [], "source": "static", "intent": intent, "failures": []}
+            return {"text": OFF_TOPIC_BY_STATE.get(session.state, OFF_TOPIC), "chips": [], "source": "static", "intent": intent, "failures": []}
         if intent == "answer_request":
             reply = self.say(session, "redirect", ANSWER_REQUEST, text)
             return {**reply, "intent": intent}

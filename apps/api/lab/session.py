@@ -35,7 +35,7 @@ MIN_READINGS = 2
 MENTOR_TEXT = {
     "HYPOTHESIZE": "מה לדעתכם גרם לשינוי? בחרו השערה אחת.",
     "EVIDENCE": "איזה ערוץ יבדוק את ההשערה שלכם? פתחו ערוץ, גררו על הגרף לשנייה שמעניינת אתכם, ושמרו קריאות לפני השינוי ואחריו.",
-    "REASON": "כתבו נימוק קצר וצטטו לפחות שתי קריאות מהמגש. אפשר גם לענות ״אין די ראיות״.",
+    "REASON": "כתבו נימוק קצר וסמנו לפחות שתי קריאות. אפשר גם לבחור ״אין די ראיות״.",
     "CLOSED": "סיימתם את התרגיל. המורה יראה את היומן שלכם.",
 }
 
@@ -522,7 +522,7 @@ class Session:
     def _explain(self, move: str, source: str) -> dict:
         from . import brains
         prov = self.tutor.gw.provider_name if self.tutor else ""
-        return brains.explain(move, source, prov)
+        return brains.explain(move, source, prov, self.state)
 
     def _say(self, move: str, approved: str, student_text: str = "") -> dict:
         if self.tutor:
@@ -627,7 +627,7 @@ class Session:
         self.extension_answer = {"value": float(value), "correct": ok, "tries": tries + 1, "left": 2 - tries}
         self._log("extension.answered", value=float(value), correct=ok)
 
-    UI_KEYS = ("safety", "cards", "card", "predict")
+    UI_KEYS = ("safety", "cards", "card", "predict", "reflect")
 
     def save_ui(self, key: str, value):
         """Round 2, 5.1: small screen state (safety ticks, cards read, a prediction not sent yet)."""
@@ -761,6 +761,36 @@ class Session:
         rel = (b - a) / max(abs(a), 1e-9)
         return "up" if rel > 0.02 else "down" if rel < -0.02 else "same"
 
+    def behaviors(self) -> dict:
+        """Round 3 (docs/18): facts about what this group did, for a wrap-up that matches its work."""
+        checks = self.prediction_checks() if self.prediction else []
+        chans = self.ex["predict"]["channels"]
+        dirs = (self.prediction or {}).get("directions") or {}
+        rejected = [a for a in self.attempts if not a.get("passed")]
+        first_hint = next((e["at"] for e in self.events if e["type"] == "hint.given" and e.get("by") == "student"), None)
+        first_open = next((o["at"] for o in getattr(self, "channel_opens", []) if "at" in o), None)
+        return {
+            "predicted_all": all(c in dirs for c in chans),
+            "no_prediction": not all(c in dirs for c in chans),
+            "prediction_matched": bool(checks) and all(c["match"] for c in checks),
+            "wrong_prediction": bool(checks) and not all(c["match"] for c in checks),
+            "first_try": bool(self.attempts) and bool(self.attempts[0].get("passed")),
+            "persisted": bool(rejected) and any(a.get("passed") for a in self.attempts),
+            "rejected_missing": any((a.get("detail") or {}).get("missing_evidence") for a in rejected),
+            "weak_wording": any(a.get("outcome") == "weak_reason" for a in rejected),
+            "hint_before_trying": first_hint is not None and (first_open is None or first_hint < first_open),
+            "deciding_before_hint": any(o.get("hints_used", 1) == 0 for o in getattr(self, "channel_opens", [])
+                                        if o["channel"] not in self.ex["initial_channels"]),
+            "rechecked": any(r["t"] > self.ex["stop_s"] for r in self.readings),
+        }
+
+    def wrap_up(self) -> dict:
+        """{did_well, improve, reflect_question} from behaviors() and content/brains/assist.yaml."""
+        from .assessor import texts
+        b, t = self.behaviors(), texts()
+        pick = lambda table: next((v for k, v in table.items() if k != "default" and b.get(k)), table["default"])
+        return {"did_well": pick(t["did_well_by"]), "improve": pick(t["improve_by"]), "reflect_question": pick(t["reflect_by"])}
+
     def summary(self) -> dict | None:
         """Short wrap-up for the group once the exercise is done (UI plan, item 17)."""
         if self.state != "CLOSED":
@@ -768,15 +798,9 @@ class Session:
         checks = self.prediction_checks()
         passed = next((a for a in self.attempts if a.get("passed")), None)
         decisive = [f"{r['name']} בשנייה {r['t']}" for r in self.readings if passed and r["id"] in passed.get("cited", [])]
-        if len([a for a in self.attempts if not a.get("passed")]) >= 1:
-            tip = "בפעם הבאה: לפני שליחת נימוק, בדקו שיש לכם קריאה לפני השינוי וקריאה אחריו באותו ערוץ."
-        elif self.hints_used >= 2:
-            tip = "בפעם הבאה: נסו לפתוח עוד ערוץ ולבדוק אותו לפני שמבקשים רמז."
-        elif checks and not all(c["match"] for c in checks):
-            tip = "בפעם הבאה: חזרו לתחזית שלכם בסוף, ושאלו מה הניח הניחוש שלא התקיים."
-        else:
-            tip = "בפעם הבאה: נסו לנבא מראש גם ערוץ שני שיכול להבדיל בין ההשערות."
+        tip = self.wrap_up()["improve"]                  # round 3: only what is true of this group
         return {"cause": content.exercises()["hypotheses"].get(self.hypothesis, ""), "decisive": decisive,
+                "right": self.hypothesis == self.key["cause"],
                 "prediction_checks": checks, "attempts": len(self.attempts), "hints": self.hint_sources.count("student"),
                 "teacher_hints": self.hint_sources.count("teacher"), "tip": tip}
 

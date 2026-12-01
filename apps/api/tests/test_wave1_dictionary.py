@@ -19,7 +19,8 @@ def test_questions_that_only_mention_a_term_are_not_definitions():
 def test_confusion_gets_one_sentence_about_this_step():
     r = dictionary.reply("לא הבנו מה עושים", "EVIDENCE", [])
     assert r["intent"] == "confusion" and r["text"].endswith("?") and "קריאה" in r["text"]
-    assert dictionary.reply("לא הבנו", "THEORY", []) is None        # no step text for it: the normal path answers
+    r = dictionary.reply("לא הבנו", "THEORY", [])          # round 3: every step has its sentence; no hint offer before hints exist
+    assert r and "כרטיס" in r["text"] and not r["chips"]
 
 
 def test_a_reply_never_carries_a_leak_term():

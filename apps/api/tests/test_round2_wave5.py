@@ -81,3 +81,39 @@ def test_extension_has_three_tries_and_keeps_a_right_answer(recs):
     assert s.extension_answer["correct"]
     s.submit_extension(0.1)                       # does not overwrite the right answer
     assert s.extension_answer["correct"]
+
+
+def test_the_wrap_up_matches_what_the_group_did(recs):
+    """Round 3 (docs/18): groups that predicted every channel were told to 'write a prediction for every channel'."""
+    import sys
+    sys.path.insert(0, "tests")
+    from test_round2_wave3 import _at_exit
+    s = _at_exit(recs)
+    s.submit_exit("כן, כי ההחלקה גדלה כשהעומס עולה")
+    w = s.wrap_up()
+    b = s.behaviors()
+    assert b["first_try"] and "בניסיון הראשון" in w["did_well"]
+    if b["predicted_all"]:
+        assert "תחזית לכל ערוץ" not in w["improve"]
+    assert s.summary()["right"] is True
+
+
+@pytest.mark.parametrize("q,intent", [
+    ("شو يعني تردد", "definition"), ("что такое момент", "language"), ("מה עוד נשאר לי לעשות?", "confusion"),
+    ("לא יודע", "confusion"), ("מה לכתוב פה", "confusion"), ("למה המהירות ירדה?", None), ("what is torque", "definition"),
+])
+def test_the_mentors_fixed_layer_understands_students(q, intent):
+    """Round 3 (docs/18): these went to the teacher as 'off topic'."""
+    from lab import dictionary
+    assert dictionary.intent_of(q) == intent
+
+
+def test_an_arabic_question_gets_the_word_in_arabic():
+    from lab import dictionary
+    r = dictionary.reply("شو يعني تردد", "EVIDENCE", [])
+    assert "تردد" in r["text"] and "הרץ" in r["text"]
+
+
+def test_no_back_to_the_graph_before_there_is_one():
+    from lab import dictionary
+    assert dictionary.reply("מה זה מומנט?", "THEORY", [])["chips"] == []

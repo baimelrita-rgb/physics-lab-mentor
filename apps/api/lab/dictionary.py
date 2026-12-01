@@ -16,10 +16,18 @@ import re
 from . import content
 
 DEFINITION = re.compile(r"(מה\s+(זה|זאת|זו|הם|הן|פירוש|הכוונה|משמעות)|מהו|מהי|מהם|מה\s+נקרא|הסבר\s+(על|ל)|תסביר\s+(לי\s+)?(מה\s+)?(זה\s+)?|what\s+is|ما\s+معنى|شو\s+يعني)", re.I)
-CONFUSION = re.compile(r"(לא\s+הבנ|לא\s+מבינ|לא\s+ברור|מה\s+(עושים|לעשות|צריך\s+לעשות)|איך\s+(ממשיכים|עושים|מתחילים|מתקדמים)|תקוע|אין\s+לנו\s+מושג|אבודים|לא\s+יודעים\s+מה)")
+CONFUSION = re.compile(r"(לא\s+הבנ|לא\s+מבינ|לא\s+ברור|מה\s+(עושים|לעשות|צריך\s+לעשות)|איך\s+(ממשיכים|עושים|מתחילים|מתקדמים)|תקוע|אין\s+לנו\s+מושג|אבודים|לא\s+יודעים\s+מה"
+                       # round 3 (docs/18): questions about the next step, and "I don't know"
+                       r"|^לא\s+יודע|^אני\s+לא\s+יודע|מה\s+(עוד\s+)?נשאר|מה\s+(עכשיו|הלאה|הבא)|מה\s+לכתוב|מה\s+כותבים|מה\s+(צריך|צריכה|צריכים)\s+לכתוב"
+                       r"|זה\s+(נכון|טוב)\??$|האם\s+(זה|אני|אנחנו)\s+(נכון|בכיוון|בסדר)|what\s+(now|next|to\s+do))", re.I)
+WHY = re.compile(r"^(למה|מדוע|איך\s+זה\s+ש|why)\b", re.I)
+FOREIGN = re.compile(r"[\u0600-\u06FF\u0400-\u04FF\u1200-\u137F]")      # Arabic, Cyrillic, Ethiopic letters
 
 # What to do now, per step (data-like, one sentence each; every one ends the way the mentor does: a question).
 NEXT = {
+    "THEORY": "קראו את הכרטיסים אחד אחרי השני, ואז ענו על שאלת ההבנה. מילה לא מוכרת? הקישו עליה. איזה משפט בכרטיס לא ברור?",
+    "PREDICT": "בחרו לכל ערוץ מה לדעתכם יקרה: יעלה, ירד או לא ישתנה. אין כאן תשובה לא נכונה. מוכנים?",
+    "OBSERVE": "צפו בגרף עד רגע העצירה, ואז בחרו את ההשערה שנראית לכם הכי סבירה. מה ראיתם שמשתנה?",
     "HYPOTHESIZE": "בחרו את ההשערה שנראית לכם הכי סבירה: אפשר לשנות אותה אחר כך. רוצים רמז?",
     "EVIDENCE": "פתחו ערוץ שיכול לבדוק את ההשערה שלכם, ושמרו ממנו קריאה אחת לפני השינוי ואחת אחריו. רוצים רמז?",
     "REASON": "סמנו את הקריאות שמראות מה השתנה, וכתבו במשפט אחד מה ראיתם בהן. רוצים רמז?",
@@ -57,8 +65,23 @@ def _leaks(text: str, leak_terms: list[str]) -> bool:
     return any(t and _norm(t) in low for t in leak_terms)
 
 
+def _tr_term(text: str) -> tuple[dict, str] | None:
+    """A glossary term written in another language (glossary `tr`): (entry, language code)."""
+    low = (text or "").lower()
+    for g in content.glossary_full():
+        for lang, w in (g.get("tr") or {}).items():
+            if w and str(w).lower() in low:
+                return g, lang
+    return None
+
+
 def intent_of(text: str) -> str | None:
     t = _norm(text)
+    latin_only = bool(re.search(r"[A-Za-z]", t)) and not re.search(r"[א-ת]", t)
+    if (FOREIGN.search(t) or latin_only) and not find_term(t):   # round 3: another language is a question, not "off topic"
+        return "definition" if _tr_term(t) else ("language" if FOREIGN.search(t) else None)
+    if WHY.search(t):                                    # "why did the speed drop?" is not "what is speed"
+        return "confusion" if CONFUSION.search(t) else None
     if CONFUSION.search(t) and not find_term(t):
         return "confusion"
     term = find_term(t)
@@ -72,12 +95,20 @@ def intent_of(text: str) -> str | None:
 def reply(text: str, state: str, leak_terms: list[str]) -> dict | None:
     """{intent, text, chips, term} or None when this question is not a definition or a confusion."""
     intent = intent_of(text)
+    graph = state in ("OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK")
+    if intent == "language":
+        return {"intent": "language", "term": None, "chips": [],
+                "text": "אפשר לכתוב גם בעברית פשוטה, במילה או שתיים, ואני אעזור. בינתיים אפשר להקיש על i או על מילה עם קו מנוקד ולקבל הסבר קצר. מה המילה שלא ברורה?"}
     if intent == "definition":
-        g = find_term(text)
-        out = f"{g['term']}: {g['def']} איך זה קשור למה שאתם בודקים?"
-        return None if _leaks(out, leak_terms) else {"intent": "definition", "text": out, "term": g["term"], "chips": ["חזרה לגרף"]}
+        hit = None if find_term(text) else _tr_term(text)
+        g = hit[0] if hit else find_term(text)
+        word = f" (בשפה שלכם: {g['tr'][hit[1]]})" if hit else ""
+        out = f"{g['term']}{word}: {g['def']} איך זה קשור למה שאתם בודקים?"
+        return None if _leaks(out, leak_terms) else {"intent": "definition", "text": out, "term": g["term"],
+                                                     "chips": ["חזרה לגרף"] if graph else []}
     if intent == "confusion":
         out = NEXT.get(state)
         if out and not _leaks(out, leak_terms):
-            return {"intent": "confusion", "text": out, "term": None, "chips": ["כן, רמז"]}
+            hints = state in ("HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK")
+            return {"intent": "confusion", "text": out, "term": None, "chips": ["כן, רמז"] if hints else []}
     return None

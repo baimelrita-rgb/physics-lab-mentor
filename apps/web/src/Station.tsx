@@ -557,7 +557,7 @@ function TheoryScreen({ v, act, error }: P) {
             {hl >= 0 && hl !== i && <button type="button" className="s2-link" onClick={() => go(hl)}>לכרטיס</button>}</div>
         )}
         {ex.check.explain && <div className="note info"><b>איך מגיעים לתשובה:</b> {ex.check.explain}</div>}
-        {answered?.correct && <div className="note ok">נכון.</div>}
+        {answered?.correct && <div className="note ok">נכון! יפה מאוד.</div>}
       </section>
     </ScreenFrame>
   );
@@ -739,7 +739,7 @@ function EvidenceScreen({ v, act, error }: P) {
       <HypothesisLine v={v} act={act} canChange />
       {rejected && (
         <div className="s2-alert warn" role="status">
-          <b>הנימוק עוד לא התקבל</b>
+          <b>עוד צעד אחד</b>
           <p>{rejected.message}</p>
           <Why why={rejected} q="למה המנטור כתב את זה?" />
           <span className="sm">מה עושים: שומרים בגרף את הקריאה שחסרה, ואז חוזרים לנימוק. הקריאות החדשות יסומנו בו מראש.</span>
@@ -969,6 +969,19 @@ function ExtensionCard({ v, act }: { v: View; act: Act }) {
   );
 }
 
+/** Round 3: an answer box for the question to think about (kept with the group's work). */
+function ReflectAnswer({ v }: { v: View }) {
+  const [t, setT] = useState(String(v.ui?.reflect ?? ""));
+  const [saved, setSaved] = useState(!!v.ui?.reflect);
+  return (
+    <div className="s2-ask">
+      <label htmlFor="reflect" className="sr-only">התשובה שלכם לשאלה למחשבה</label>
+      <input id="reflect" maxLength={300} placeholder="אפשר לכתוב כאן תשובה (לא חובה)" value={t} onChange={(e) => { setT(e.target.value); setSaved(false); }} />
+      <button type="button" className="s2-ghost" disabled={!t.trim() || saved} onClick={() => { api.ui(v.id, "reflect", t.trim()); setSaved(true); }}>{saved ? "נשמר ✓" : "שמירה"}</button>
+    </div>
+  );
+}
+
 /** Item 5: the group's personal wrap-up, written once after the exercise (Claude, or texts from data). */
 function ReflectionCard({ v, act }: { v: View; act: Act }) {
   const asked = useRef(false);
@@ -985,6 +998,7 @@ function ReflectionCard({ v, act }: { v: View; act: Act }) {
           <p><b>מה עשיתם טוב:</b> {r.did_well}</p>
           <p><b>מה לשפר:</b> {r.improve}</p>
           <p><b>שאלה למחשבה:</b> {r.reflect_question}</p>
+          <ReflectAnswer v={v} />
         </>
       )}
     </section>
@@ -1000,7 +1014,8 @@ function SummaryScreen({ v, act }: P) {
         <div className="s2-summary">
           <section className="s2-panel">
             <div className="muted">מה גיליתם</div>
-            <b className="s2-big">{s.cause}</b>
+            <b className="s2-big">{s.cause}{s.right ? " ✓" : ""}</b>
+            {s.right && <p className="ok-text">זו באמת הסיבה לשינוי בהקלטה. הגעתם אליה בעצמכם מהנתונים.</p>}
             {s.decisive.length > 0 && <p>הראיות שהכריעו: {s.decisive.join(" · ")}</p>}
           </section>
           {s.prediction_checks.length > 0 && (
@@ -1021,7 +1036,6 @@ function SummaryScreen({ v, act }: P) {
           {v.lesson_closed && <div className="s2-alert info">השיעור הסתיים. תודה על העבודה!</div>}
           <ReflectionCard v={v} act={act} />
           <ExtensionCard v={v} act={act} />
-          <div className="s2-alert info"><b>בפעם הבאה:</b> {s.tip.replace(/^בפעם הבאה:\s*/, "")}</div>
           {/* Round 3: no attempt counter (students felt shamed by "15 ניסיונות"); hints they asked and the teacher's apart. */}
           <p className="muted">הדרך: {countF(v.readings.length, "קריאה", "קריאות")} · {s.hints ? `${countM(s.hints, "רמז", "רמזים")} שביקשתם` : "בלי רמזים"}{s.teacher_hints ? ` · ${countM(s.teacher_hints, "רמז", "רמזים")} מהמורה` : ""}</p>
         </div>

@@ -46,9 +46,9 @@ max_repeats: 2                  # the same word more than this = filling ("יר�
 
 # What the group sees when a rule fails. Plural, never the answer, never how many items are missing.
 messages:
-  list: "כתבו משפט שמסביר מה ראיתם, ולא רק רשימת מילים. מה קרה בערוצים שציטטתם: עלה, ירד או נשאר?"
+  list: "כתבו משפט שמסביר מה ראיתם, ולא רק רשימת מילים. מה קרה בערוצים שסימנתם: עלה, ירד או נשאר?"
   filler: "השלימו את המשפטים במה שראיתם בגרף, במילים שלכם."
-  channels: "כתבו מה קרה בכל אחד מהערוצים שציטטתם, ולא רק באחד מהם."
+  channels: "כתבו מה קרה בכל אחד מהערוצים שסימנתם, ולא רק באחד מהם."
   direction: "כתבו מה קרה בערוץ שבחרתם: עלה, ירד או נשאר."
   wrong_direction: "בדקו שוב בגרף: מה שכתבתם על {channel} לא מתאים לקריאות שלכם."
   number: "המספר {number} לא מופיע בקריאות שלכם. בדקו שוב בגרף."

@@ -139,4 +139,4 @@ def test_reflection_without_a_model_uses_the_data_texts(recs):
     s = _closed(recs)
     r = s.write_reflection()
     texts = assessor.texts()
-    assert r["source"] == "draft" and r["report"]["did_well"] in texts["did_well"]
+    assert r["source"] == "draft" and r["report"]["did_well"] in texts["did_well_by"].values()   # round 3: from what the group did

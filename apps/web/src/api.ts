@@ -68,7 +68,7 @@ export type View = {
   glossary: { term: string; def: string }[];
   station: StationType;
   reflection?: AssistReport<Reflection> | null;
-  summary: { cause: string; decisive: string[]; prediction_checks: { channel: string; predicted: string; actual: string; match: boolean }[];
+  summary: { cause: string; right?: boolean; decisive: string[]; prediction_checks: { channel: string; predicted: string; actual: string; match: boolean }[];
              attempts: number; hints: number; teacher_hints?: number; tip: string } | null;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };

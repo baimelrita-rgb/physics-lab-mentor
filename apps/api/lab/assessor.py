@@ -80,6 +80,7 @@ def group_facts(s: Session, policy: str = "none", names: list[str] | None = None
         "misconceptions": [mis.get(m, m) for m in misconceptions_of(s)],
         "exit_answer": scrub(s.exit_answer or "", names)[:300] or None,
         "teacher_note": scrub(s.teacher_note or "", names)[:300] or None,
+        "behaviors": s.behaviors(), "wrap_up": s.wrap_up(),
     }
 
 
@@ -159,6 +160,10 @@ def draft_student(f: dict) -> dict:
 
 
 def draft_reflection(f: dict) -> dict:
+    """Round 3 (docs/18): from what the group did (behaviors), not from the weakest rubric aspect,
+    which told groups that predicted every channel to "write a prediction for every channel"."""
+    if f.get("wrap_up"):
+        return dict(f["wrap_up"])
     scores = [r["score"] for r in f["rubric"]]
     t = texts()
     return {"did_well": t["did_well"][_strongest(scores)], "improve": t["improve"][_weakest(scores)],

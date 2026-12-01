@@ -2,8 +2,15 @@
 # Terms must stay consistent with the knowledge cards and the channel names in channels.yaml.
 # aka: other ways students write the term (used by the mentor to answer "what is ...").
 # Definitions only: never how a quantity behaves in an exercise. A test blocks every leak term.
+# tr: the word in Arabic, Russian, Amharic or English (round 3, docs/18): a question in that language finds
+#     the term, and the answer gives the word in the student's language next to the Hebrew one.
 terms:
+  - term: תדר
+    aka: [frequency]
+    tr: {ar: تردد, ru: частота, am: ድግግሞሽ, en: frequency}
+    def: כמה פעמים בשנייה משהו חוזר על עצמו. מודדים אותו בהרץ.
   - term: ווסת תדר
+    tr: {ar: محول التردد, ru: частотный преобразователь, en: frequency drive}
     aka: [וסת, ווסת, VFD, ממיר תדר]
     def: מכשיר שממיר את מתח הרשת למתח בתדר משתנה, וכך קובע את מהירות המנוע.
   - term: תדר רשת
@@ -14,14 +21,18 @@ terms:
     aka: [סינכרוני, סינכרונית]
     def: מהירות השדה המסתובב במנוע, בסל״ד. במנוע בעל ארבעה קטבים היא 30 כפול התדר.
   - term: החלקה
+    tr: {ar: انزلاق, ru: скольжение, am: መንሸራተት, en: slip}
     aka: [slip]
     def: ההפרש היחסי בין מהירות השדה המסתובב למהירות הציר, באחוזים.
   - term: מומנט
+    tr: {ar: عزم الدوران, ru: крутящий момент, am: ሞመንት, en: torque}
     aka: [מומנט בלימה]
     def: הכוח הסיבובי על הציר, ביחידות ניוטון־מטר.
   - term: עומס
+    tr: {ar: حمل, ru: нагрузка, am: ጭነት, en: load}
     def: המומנט שהבלם דורש מהמנוע, ביחידות ניוטון־מטר.
   - term: זרם קו
+    tr: {ar: تيار, ru: ток, am: ጅረት, en: current}
     aka: [זרם הקו]
     def: הזרם בכל אחד משלושת המוליכים שבין הווסת למנוע.
   - term: דגימה חסרה

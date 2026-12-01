@@ -47,16 +47,17 @@ def moves() -> dict:
 
 
 INTENT_MOVE = {"definition": "definition", "confusion": "confusion", "distress": "distress", "hazard": "hazard",
-               "struggling": "struggling", "offensive": "offensive",
+               "struggling": "struggling", "offensive": "offensive", "language": "confusion",
                "off_topic": "off_topic", "answer_request": "answer_request", "unclear": "unclear"}
 
 
-def explain(move: str, source: str = "static", provider: str = "") -> dict:
+def explain(move: str, source: str = "static", provider: str = "", state: str = "") -> dict:
     """{move, why, label, source, source_label} for a mentor reply. Unknown moves read as a probe."""
     data = moves()
     m = move if move in data["moves"] else ("hint" if move.startswith("hint") else "probe")
     tag = "simulated" if source == "llm" and provider == "simulated" else source
-    return {"move": m, "why": data["moves"][m]["why"], "label": data["moves"][m]["teacher"],
+    why = (data.get("by_state", {}).get(m) or {}).get(state) or data["moves"][m]["why"]
+    return {"move": m, "why": why, "label": data["moves"][m]["teacher"],
             "source": source, "source_label": data["sources"].get(tag, data["sources"]["static"])}
 
 
