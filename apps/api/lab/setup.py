@@ -42,6 +42,35 @@ def start_setup(exercise_id: str) -> dict:
     return {"point": point["label"], "components": comps, "expect": expect}
 
 
+def _fmt(value: float, unit: str, approx: bool) -> str:
+    num = f"{value:,.0f}" if abs(value) >= 1000 else f"{value:g}"
+    return f"{'≈ ' if approx else ''}{num} {unit}"
+
+
+def station_check(exercise_id: str, station_type: str = "ST-MOT-VFD") -> list[dict]:
+    """What a group compares on the station's displays before the exercise (new tablet design).
+    Items come from the station brain; expected values from the exercise's starting operating point.
+    Starting state only, so it is safe to show students."""
+    from . import brains
+    try:
+        items = brains.station(station_type).get("station_check") or []
+        d = data()
+        point = d["operating_points"][d["exercises"][exercise_id]["start"]]
+    except KeyError:
+        return []
+    settings = {s["channel"]: s["value"] for group in point["settings"].values() for s in group if s.get("channel")}
+    idx = content.channel_index()
+    out = []
+    for it in items:
+        ch = it["channel"]
+        value = point["expect"].get(ch, settings.get(ch, it.get("value")))
+        if value is None or ch not in idx:
+            continue
+        out.append({"key": ch, "what": it.get("what") or idx[ch]["name"], "display": it.get("display", ""),
+                    "expect": _fmt(float(value), idx[ch]["unit"], bool(it.get("approx"))), "info": it.get("info", "")})
+    return out
+
+
 def teacher_setup(exercise_id: str, recording) -> dict:
     out = start_setup(exercise_id)
     key = content.answer_key()[exercise_id]

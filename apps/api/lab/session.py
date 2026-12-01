@@ -54,6 +54,12 @@ def _briefing(ex: dict) -> list[dict]:
     return briefing(ex.get("station_type", "ST-MOT-VFD"))
 
 
+def _explain(code: str) -> str:
+    """Brain 1: one plain sentence per hypothesis for the "i" on the tablet."""
+    from . import brains
+    return (brains.knowledge()["hypotheses"].get(code) or {}).get("explain", "")
+
+
 def _station_view(ex: dict) -> dict:
     """Brain 2: the screens draw the station type of this exercise (title, energy path)."""
     from . import brains
@@ -97,6 +103,8 @@ class Session:
     hold: dict | None = None                                # station on hold: hazard words or "problem at the station" (A1, L9)
     require_safety_ack: bool = False                        # lesson sessions confirm the station's safety briefing first (U7)
     safety_ack: bool = False
+    require_station_check: bool = False                     # lesson sessions compare the station's displays first
+    station_check: dict = field(default_factory=dict)       # channel -> "ok" | "bad" (new tablet design)
     contradiction: dict | None = None                       # expectation vs measured direction (plan L5)
     pace_limit: int = -1                                    # teacher holds the class: last step allowed (-1 = none)              # content snapshot: exercise, key, redirects, version
     teacher_message: str | None = None
@@ -269,10 +277,35 @@ class Session:
             self._log("teacher.hold_released", waited_s=round(self.clock() - self.hold["at"]))
             self.hold = None
 
+    def check_items(self) -> list[dict]:
+        from .setup import station_check
+        return station_check(self.exercise_id, self.ex.get("station_type", "ST-MOT-VFD"))
+
+    def station_checked(self) -> bool:
+        items = self.check_items()
+        return all(self.station_check.get(i["key"]) == "ok" for i in items)
+
+    def check_station(self, key: str, result: str | None):
+        """The group compares one value on the station's display with the expected one. A mismatch
+        calls the teacher (the hand goes up) and shows on the teacher's card until it is fixed."""
+        if self.state != "THEORY":
+            raise GuardError(f"not allowed in {self.state}")
+        if key not in {i["key"] for i in self.check_items()} or result not in ("ok", "bad", None):
+            raise GuardError("unknown check")
+        if result is None:
+            self.station_check.pop(key, None)
+        else:
+            self.station_check[key] = result
+        self._log("student.station_check", channel=key, result=result)
+        if result == "bad":
+            self.raise_hand(True)
+
     def answer_theory(self, choice: int) -> bool:
         self._require("THEORY")
         if self.require_safety_ack and not self.safety_ack:
             raise GuardError("confirm the safety briefing first")
+        if self.require_station_check and not self.station_checked():
+            raise GuardError("check the station first")
         ok = diagnosis.check_theory(self.key, choice)
         self.theory_answer = {"choice": choice, "correct": ok}
         self._log("theory.answered", choice=choice, correct=ok)
@@ -590,7 +623,7 @@ class Session:
         available = list(dict.fromkeys(ex["initial_channels"] + ex["openable_channels"]))
         groups = []
         for g in content.channels()["groups"]:
-            items = [{"key": c["key"], "name": c["name"], "unit": c["unit"],
+            items = [{"key": c["key"], "name": c["name"], "unit": c["unit"], "info": c.get("info", ""),
                       "open": c["key"] in self.open_channels}
                      for c in g["channels"] if c["key"] in available]
             if items:
@@ -611,7 +644,7 @@ class Session:
                                    "highlight_card": ex["check"]["highlight_card"]},
                          "predict_channels": [{"key": k, "name": idx[k]["name"], "gender": idx[k].get("gender", "m")}
                                               for k in ex["predict"]["channels"]],
-                         "hypotheses": [{"code": h, "label": hyp_names[h]} for h in ex["hypothesis_options"]]},
+                         "hypotheses": [{"code": h, "label": hyp_names[h], "explain": _explain(h)} for h in ex["hypothesis_options"]]},
             "recording": {"alias": self.alias, "origin": self.recording.data_origin,
                           "runs": [{"from": i * 40, "label": f"הרצה {'אבגד'[i]}"}
                                    for i in range(len(self.recording.run_id.split("+")))]},
@@ -631,6 +664,8 @@ class Session:
             "min_readings": 0 if self.hypothesis == "H-INSUFFICIENT" else MIN_READINGS,
             "safety": {"required": self.require_safety_ack, "acked": self.safety_ack,
                        "briefing": _briefing(ex)},
+            "station_check": {"required": self.require_station_check, "done": self.station_checked(),
+                              "items": [{**i, "result": self.station_check.get(i["key"])} for i in self.check_items()]},
             "summary": self.summary(),
             "glossary": content.glossary(),
             "station": _station_view(ex),

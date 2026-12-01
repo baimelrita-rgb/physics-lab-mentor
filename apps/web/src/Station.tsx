@@ -1,21 +1,133 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type View } from "./api";
+/**
+ * The student tablet, new design (Dec 2026, canvas "מנטור מעבדה · עיצוב חדש לטאבלט").
+ *
+ * Five steps instead of eight, one task per screen. Every screen ends with a "to continue" bar that lists
+ * what is still missing; the button opens only when the list is done. An "i" next to anything that may be
+ * unclear opens a short explanation (texts are data: content/channels.yaml, knowledge.yaml, the station
+ * brain). "Need the teacher" and "problem at the station" stay in the same place on the side.
+ *
+ * The server's state machine is unchanged; this file maps its states onto the five steps:
+ *   1 הכנה          THEORY, before the safety briefing and the station check are done
+ *   2 רקע           THEORY
+ *   3 תחזית וצפייה  PREDICT, OBSERVE, HYPOTHESIZE
+ *   4 חקירה          EVIDENCE, REASON
+ *   5 סיכום          RECHECK, EXIT, CLOSED
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, ApiError, type Reading, type View } from "./api";
 import { Chart, fmt, qualityLabel } from "./Chart";
-import { EnergyPath, EnergyStrip } from "./EnergyPath";
 import { HomeLink } from "./HomeLink";
 
-const COLORS = ["#15191E", "#1E4FA8", "#C2570C"];
-const DIRS: [string, string][] = [["up", "עולה"], ["down", "יורד"], ["same", "לא משתנה"]];
-// "rises / falls" agree with the channel's name (gender in content/channels.yaml): מהירות יורדת, מומנט יורד.
+const PHASES = ["הכנה", "רקע", "תחזית וצפייה", "חקירה", "סיכום"];
+const HINT_STATES = ["HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"];
 const DIR_BY_GENDER: Record<string, Record<string, string>> = {
   m: { up: "עולה", down: "יורד", same: "לא משתנה" },
   f: { up: "עולה", down: "יורדת", same: "לא משתנה" },
   fpl: { up: "עולות", down: "יורדות", same: "לא משתנות" },
 };
 const dirWord = (dir: string, gender = "m") => (DIR_BY_GENDER[gender] ?? DIR_BY_GENDER.m)[dir] ?? dir;
-const EXPECT: [string, string][] = [["up", "יעלה"], ["down", "ירד"], ["same", "לא ישתנה"], ["unsure", "לא בטוח"]];
-const READING_STATES = ["HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK"];
-const HINT_STATES = READING_STATES;
+const DIR_ICON: Record<string, string> = { up: "M7 17 17 7M9 7h8v8", down: "M7 7l10 10M17 9v8H9", same: "M4 12h16M15 7l5 5-5 5" };
+const EXPECT: [string, string][] = [["up", "יעלה"], ["down", "ירד"], ["same", "לא ישתנה"], ["unsure", "לא בטוחים"]];
+const MIN_WORDS = 6;
+
+type Act = (p: Promise<View>) => Promise<boolean>;
+type P = { v: View; act: Act; error: string | null };
+type Screen = "safety" | "check" | "theory" | "predict" | "observe" | "evidence" | "reason" | "recheck" | "exit" | "closed";
+
+const PHASE_OF: Record<Screen, number> = { safety: 0, check: 0, theory: 1, predict: 2, observe: 2, evidence: 3, reason: 3, recheck: 4, exit: 4, closed: 4 };
+const MENTOR_TIP: Record<Screen, string> = {
+  safety: "העמדה אמיתית, והמנוע מסתובב מהר. כמה כללים, ואחריהם מתחילים.",
+  check: "לפני כל ניסוי בודקים שהמכשירים במצב ההתחלה. ערך קרוב לצפוי נחשב תואם.",
+  theory: "מילה עם קו מנוקד? הקישו עליה ותקבלו הסבר קצר.",
+  predict: "תחזית היא ניחוש מנומק. בסוף נשווה אותה למה שבאמת קרה, וגם תחזית שלא התקיימה מלמדת משהו.",
+  observe: "בחרו את ההסבר שנראה לכם הכי סביר. בשלב הבא תבדקו אותו, ואפשר יהיה להחליף.",
+  evidence: "איזה ערוץ יכול להבדיל בין ההשערה שלכם להשערות האחרות? מה הייתם מצפים לראות בו?",
+  reason: "נימוק טוב אומר מה השתנה, באיזה ערוץ, ומה לא השתנה. כך אפשר לפסול את ההשערות האחרות.",
+  recheck: "מדענים בודקים מסקנה גם על נתונים שלא ראו כשהגיעו אליה. זה מה שעושים עכשיו.",
+  exit: "שאלה אחרונה, ואתם מסיימים.",
+  closed: "המורה רואה את העבודה שלכם. אפשר להניח את הטאבלט.",
+};
+
+/* ---------------------------------------------------------------- shared pieces */
+
+/** The "i": a short explanation that opens on tap (and closes on a second tap or a tap elsewhere). */
+export function Tip({ label = "הסבר", children }: { label?: string; children: ReactNode }) {
+  return (
+    <details className="tip">
+      <summary aria-label={label}><span aria-hidden="true">i</span></summary>
+      <div className="tip-pop" role="note">{children}</div>
+    </details>
+  );
+}
+
+/** Glossary terms inside a text get a dotted underline and open their definition. */
+function withTerms(text: string, glossary: { term: string; def: string }[]): ReactNode[] {
+  const terms = [...glossary].sort((a, b) => b.term.length - a.term.length);
+  if (!terms.length) return [text];
+  const re = new RegExp(`(${terms.map((g) => g.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+  const used = new Set<string>();
+  return text.split(re).map((part, i) => {
+    const g = terms.find((x) => x.term === part);
+    if (!g || used.has(g.term)) return part;
+    used.add(g.term);                     // one underline per term per text is enough
+    return (
+      <details key={i} className="term">
+        <summary>{part}</summary>
+        <span className="tip-pop" role="note"><b>{g.term}:</b> {g.def}</span>
+      </details>
+    );
+  });
+}
+
+type BarItem = { ok: boolean; text: string; optional?: boolean; bad?: boolean };
+
+/** One screen: what to do now on top, the work in the middle, "to continue" at the bottom. */
+function ScreenFrame({ kicker, title, lead, children, items, go, goLabel, error, wide }: {
+  kicker: string; title: string; lead?: ReactNode; children: ReactNode;
+  items: BarItem[]; go?: () => void; goLabel?: string; error?: string | null; wide?: boolean;
+}) {
+  const ready = items.every((i) => i.ok || i.optional);
+  return (
+    <main className="s2-main">
+      <div className={`s2-content ${wide ? "wide" : ""}`}>
+        <div className="s2-head">
+          <div className="s2-kicker">{kicker}</div>
+          <h1 className="s2-title">{title}</h1>
+          {lead && <p className="s2-lead">{lead}</p>}
+        </div>
+        {children}
+      </div>
+      <div className="s2-bar">
+        <div className="s2-bar-text">
+          {go && <div className="s2-bar-k">כדי להמשיך</div>}
+          <ul className="s2-bar-items">
+            {items.map((i) => (
+              <li key={i.text} className={i.bad ? "bad" : i.ok ? "ok" : i.optional ? "opt" : ""}>
+                <span aria-hidden="true">{i.bad ? "!" : i.ok ? "✓" : "○"}</span> {i.text}
+              </li>
+            ))}
+          </ul>
+          {error && <div className="s2-error" role="alert">{translate(error)}</div>}
+        </div>
+        {go && goLabel && (
+          <button type="button" className="s2-go" disabled={!ready} onClick={go}>{goLabel} <span aria-hidden="true">←</span></button>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function chanIndex(v: View) {
+  const out: Record<string, { name: string; unit: string; info: string; part: string; open: boolean }> = {};
+  for (const g of v.groups) for (const c of g.channels) out[c.key] = { ...c, part: g.title };
+  return out;
+}
+
+function valueText(p: { value: number | null } | undefined, unit: string) {
+  return !p ? "—" : p.value === null ? "חסר" : `${fmt(p.value)} ${unit}`;
+}
+
+/* ---------------------------------------------------------------- the station */
 
 export function Station({ id }: { id: string }) {
   const [v, setV] = useState<View | null>(null);
@@ -23,10 +135,13 @@ export function Station({ id }: { id: string }) {
   const [foreign, setForeign] = useState(false);
   const [offline, setOffline] = useState(false);
   const fails = useRef(0);
+  const prepKey = `lm-prep-${id}`;
+  const [prepDone, setPrepDoneRaw] = useState(() => { try { return localStorage.getItem(prepKey) === "1"; } catch { return false; } });
+  const setPrepDone = () => { setPrepDoneRaw(true); try { localStorage.setItem(prepKey, "1"); } catch { /* private mode */ } };
 
-  const act = useCallback(async (p: Promise<View>) => {
-    try { setV(await p); setError(null); }
-    catch (e) { setError(e instanceof ApiError ? e.message : "שגיאת תקשורת"); }
+  const act: Act = useCallback(async (p) => {
+    try { setV(await p); setError(null); return true; }
+    catch (e) { setError(e instanceof ApiError ? e.message : "שגיאת תקשורת"); return false; }
   }, []);
 
   useEffect(() => {
@@ -43,7 +158,7 @@ export function Station({ id }: { id: string }) {
     return () => { alive = false; clearInterval(h); };
   }, [id]);
 
-  // Classroom tablet behaviour (UI plan, item 6): screen stays on, no accidental exit mid-exercise.
+  // Classroom tablet: the screen stays on, and leaving mid-exercise asks first.
   const working = !!v && v.state !== "CLOSED";
   useEffect(() => {
     if (!working || !("wakeLock" in navigator)) return;
@@ -59,6 +174,16 @@ export function Station({ id }: { id: string }) {
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
   }, [working]);
+  // An open "i" closes when the group taps anywhere else.
+  useEffect(() => {
+    const close = (e: PointerEvent) => {
+      document.querySelectorAll("details.tip[open], details.term[open]").forEach((d) => {
+        if (!d.contains(e.target as Node)) d.removeAttribute("open");
+      });
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
 
   if (foreign) return (
     <div className="loading foreign">
@@ -67,10 +192,7 @@ export function Station({ id }: { id: string }) {
     </div>
   );
   if (!v) return <div className="loading">טוען…</div>;
-  const ex = v.exercise;
 
-  // Safety first (improvement plan U7, L9): a hold covers the whole screen until the teacher checks
-  // the station; before step 1 the group confirms the station's safety briefing.
   if (v.hold) return (
     <div className="hold-screen" role="alertdialog" aria-labelledby="hold-title">
       <div className="hold-sign" aria-hidden="true">✋</div>
@@ -79,577 +201,628 @@ export function Station({ id }: { id: string }) {
       <p>המורה קיבל/ה הודעה ובדרך אליכם. העבודה תמשיך אחרי שהמורה יבדוק את העמדה.</p>
     </div>
   );
-  if (v.safety?.required && !v.safety.acked && v.state === "THEORY") return (
-    <div className="safety-screen">
-      <section className="panel safety-card" aria-labelledby="safety-title">
-        <h1 id="safety-title">לפני שמתחילים: בטיחות בעמדה</h1>
-        <ul className="safety-list">
-          {v.safety.briefing.map((b) => (
-            <li key={b.text}><span className="safety-icon" aria-hidden="true">{b.icon}</span><span>{b.text}</span></li>
-          ))}
-        </ul>
-        <button className="primary big" onClick={() => act(api.safetyAck(v.id))}>קראנו, אפשר להתחיל</button>
-        <ProblemButton id={v.id} act={act} />
-      </section>
-    </div>
-  );
+
+  const wantSafety = (v.safety.required || v.practice) && v.safety.briefing.length > 0;
+  const wantCheck = (v.station_check.required || v.practice) && v.station_check.items.length > 0;
+  const screen: Screen =
+    v.state === "THEORY" ? (wantSafety && !v.safety.acked ? "safety" : wantCheck && !(v.station_check.done && prepDone) ? "check" : "theory")
+    : v.state === "PREDICT" ? "predict"
+    : v.state === "OBSERVE" || v.state === "HYPOTHESIZE" ? "observe"
+    : v.state === "EVIDENCE" ? "evidence" : v.state === "REASON" ? "reason"
+    : v.state === "RECHECK" ? "recheck" : v.state === "EXIT" ? "exit" : "closed";
+  const phase = PHASE_OF[screen];
+  const prepParts = (wantSafety ? 1 : 0) + (wantCheck ? 1 : 0);
+  const props = { v, act, error };
 
   return (
-    <div className="station">
-      <header className="topbar">
-        <div className="tb-group">
+    <div className="station s2">
+      <header className="s2-top">
+        <div className="s2-top-id">
           {v.practice && <HomeLink />}
-          <div className="tb-title">{v.station?.title ?? "עמדה"}</div>
-          <div className="tb-sub">{v.label}</div>
+          <b>{v.station?.title ?? "עמדה"}</b>
+          <span>{v.label} · {v.exercise.number}</span>
+          {v.exercise.status === "draft" && <span className="chip draft">תוכן טיוטה</span>}
         </div>
-        <div className="tb-group">
-          <span className="chip dark">{v.recording.alias}</span>
-          <span className="chip amber">הקלטה · נתונים סינתטיים</span>
-          {ex.status === "draft" && <span className="chip draft">תוכן טיוטה</span>}
-        </div>
-        <div className="tb-group tb-clock">
+        <nav aria-label="שלבי התרגיל" className="s2-phases">
+          {PHASES.map((name, i) => (
+            <span key={name} className={i < phase ? "done" : i === phase ? "cur" : ""} aria-current={i === phase ? "step" : undefined}>
+              {i < phase ? "✓" : i + 1} {name}
+            </span>
+          ))}
+        </nav>
+        <div className="s2-top-tools">
           <span className={`net ${offline ? "off" : ""}`} role="status" aria-label={offline ? "אין חיבור לשרת" : "מחובר"} title={offline ? "אין חיבור לשרת" : "מחובר"} />
           {document.fullscreenEnabled && !document.fullscreenElement && (
             <button className="tb-full" onClick={() => document.documentElement.requestFullscreen().catch(() => {})}>מסך מלא</button>
           )}
-          <span>שנייה</span>
-          <span className="tb-time">{Math.max(v.visible_t, 0)}</span>
-          {v.visible_t === ex.stop_s && ["OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON"].includes(v.state) && (
-            <span className="tb-stop">עצירה</span>
-          )}
         </div>
       </header>
-
-      <nav className="stepper" aria-label="שלבי התרגיל">
-        {v.steps.map((label, i) => (
-          <div key={label} className={`step ${i === v.step ? "cur" : i < v.step ? "done" : ""}`} aria-current={i === v.step ? "step" : undefined}>
-            <span className="step-n">{i + 1}</span><span>{label}</span>
-          </div>
-        ))}
-        <div className="step-ex">{ex.number}</div>
-      </nav>
-
-      <div className="sr-only" aria-live="polite">{`שלב ${v.step + 1} מתוך ${v.steps.length}: ${v.steps[v.step]}.${v.paused ? " המורה השהה את העבודה." : ""}${v.held ? " עוצרים לדיון." : ""}${v.state === "OBSERVE" && v.visible_t >= ex.stop_s ? " ההקלטה הגיעה לרגע העצירה." : ""}`}</div>
+      <div className="sr-only" aria-live="polite">{`שלב ${phase + 1} מתוך 5: ${PHASES[phase]}.${v.paused ? " המורה השהה את העבודה." : ""}${v.held ? " עוצרים לדיון." : ""}`}</div>
       {offline && <div className="offline" role="alert">מתחבר מחדש לשרת… העבודה שלכם שמורה.</div>}
-      {v.paused && <div className="paused">המורה השהה את העבודה. המתינו להוראות.</div>}
       {v.held && !v.paused && <div className="held">כל הכבוד, הגעתם לנקודת הדיון. המורה עוצרת כאן את הכיתה: חשבו מה תגידו, ובקרוב ממשיכים.</div>}
 
-      <main className="work">
-        {v.state === "THEORY" ? <Theory v={v} act={act} /> :
-         v.state === "PREDICT" ? <Predict v={v} act={act} /> :
-         <Investigate v={v} act={act} />}
-        <Mentor v={v} act={act} error={error} />
-      </main>
-
-      <footer className="footbar">
-        <span>הפעלה ועצירה בלחצנים הפיזיים בלבד · המסך לקריאה</span>
-        <span>קו מקווקו = רגע נוכחי · אזור אפור = נתון חסר</span>
-      </footer>
+      <div className="s2-body">
+        {v.paused && (
+          <div className="s2-paused" role="alert"><b>עיניים אל המורה</b><span>העבודה מושהית. ממשיכים כשהמורה מאפשר/ת.</span></div>
+        )}
+        {screen === "safety" && <SafetyScreen {...props} parts={prepParts} />}
+        {screen === "check" && <CheckScreen {...props} parts={prepParts} onDone={setPrepDone} />}
+        {screen === "theory" && <TheoryScreen {...props} />}
+        {screen === "predict" && <PredictScreen {...props} />}
+        {screen === "observe" && <ObserveScreen {...props} />}
+        {screen === "evidence" && <EvidenceScreen {...props} />}
+        {screen === "reason" && <ReasonScreen {...props} />}
+        {screen === "recheck" && <RecheckScreen {...props} />}
+        {screen === "exit" && <ExitScreen {...props} />}
+        {screen === "closed" && <SummaryScreen {...props} />}
+        <Aside v={v} act={act} tip={MENTOR_TIP[screen]} />
+      </div>
     </div>
   );
 }
 
-type P = { v: View; act: (p: Promise<View>) => Promise<void> | void };
+/* ---------------------------------------------------------------- side panel */
 
-function Theory({ v, act }: P) {
-  const ex = v.exercise;
-  const hl = v.theory_answer && !v.theory_answer.correct ? ex.check.highlight_card : null;
-  return (
-    <section className="panel center theory">
-      <div className="lead">{ex.number}</div>
-      {v.station && <EnergyPath path={v.station.path} />}
-      <div className="cards">
-        {ex.cards.map((c) => (
-          <article key={c.id} className={`kcard ${hl === c.id ? "hl" : ""}`}>
-            <div className="kcard-id">{c.id}</div>
-            <h3>{c.title}</h3>
-            <p>{c.body}</p>
-            {c.formula && <div className="formula" dir="ltr">{c.formula}</div>}
-          </article>
-        ))}
-      </div>
-      <Glossary items={v.glossary} />
-      <div className="check">
-        <div className="check-q">שאלת הבנה: {ex.check.question}</div>
-        <div className="chips answers">
-          {ex.check.choices.map((c, i) => (
-            <button key={c} className={`chip-btn ${v.theory_answer?.choice === i ? "sel" : ""}`}
-                    onClick={() => act(api.theory(v.id, i))}>{c}</button>
-          ))}
-        </div>
-        {v.theory_answer && (
-          <div className={`note ${v.theory_answer.correct ? "ok" : "warn"}`}>
-            {v.theory_answer.correct ? "נכון." : "לא בדיוק. קראו שוב את הכרטיס המודגש ונסו שוב."}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function sketchDirection(pts: [number, number][], stop: number): string {
-  const before = pts.filter(([t]) => t < stop).map(([, y]) => y);
-  const after = pts.filter(([t]) => t >= stop).map(([, y]) => y);
-  if (!before.length || !after.length) return "";
-  const d = after.reduce((a, b) => a + b, 0) / after.length - before.reduce((a, b) => a + b, 0) / before.length;
-  return d > 0.1 ? "up" : d < -0.1 ? "down" : "same";
-}
-
-/** Draw the expected curve with a finger (UI plan, item 14). Time runs left to right like the graphs. */
-function SketchPad({ duration, stop, pts, onChange }: { duration: number; stop: number; pts: [number, number][]; onChange: (p: [number, number][]) => void }) {
-  const ref = useRef<SVGSVGElement>(null);
-  const drawing = useRef(false);
-  const W = 680, H = 120, X0 = 8, X1 = 672, Y0 = 10, Y1 = 110;
-  const at = (e: React.PointerEvent): [number, number] => {
-    const r = ref.current!.getBoundingClientRect();
-    const px = ((e.clientX - r.left) / r.width) * W, py = ((e.clientY - r.top) / r.height) * H;
-    const t = Math.max(0, Math.min(duration, ((px - X0) / (X1 - X0)) * duration));
-    const y = Math.max(0, Math.min(1, (Y1 - py) / (Y1 - Y0)));
-    return [Math.round(t * 10) / 10, Math.round(y * 1000) / 1000];
-  };
-  const x = (t: number) => X0 + (t / duration) * (X1 - X0);
-  return (
-    <div className="sketch-box">
-    {pts.length < 2 && (
-      // The empty pad looked like a graph that does not load (owner's test): say what it is for.
-      <div className="sketch-ph" aria-hidden="true">
-        <b>✎ כאן מציירים את התחזית שלכם</b>
-        <span>הנתונים של ההקלטה יוצגו אחרי ״שמרו תחזית והתחילו את ההקלטה״</span>
-      </div>
-    )}
-    <svg ref={ref} className="sketch" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ direction: "ltr" }}
-         role="img" aria-label="ציור התחזית: גררו אצבע משמאל לימין"
-         onPointerDown={(e) => { drawing.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); onChange([at(e)]); }}
-         onPointerMove={(e) => {
-           if (!drawing.current) return;
-           const p = at(e);
-           // keep one value per moment in time, left to right
-           onChange([...pts.filter(([t]) => Math.abs(t - p[0]) > duration / 120), p].sort((a, b) => a[0] - b[0]));
-         }}
-         onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }}>
-      <rect x={X0} y={Y0} width={X1 - X0} height={Y1 - Y0} fill="#FAFBFC" stroke="var(--border)" />
-      <line x1={x(stop)} x2={x(stop)} y1={Y0} y2={Y1} stroke="var(--primary)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-      {pts.length > 1 && <polyline points={pts.map(([t, y]) => `${x(t)},${Y1 - y * (Y1 - Y0)}`).join(" ")} fill="none"
-                                   stroke="#8A63D2" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
-    </svg>
-    </div>
-  );
-}
-
-function Predict({ v, act }: P) {
-  const [dirs, setDirs] = useState<Record<string, string>>(v.prediction?.directions ?? {});
-  const [text, setText] = useState(v.prediction?.text ?? "");
-  const [sketch, setSketch] = useState<Record<string, [number, number][]>>(v.prediction?.sketch ?? {});
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const ex = v.exercise;
-  const draw = (k: string, p: [number, number][]) => {
-    setSketch({ ...sketch, [k]: p });
-    const d = sketchDirection(p, ex.stop_s);
-    if (d && !touched[k]) setDirs((cur) => ({ ...cur, [k]: d }));     // the drawing picks the direction
-  };
-  const submit = async () => {
-    const drawn = Object.fromEntries(Object.entries(sketch).filter(([, p]) => p.length > 1));
-    await act(api.predict(v.id, dirs, text, drawn));
-    await act(api.advance(v.id));
-  };
-  return (
-    <section className="panel center predict">
-      <div className="lead">תחזית</div>
-      <p className="prompt">{v.mentor}</p>
-      {v.exercise.predict_channels.map((c) => (
-        <div key={c.key} className="pred-block">
-          <div className="pred-row">
-            <span className="pred-name">{c.name}</span>
-            <div className="chips">
-              {DIRS.map(([k]) => (
-                <button key={k} className={`chip-btn ${dirs[c.key] === k ? "sel" : ""}`}
-                        onClick={() => { setDirs({ ...dirs, [c.key]: k }); setTouched({ ...touched, [c.key]: true }); }}>{dirWord(k, c.gender)}</button>
-              ))}
-            </div>
-          </div>
-          <div className="sketch-wrap">
-            <div className="sketch-k muted sm">
-              <span>אפשר גם לצייר באצבע מה יקרה ל{c.name} לאורך ההקלטה (לא חובה). הקו המקווקו = רגע העצירה.</span>
-              {(sketch[c.key]?.length ?? 0) > 1 && <button className="secondary auto sm-btn" onClick={() => setSketch({ ...sketch, [c.key]: [] })}>נקו ציור</button>}
-            </div>
-            <SketchPad duration={ex.duration} stop={ex.stop_s} pts={sketch[c.key] ?? []} onChange={(p) => draw(c.key, p)} />
-            <div className="sketch-axis muted sm" dir="ltr"><span>שנייה 0</span><span>שנייה {ex.duration}</span></div>
-          </div>
-        </div>
-      ))}
-      <label className="field-label" htmlFor="ptext">למה? (לא חובה, עד 300 תווים)</label>
-      <textarea id="ptext" rows={3} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
-      <button className="primary big" disabled={!Object.keys(dirs).length && !text.trim()} onClick={submit}>
-        שמרו תחזית והתחילו את ההקלטה
-      </button>
-    </section>
-  );
-}
-
-function Investigate({ v, act }: P) {
-  const ex = v.exercise;
-  const [asking, setAsking] = useState<string | null>(null);
-  const [cursor, setCursor] = useState<number | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const keys = Object.keys(v.series).slice(-3);
-  const canRead = READING_STATES.includes(v.state) && !v.paused;
-  const cur = canRead ? Math.max(0, Math.min(v.visible_t, cursor ?? v.visible_t)) : null;
-  const step = (d: number) => setCursor(Math.max(0, Math.min(v.visible_t, (cur ?? v.visible_t) + d)));
-  const valueAt = (k: string) => v.series[k].points.find((p) => p.t === cur);
-  const windows = v.state === "RECHECK" || v.state === "EXIT" || v.state === "CLOSED"
-    ? { before: ex.windows.before, after: ex.windows.recheck }
-    : { before: ex.windows.before, after: ex.windows.after };
-
-  return (
-    <>
-      <section className="panel channels" aria-label="ערוצי מדידה">
-        <div className="panel-title">ערוצי מדידה</div>
-        {v.groups.map((g) => (
-          <div key={g.id} className="ch-group">
-            <div className="ch-group-title">{g.title}</div>
-            {g.channels.map((c) => (
-              <div key={c.key}>
-                <button className={`ch ${c.open ? "open" : ""}`}
-                        onClick={() => c.open ? act(api.close(v.id, c.key)) : setAsking(asking === c.key ? null : c.key)}>
-                  <span>{c.name}</span><span className={`dot ${c.open ? "on" : ""}`} />
-                </button>
-                {asking === c.key && (
-                  <div className="expect">
-                    <div>מה אתם מצפים לראות?</div>
-                    <div className="chips">
-                      {EXPECT.map(([k, label]) => (
-                        <button key={k} className="chip-btn sm" onClick={() => { setAsking(null); act(api.open(v.id, c.key, k)); }}>{label}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        ))}
-      </section>
-
-      <section className="graphs">
-        <div className="panel graph-panel" tabIndex={canRead ? 0 : -1} aria-label="גרפים. חיצים ימינה ושמאלה מזיזים את הסמן בשנייה"
-             onKeyDown={(e) => { if (!canRead) return; if (e.key === "ArrowRight") { step(1); e.preventDefault(); } if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); } }}>
-          <div className="legend">
-            <span><i className="sw before" />חלון לפני · שניות <bdi dir="ltr">{windows.before[0]}–{windows.before[1]}</bdi></span>
-            <span><i className="sw after" />חלון אחרי · שניות <bdi dir="ltr">{windows.after[0]}–{windows.after[1]}</bdi></span>
-            {v.prediction?.sketch && Object.keys(v.prediction.sketch).some((k) => keys.includes(k)) && (
-              <span><i className="sw sketch-sw" />התחזית שציירתם</span>
-            )}
-            <span className="legend-hint">{canRead ? "גררו על הגרף כדי לבחור שנייה, ואז שמרו קריאה" : "ציר זמן משותף · שניות מתחילת ההרצה"}</span>
-          </div>
-          {v.station && <EnergyStrip path={v.station.path} open={v.groups.filter((g) => g.channels.some((c) => c.open)).map((g) => g.id)} />}
-          {keys.map((k, i) => (
-            <Chart key={k} name={v.series[k].name} unit={v.series[k].unit} points={v.series[k].points}
-                   duration={ex.duration} visibleT={v.visible_t} windows={windows} color={COLORS[i % 3]}
-                   cursor={cur} onCursor={canRead ? setCursor : undefined} sketch={v.prediction?.sketch?.[k]}
-                   runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
-          ))}
-          <div className="xaxis" dir="ltr">
-            {Array.from({ length: Math.floor((ex.duration - 1) / (ex.duration > 50 ? 10 : 5)) + 1 }, (_, i) => i * (ex.duration > 50 ? 10 : 5)).map((t) => (
-              <span key={t} style={{ left: `${((8 + (t / ex.duration) * 664) / 680) * 100}%` }}>{t}</span>
-            ))}
-            <span style={{ left: "98.8%" }}>{ex.duration} ש׳</span>
-          </div>
-        </div>
-        {canRead && cur !== null && keys.length > 0 && (
-          <div className="panel cursor-bar" aria-label="סמן קריאה">
-            <div className="cb-time" dir="ltr">
-              <button className="cb-step" aria-label="שנייה אחורה" onClick={() => step(-1)}>−1</button>
-              <div className="cb-t"><span className="muted sm">שנייה</span><b>{cur}</b></div>
-              <button className="cb-step" aria-label="שנייה קדימה" onClick={() => step(1)}>+1</button>
-            </div>
-            <div className="cb-k">שמרו קריאה<br /><span className="muted sm">בשנייה {cur}</span></div>
-            <div className="cb-save">
-              {keys.map((k) => {
-                const p = valueAt(k);
-                const val = !p ? "—" : p.value === null ? "חסר" : `${fmt(p.value)} ${v.series[k].unit}`;
-                const dup = v.readings.some((r) => r.channel === k && r.t === cur);
-                return (
-                  <button key={k} className={`cb-btn ${dup ? "done" : ""}`} aria-label={`שמרו קריאה: ${v.series[k].name} בשנייה ${cur}`}
-                          onClick={async () => {
-                            if (dup) { setSaved(`הקריאה הזו כבר שמורה: ${v.series[k].name} בשנייה ${cur}`); return; }
-                            await act(api.reading(v.id, k, cur));
-                            setSaved(`נשמר: ${v.series[k].name} ${val} בשנייה ${cur}`);
-                          }}>
-                    <span className="cb-do">{dup ? "✓ שמור" : "＋ שמרו"}</span>
-                    <span>{v.series[k].name}</span>
-                    <bdi dir="ltr" className="cb-val">{val}</bdi>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        {saved && canRead && <div className="note ok sm saved-toast" role="status" onAnimationEnd={() => setSaved(null)}>{saved}</div>}
-        <Tray v={v} act={act} />
-      </section>
-    </>
-  );
-}
-
-function Tray({ v, act }: P) {
-  if (!READING_STATES.includes(v.state) && !v.readings.length) return null;
-  return (
-    <div className="panel tray">
-      <div className="tray-title">קריאות שאספתם
-        {READING_STATES.includes(v.state) && v.min_readings > 0 && (
-          <span className={`tray-count ${v.readings.length >= v.min_readings ? "ok" : ""}`}>
-            {v.readings.length >= v.min_readings ? `${v.readings.length} קריאות ✓` : `${v.readings.length} מתוך ${v.min_readings} לפחות`}
-          </span>
-        )}
-      </div>
-      {!v.readings.length && <span className="muted">עדיין אין קריאות.</span>}
-      {v.readings.map((r) => (
-        <span key={r.id} className={`reading q-${r.quality}`}>
-          {r.name} · <span dir="ltr">{r.value === null ? "חסר" : `${fmt(r.value)} ${r.unit}`}</span> · ש׳ {r.t}
-          {r.quality !== "ok" && <> · {qualityLabel(r.quality, r.age_s)}</>}
-          {READING_STATES.includes(v.state) && v.state !== "REASON" && (
-            <button className="x" aria-label="הסר קריאה" onClick={() => act(api.removeReading(v.id, r.id))}>×</button>
-          )}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function Mentor({ v, act, error }: P & { error: string | null }) {
-  const ex = v.exercise;
-  const genderOf = (name: string) => ex.predict_channels.find((c) => c.name === name)?.gender ?? "m";
-  const draftKey = `lm-draft-${v.id}`;
-  const [cited, setCited] = useState<string[]>([]);
-  const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
-  const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
-  const hyp = ex.hypotheses.find((h) => h.code === v.hypothesis);
+function Aside({ v, act, tip }: { v: View; act: Act; tip: string }) {
   const hintsLeft = v.hints.quota - v.hints.used;
-  const [changing, setChanging] = useState(false);
-  const readingsMissing = Math.max(0, v.min_readings - v.readings.length);
-  useEffect(() => {
-    if (v.state !== "REASON") return;
-    setCited((cur) => {
-      const ids = new Set(v.readings.map((r) => r.id));
-      const keep = cur.filter((c) => ids.has(c));
-      const add = v.readings.filter((r) => r.quality === "ok" && !keep.includes(r.id)).map((r) => r.id);
-      return [...keep, ...add];
-    });
-  }, [v.state]); // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <aside className="panel mentor" aria-label="מנטור">
-      <div className="mentor-head">
-        <div className="mentor-title">מנטור</div>
-        <span className="muted sm">המורה רואה את השיחה</span>
+    <aside className="s2-aside" aria-label="מנטור ועזרה">
+      <div className="s2-aside-scroll">
+        <div className="s2-aside-k">המנטור</div>
+        <p className="s2-bubble">{v.mentor_reply?.text ?? tip}</p>
+        {v.mentor_reply && v.mentor_reply.chips.length > 0 && (
+          <div className="s2-chips">
+            {v.mentor_reply.chips.map((c) => <button key={c} type="button" className="s2-chip" onClick={() => act(api.ask(v.id, c))}>{c}</button>)}
+          </div>
+        )}
+        {v.note_from_teacher && <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>}
+        {v.hints.given.map((h, i) => (
+          <div key={i} className="hint"><span className="badge">רמז {i + 1}{v.hints.sources[i] === "teacher" ? " · מהמורה" : ""}</span><p>{h}</p></div>
+        ))}
+        {HINT_STATES.includes(v.state) && (
+          <button type="button" className="s2-ghost" disabled={hintsLeft <= 0} onClick={() => act(api.hint(v.id))}>
+            רמז · {hintsLeft > 0 ? `נשארו ${hintsLeft}` : "אין רמזים נוספים"}
+          </button>
+        )}
+        {v.can_ask && <AskBox v={v} act={act} />}
       </div>
       {v.state !== "CLOSED" && (
-        // Always in view, whatever the panel scrolls to (owner's test): help and safety are one tap away.
-        <div className="mentor-sos">
-          <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand}
-                  onClick={() => act(api.hand(v.id, !v.hand))}>
-            <span aria-hidden="true">✋</span> {v.hand ? "ביקשתם את המורה · ביטול" : "צריכים את המורה"}
+        <div className="s2-sos">
+          <button className={`hand-btn ${v.hand ? "on" : ""}`} aria-pressed={v.hand} onClick={() => act(api.hand(v.id, !v.hand))}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg>
+            {v.hand ? "ביקשתם את המורה · ביטול" : "צריכים את המורה"}
           </button>
-          <ProblemButton id={v.id} act={act} />
-        </div>
-      )}
-
-      {/* A rejected reason, first thing in the panel: what the mentor said and what to do now. */}
-      {v.feedback && !v.feedback.passed && ["EVIDENCE", "REASON"].includes(v.state) && (
-        <div className="note warn rejected" role="status">
-          <b>{v.state === "EVIDENCE" ? "הנימוק עוד לא התקבל" : "המשוב על הנימוק הקודם"}</b>
-          <p>{v.feedback.message}</p>
-          {v.state === "EVIDENCE" && (
-            <ol className="next-steps">
-              {["misconception", "not_matching"].includes(v.feedback.outcome) && (
-                <li>בדקו אם ההשערה מתיישבת עם הנתונים.{" "}
-                  {!changing && <button className="secondary auto sm" onClick={() => setChanging(true)}>שנו השערה</button>}</li>
-              )}
-              <li>שמרו בגרף את הקריאה שחסרה (״＋ שמרו״).</li>
-              <li>חזרו לנימוק: הקריאות החדשות יסומנו בו מראש.</li>
-            </ol>
-          )}
-        </div>
-      )}
-
-      {hyp && v.state !== "HYPOTHESIZE" && (
-        <div className="box">
-          <div className="muted sm">ההשערה שלכם</div>
-          <div className="hyp-row">
-            <span>{hyp.label}</span>
-            {v.state === "EVIDENCE" && !changing && (
-              <button className="secondary auto sm" onClick={() => setChanging(true)}>שנו השערה</button>
-            )}
-          </div>
-          {v.state === "EVIDENCE" && changing && (
-            <div className="stack">
-              <div className="muted sm">הקריאות שאספתם נשארות.</div>
-              <div className="chips">
-                {ex.hypotheses.map((h) => (
-                  <button key={h.code} className={`chip-btn ${v.hypothesis === h.code ? "sel" : ""}`}
-                          onClick={async () => { await act(api.hypothesis(v.id, h.code)); setChanging(false); }}>{h.label}</button>
-                ))}
-              </div>
-              <button className="secondary auto sm" onClick={() => setChanging(false)}>ביטול</button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {v.contradiction && (
-        <div className="note warn contradiction" role="status">
-          <p>{v.contradiction.text}</p>
-          <div className="chips">
-            <button className="chip-btn" onClick={() => setChanging(true)}>שנו השערה</button>
-            <button className="chip-btn" onClick={() => act(api.keepHypothesis(v.id))}>נשארים עם ההשערה</button>
-          </div>
-        </div>
-      )}
-
-      {v.note_from_teacher && (
-        <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>
-      )}
-
-      {v.feedback?.passed && v.state === "RECHECK" && <div className="note ok">{v.feedback.message}</div>}
-
-      <div className="mentor-card">
-        <p>{v.mentor}</p>
-        {v.state === "THEORY" && <button className="primary" onClick={() => act(api.advance(v.id))}>התחילו</button>}
-        {v.state === "OBSERVE" && (v.visible_t >= ex.stop_s
-          ? <button className="primary" onClick={() => act(api.advance(v.id))}>ראיתי, בואו נסביר</button>
-          : <div className="muted">ההקלטה מתנגנת… שנייה {Math.max(v.visible_t, 0)} מתוך {ex.stop_s}</div>)}
-      </div>
-
-      {(v.state === "HYPOTHESIZE" || v.state === "REASON") && (
-        <div className="stack">
-          <div className="muted sm">{v.state === "HYPOTHESIZE" ? "בחרו השערה" : "ההשערה בנימוק"}</div>
-          <div className="chips">
-            {ex.hypotheses.map((h) => (
-              <button key={h.code} className={`chip-btn ${v.hypothesis === h.code ? "sel" : ""}`}
-                      onClick={() => act(api.hypothesis(v.id, h.code))}>{h.label}</button>
-            ))}
-          </div>
-          {v.state === "HYPOTHESIZE" && (
-            <button className="primary" disabled={!v.hypothesis} onClick={() => act(api.advance(v.id))}>המשיכו לבדיקת ראיות</button>
-          )}
-        </div>
-      )}
-
-      {v.hints.given.length > 0 && (
-        <div className="stack">
-          {v.hints.given.map((h, i) => (
-            <div key={i} className="hint"><span className="badge">רמז {i + 1} מתוך {v.hints.quota}{v.hints.sources[i] === "teacher" ? " · מהמורה" : ""}</span><p>{h}</p></div>
-          ))}
-        </div>
-      )}
-
-      {v.state === "REASON" && (
-        <div className="stack">
-          <div className="muted sm">על אילו קריאות הנימוק נשען? (לפחות שתיים · {cited.length} נבחרו)</div>
-          <div className="cite-chips" role="group" aria-label="קריאות לנימוק">
-            {v.readings.map((r) => {
-              const on = cited.includes(r.id);
-              return (
-                <button key={r.id} className={`cite-chip ${on ? "on" : ""}`} aria-pressed={on}
-                        onClick={() => setCited(on ? cited.filter((c) => c !== r.id) : [...cited, r.id])}>
-                  <span aria-hidden="true">{on ? "✓" : "+"}</span> {r.name} · <bdi dir="ltr">{r.value === null ? "חסר" : `${fmt(r.value)} ${r.unit}`}</bdi> · שנייה {r.t}
-                </button>
-              );
-            })}
-          </div>
-          <label className="field-label" htmlFor="reason">נימוק (עד 300 תווים)</label>
-          <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ומתי?" value={text} onChange={(e) => setText(e.target.value)}
-                    onFocus={(e) => { const el = e.currentTarget; setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 300); }} />
-          <div className="muted sm">הטיוטה נשמרת בטאבלט גם אם הדף נסגר.</div>
-          <button className="primary big" disabled={text.trim().length < 3} onClick={() => act(api.reason(v.id, text, cited))}>שלחו נימוק</button>
-        </div>
-      )}
-
-      {v.can_ask && <AskBox v={v} act={act} />}
-
-      {v.state === "EXIT" && <ExitForm v={v} act={act} />}
-
-      {v.state === "CLOSED" && (
-        <div className="stack summary">
-          <div className="note ok"><b>סיימתם את התרגיל.</b></div>
-          {v.summary && <>
-            <div className="sum-row"><span className="muted sm">מה גיליתם</span><b>{v.summary.cause}</b></div>
-            {v.summary.decisive.length > 0 && (
-              <div className="sum-row"><span className="muted sm">הראיות שהכריעו</span><span>{v.summary.decisive.join(" · ")}</span></div>
-            )}
-            {v.summary.prediction_checks.length > 0 && (
-              <div className="sum-row"><span className="muted sm">התחזית שלכם מול מה שקרה</span>
-                {v.summary.prediction_checks.map((c) => (
-                  <span key={c.channel}>{c.match ? "✓" : "✗"} {c.channel}: ניבאתם ״{dirWord(c.predicted, genderOf(c.channel))}״, ובפועל ״{dirWord(c.actual, genderOf(c.channel))}״</span>
-                ))}
-              </div>
-            )}
-            <div className="sum-row"><span className="muted sm">הדרך</span><span>{v.summary.attempts} ניסיונות נימוק · {v.summary.hints} רמזים · {v.readings.length} קריאות</span></div>
-            <div className="note">{v.summary.tip}</div>
-          </>}
-        </div>
-      )}
-
-      <div className="mentor-foot">
-        {v.state === "EVIDENCE" && (
-          <>
-            <button className="primary big" disabled={readingsMissing > 0} onClick={() => act(api.advance(v.id))}>עברו לנימוק</button>
-            {readingsMissing > 0 && (
-              <div className="muted sm">{readingsMissing === 1 ? "חסרה עוד קריאה אחת" : `חסרות עוד ${readingsMissing} קריאות`} כדי לעבור לנימוק: בחרו שנייה בגרף ולחצו ״שמרו״.</div>
-            )}
-          </>
-        )}
-        {v.state === "RECHECK" && (
-          <button className="primary big" onClick={() => act(api.advance(v.id))}>בדקתי, המשך</button>
-        )}
-        {HINT_STATES.includes(v.state) && (
-          <button className="secondary" disabled={hintsLeft <= 0} onClick={() => act(api.hint(v.id))}>
-            רמז · {hintsLeft > 0 ? `נותרו ${hintsLeft}` : "אין רמזים נוספים"}
+          <button className="problem-btn" onClick={() => { if (confirm("לעצור את העבודה בעמדה ולקרוא למורה עכשיו?")) act(api.problem(v.id)); }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+            בעיה בעמדה
           </button>
-        )}
-        {error && <div className="note warn">{translate(error)}</div>}
-      </div>
+        </div>
+      )}
     </aside>
   );
 }
 
-function AskBox({ v, act }: P) {
+function AskBox({ v, act }: { v: View; act: Act }) {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const send = async (text: string) => {
-    if (!text.trim()) return;
-    setBusy(true); await act(api.ask(v.id, text)); setBusy(false); setQ("");
+  const send = async () => {
+    if (!q.trim()) return;
+    setBusy(true); await act(api.ask(v.id, q)); setBusy(false); setQ("");
   };
   return (
-    <div className="stack ask">
-      {v.mentor_reply && (
-        <div className="reply">
-          <p>{v.mentor_reply.text}</p>
-          {v.mentor_reply.chips.length > 0 && (
-            <div className="chips">
-              {v.mentor_reply.chips.map((c) => <button key={c} className="chip-btn sm" disabled={busy} onClick={() => send(c)}>{c}</button>)}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="ask-row">
-        <input aria-label="שאלה למנטור" maxLength={300} placeholder="שאלה למנטור (עד 300 תווים)" value={q}
-               onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(q); }} />
-        <button className="secondary auto" disabled={busy || !q.trim()} onClick={() => send(q)}>{busy ? "…" : "שאל"}</button>
-      </div>
+    <div className="s2-ask">
+      <label htmlFor="ask" className="sr-only">שאלה למנטור</label>
+      <input id="ask" maxLength={300} placeholder="שאלה למנטור" value={q} onChange={(e) => setQ(e.target.value)}
+             onKeyDown={(e) => { if (e.key === "Enter") send(); }} />
+      <button type="button" className="s2-ghost" disabled={busy || !q.trim()} onClick={send}>{busy ? "…" : "שאלו"}</button>
     </div>
   );
 }
 
-function ExitForm({ v, act }: P) {
-  const [text, setText] = useState("");
+/* ---------------------------------------------------------------- 1 · preparation */
+
+function SafetyScreen({ v, act, error, parts }: P & { parts: number }) {
+  const rules = v.safety.briefing;
+  const [ok, setOk] = useState<boolean[]>(rules.map(() => false));
+  const count = ok.filter(Boolean).length;
   return (
-    <div className="stack">
-      <label className="field-label" htmlFor="exit">תשובה (עד 300 תווים)</label>
-      <textarea id="exit" rows={4} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
-      <button className="primary big" disabled={!text.trim()} onClick={() => act(api.exit(v.id, text))}>שלחו וסיימו</button>
+    <ScreenFrame kicker={`הכנה · חלק 1 מתוך ${parts}`} title="בטיחות בעמדה" lead="קראו כל כלל בקול, ולחצו ״הבנו״."
+      items={[{ ok: count === rules.length, text: `סמנו ״הבנו״ בכל ${rules.length} הכללים · ${count} מתוך ${rules.length}` }]}
+      goLabel={parts > 1 ? "המשך: בדיקת העמדה" : "המשך: רקע"} go={() => act(api.safetyAck(v.id))} error={error}>
+      <ul className="s2-list">
+        {rules.map((r, i) => (
+          <li key={r.text} className="s2-row">
+            <span className="s2-badge warn" aria-hidden="true">{r.icon}</span>
+            <span className="s2-row-text">{r.text}{r.why && <Tip label="למה זה חשוב">{r.why}</Tip>}</span>
+            <button type="button" className={`s2-toggle ${ok[i] ? "on" : ""}`} aria-pressed={ok[i]}
+                    onClick={() => setOk(ok.map((x, k) => (k === i ? !x : x)))}>{ok[i] ? "✓ הבנו" : "הבנו"}</button>
+          </li>
+        ))}
+      </ul>
+    </ScreenFrame>
+  );
+}
+
+function CheckScreen({ v, act, error, parts, onDone }: P & { parts: number; onDone: () => void }) {
+  const items = v.station_check.items;
+  const done = items.filter((i) => i.result === "ok").length;
+  const bad = items.filter((i) => i.result === "bad");
+  const set = (key: string, r: "ok" | "bad" | null) => act(api.stationCheck(v.id, key, r));
+  return (
+    <ScreenFrame kicker={`הכנה · חלק ${parts} מתוך ${parts}`} title="בדיקת העמדה"
+      lead={<>המורה הכין את העמדה. הסתכלו על הצגים בעמדה, והשוו כל ערך לערך הצפוי.
+        <Tip label="מה מותר לעשות בעמדה">לא לוחצים על שום כפתור בעמדה: רק מסתכלים על הצגים. ערך קרוב לצפוי, בהפרש קטן, נחשב תואם.</Tip></>}
+      items={bad.length ? [{ ok: false, bad: true, text: `${bad.map((b) => b.what).join(", ")} לא תואם: המורה קיבל הודעה. אחרי התיקון סמנו שוב.` }]
+        : [{ ok: done === items.length, text: `סמנו את ${items.length} הבדיקות · ${done} מתוך ${items.length}` }]}
+      goLabel="המשך: רקע" go={onDone} error={error}>
+      {v.station && (
+        <ol className="s2-path" aria-label="מסלול האנרגיה בעמדה">
+          {v.station.path.map((p, i) => <li key={p.id}>{i > 0 && <span aria-hidden="true">←</span>}{p.name}</li>)}
+        </ol>
+      )}
+      <ul className="s2-list">
+        {items.map((it, i) => (
+          <li key={it.key} className={`s2-row ${it.result ?? ""}`}>
+            <span className="s2-badge" aria-hidden="true">{i + 1}</span>
+            <span className="s2-row-text col">
+              <span><b>{it.what}</b><Tip label="איפה רואים את זה">{it.info}</Tip></span>
+              <span className="muted">{it.display}</span>
+            </span>
+            <span className="s2-expect"><span className="muted sm">צפוי</span><b dir="ltr">{it.expect}</b></span>
+            {it.result === "ok" && <span className="s2-state ok">✓ תואם <button type="button" className="s2-link" onClick={() => set(it.key, null)}>שינוי</button></span>}
+            {it.result === "bad" && <span className="s2-state bad">לא תואם · המורה בדרך <button type="button" className="s2-link" onClick={() => set(it.key, null)}>שינוי</button></span>}
+            {!it.result && (
+              <span className="s2-pair">
+                <button type="button" className="s2-toggle okc" onClick={() => set(it.key, "ok")}>תואם</button>
+                <button type="button" className="s2-toggle badc" onClick={() => set(it.key, "bad")}>לא תואם</button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </ScreenFrame>
+  );
+}
+
+/* ---------------------------------------------------------------- 2 · background */
+
+function TheoryScreen({ v, act, error }: P) {
+  const ex = v.exercise;
+  const [i, setI] = useState(0);
+  const [seen, setSeen] = useState<boolean[]>(() => ex.cards.map((_, k) => k === 0 || !!v.theory_answer?.correct));
+  const [wrong, setWrong] = useState(0);
+  const go = (k: number) => { const n = Math.max(0, Math.min(ex.cards.length - 1, k)); setI(n); setSeen((s) => s.map((x, j) => x || j === n)); };
+  const card = ex.cards[i];
+  const answered = v.theory_answer;
+  const allSeen = seen.every(Boolean);
+  const passed = !!answered?.correct || wrong >= 2;      // plan L7: after two tries the group may go on
+  const hl = ex.cards.findIndex((c) => c.id === ex.check.highlight_card);
+  return (
+    <ScreenFrame kicker="רקע" title="מה צריך לדעת לפני שמתחילים" wide
+      items={[{ ok: allSeen, text: `קראתם את ${ex.cards.length} הכרטיסים` },
+              { ok: passed, text: !answered?.correct && wrong >= 2 ? "ניסיתם פעמיים: אפשר להמשיך" : "עניתם נכון על שאלת ההבנה" }]}
+      goLabel="המשך: תחזית" go={() => act(api.advance(v.id))} error={error}>
+      <article className="s2-card">
+        <div className="s2-card-head"><h2>{card.title}</h2><span className="muted">כרטיס {i + 1} מתוך {ex.cards.length}</span></div>
+        <p className="s2-card-body">{withTerms(card.body, v.glossary)}</p>
+        {card.formula && <div className="s2-formula" dir="ltr">{card.formula}</div>}
+        <div className="s2-card-nav">
+          <button type="button" className="s2-ghost" disabled={i === 0} onClick={() => go(i - 1)}>→ הכרטיס הקודם</button>
+          <span className="s2-dots" aria-hidden="true">{ex.cards.map((_, k) => <i key={k} className={k === i ? "cur" : seen[k] ? "seen" : ""} />)}</span>
+          <button type="button" className={i === ex.cards.length - 1 ? "s2-ghost" : "s2-next"} disabled={i === ex.cards.length - 1} onClick={() => go(i + 1)}>הכרטיס הבא ←</button>
+        </div>
+      </article>
+      <section className="s2-q" aria-labelledby="q">
+        <h2 id="q">שאלת הבנה: {ex.check.question}</h2>
+        <div className="s2-opts">
+          {ex.check.choices.map((c, k) => {
+            const sel = answered?.choice === k;
+            return (
+              <button key={c} type="button" className={`s2-opt ${sel ? (answered!.correct ? "right" : "wrong") : ""}`} aria-pressed={sel}
+                      onClick={async () => { const was = answered?.choice; if (await act(api.theory(v.id, k)) && k !== was) setWrong((w) => w + 1); }}>{c}</button>
+            );
+          })}
+        </div>
+        {answered && !answered.correct && (
+          <div className="note warn">לא בדיוק. קראו שוב את כרטיס {hl + 1} (״{ex.cards[hl]?.title}״) ונסו שוב.
+            {hl >= 0 && hl !== i && <button type="button" className="s2-link" onClick={() => go(hl)}>לכרטיס</button>}</div>
+        )}
+        {answered?.correct && <div className="note ok">נכון.</div>}
+      </section>
+    </ScreenFrame>
+  );
+}
+
+/* ---------------------------------------------------------------- 3 · prediction and observation */
+
+function PredictScreen({ v, act, error }: P) {
+  const [dirs, setDirs] = useState<Record<string, string>>(v.prediction?.directions ?? {});
+  const [text, setText] = useState(v.prediction?.text ?? "");
+  const idx = chanIndex(v);
+  const chans = v.exercise.predict_channels;
+  const chosen = chans.filter((c) => dirs[c.key]).length;
+  return (
+    <ScreenFrame kicker="תחזית וצפייה · חלק 1 מתוך 2" title="מה לדעתכם יקרה?"
+      lead={<>{v.mentor} אין כאן תשובה נכונה או לא נכונה.</>}
+      items={[{ ok: chosen === chans.length, text: `בחרו תחזית לכל אחד מ־${chans.length} הערכים · ${chosen} מתוך ${chans.length}` }]}
+      goLabel="שמרו ובואו נצפה" error={error}
+      go={async () => { if (await act(api.predict(v.id, dirs, text))) await act(api.advance(v.id)); }}>
+      <ul className="s2-list">
+        {chans.map((c) => (
+          <li key={c.key} className="s2-row">
+            <span className="s2-row-name"><b>{c.name}</b>{idx[c.key]?.info && <Tip label="מה זה">{idx[c.key].info}</Tip>}</span>
+            <span className="s2-opts grow">
+              {["up", "down", "same"].map((d) => (
+                <button key={d} type="button" className={`s2-opt ${dirs[c.key] === d ? "sel" : ""}`} aria-pressed={dirs[c.key] === d}
+                        onClick={() => setDirs({ ...dirs, [c.key]: d })}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={DIR_ICON[d]} /></svg>
+                  {dirWord(d, c.gender)}
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="s2-notice">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>
+        עוד אין גרף, וזה בכוונה: קודם מנחשים, ורק אחר כך רואים את הנתונים.
+      </div>
+      <details className="s2-more">
+        <summary>רוצים להסביר למה? (לא חובה)</summary>
+        <label htmlFor="ptext" className="muted">כתבו משפט אחד</label>
+        <textarea id="ptext" rows={2} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
+      </details>
+    </ScreenFrame>
+  );
+}
+
+function HypothesisPicker({ v, onPick }: { v: View; onPick: (code: string) => void }) {
+  return (
+    <div className="s2-hyps">
+      {v.exercise.hypotheses.map((h) => (
+        <div key={h.code} className={`s2-hyp ${v.hypothesis === h.code ? "sel" : ""}`}>
+          <button type="button" aria-pressed={v.hypothesis === h.code} onClick={() => onPick(h.code)}>
+            <span aria-hidden="true">{v.hypothesis === h.code ? "●" : "○"}</span> {h.label}
+          </button>
+          {h.explain && <Tip label="מה זה אומר">{h.explain}</Tip>}
+        </div>
+      ))}
     </div>
   );
 }
+
+function ObserveScreen({ v, act, error }: P) {
+  const ex = v.exercise;
+  const reached = v.visible_t >= ex.stop_s;
+  const key = Object.keys(v.series)[0];
+  // At the stop point the server moves on to the hypothesis step by itself (hints and questions open there).
+  const moved = useRef(false);
+  useEffect(() => {
+    if (v.state === "OBSERVE" && reached && !v.paused && !v.held && !moved.current) {
+      moved.current = true;
+      act(api.advance(v.id)).then((ok) => { if (!ok) moved.current = false; });
+    }
+  }, [v.state, reached, v.paused, v.held, v.id, act]);
+  const pick = async (code: string) => {
+    if (v.state === "OBSERVE" && !(await act(api.advance(v.id)))) return;
+    await act(api.hypothesis(v.id, code));
+  };
+  return (
+    <ScreenFrame kicker="תחזית וצפייה · חלק 2 מתוך 2" title={reached ? "מה ראיתם? בחרו השערה" : "צופים בהקלטה"} lead={!reached ? v.mentor : undefined}
+      items={[{ ok: reached, text: reached ? "צפיתם עד רגע העצירה" : `ההקלטה מתנגנת · שנייה ${Math.max(v.visible_t, 0)} מתוך ${ex.stop_s}` },
+              { ok: !!v.hypothesis, text: "בחרתם השערה אחת" }]}
+      goLabel="המשך: בודקים בנתונים" go={() => act(api.advance(v.id))} error={error} wide>
+      {key && (
+        <figure className="s2-figure">
+          <figcaption>
+            <span><b>{v.series[key].name}</b> <span className="muted">({v.series[key].unit})</span>
+              <Tip label="איך קוראים את הגרף">הזמן מתקדם משמאל לימין, בשניות. הקו המקווקו = הרגע הנוכחי. ההקלטה נעצרת ברגע העצירה, ואת ההמשך תראו בסוף.</Tip></span>
+            {reached ? <span className="s2-pill ok">✓ ההקלטה הגיעה לרגע העצירה</span> : <span className="s2-pill">שנייה {Math.max(v.visible_t, 0)}</span>}
+          </figcaption>
+          <Chart name={v.series[key].name} unit={v.series[key].unit} points={v.series[key].points} duration={ex.duration}
+                 visibleT={v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.after }} color="#15191E" cursor={null}
+                 runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
+        </figure>
+      )}
+      {reached && (
+        <fieldset className="s2-fieldset">
+          <legend>מה לדעתכם גרם לשינוי?</legend>
+          <HypothesisPicker v={v} onPick={pick} />
+        </fieldset>
+      )}
+    </ScreenFrame>
+  );
+}
+
+/* ---------------------------------------------------------------- 4 · investigation */
+
+function useSelectedChannel(v: View) {
+  const open = Object.keys(v.series);
+  const [sel, setSel] = useState<string | null>(null);
+  const cur = sel ?? open[open.length - 1] ?? null;
+  return [cur, setSel] as const;
+}
+
+function HypothesisLine({ v, act, canChange }: { v: View; act: Act; canChange: boolean }) {
+  const [open, setOpen] = useState(false);
+  const hyp = v.exercise.hypotheses.find((h) => h.code === v.hypothesis);
+  return (
+    <div className="s2-hypline">
+      <span className="muted">ההשערה שלכם</span><b>{hyp?.label ?? "—"}</b>
+      {canChange && <button type="button" className="s2-ghost sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "סגירה" : "שנו השערה"}</button>}
+      {open && (
+        <div className="s2-hyp-pop">
+          <div className="muted sm">הקריאות שאספתם נשארות.</div>
+          <HypothesisPicker v={v} onPick={async (c) => { if (await act(api.hypothesis(v.id, c))) setOpen(false); }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EvidenceScreen({ v, act, error }: P) {
+  const ex = v.exercise;
+  const idx = chanIndex(v);
+  const [cur, setCur] = useSelectedChannel(v);
+  const [pending, setPending] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const available = Object.keys(idx);
+  const primary = [...new Set([...Object.keys(v.series), ...ex.predict_channels.map((c) => c.key)])].filter((k) => available.includes(k));
+  const rest = available.filter((k) => !primary.includes(k));
+  const shown = cur && v.series[cur] ? cur : null;
+  const tBefore = Math.round((ex.windows.before[0] + ex.windows.before[1]) / 2);
+  const tAfter = Math.min(v.visible_t, Math.round((ex.windows.after[0] + ex.windows.after[1]) / 2));
+  const point = (k: string, t: number) => v.series[k]?.points.find((p) => p.t === t);
+  const save = async (k: string, t: number) => {
+    const name = idx[k].name;
+    if (v.readings.some((r) => r.channel === k && r.t === t)) { setSaved(`הקריאה הזו כבר שמורה: ${name} בשנייה ${t}`); return; }
+    if (await act(api.reading(v.id, k, t))) setSaved(`נשמר: ${name} ${valueText(point(k, t), idx[k].unit)} בשנייה ${t}`);
+  };
+  const pick = (k: string) => { setCursor(null); setSaved(null); if (v.series[k]) { setCur(k); setPending(null); } else setPending(k); };
+  const n = v.readings.length;
+  const min = v.min_readings;
+  const pair = Object.keys(v.series).some((k) =>
+    v.readings.some((r) => r.channel === k && r.t >= ex.windows.before[0] && r.t <= ex.windows.before[1]) &&
+    v.readings.some((r) => r.channel === k && r.t >= ex.windows.after[0] && r.t <= ex.windows.after[1]));
+  const rejected = v.feedback && !v.feedback.passed ? v.feedback : null;
+  const chanButton = (k: string) => (
+    <div key={k} className="s2-chan-row">
+      <button type="button" className={`s2-chan ${k === (pending ?? shown) ? "sel" : ""}`} aria-pressed={k === (pending ?? shown)} onClick={() => pick(k)}>
+        <span>{idx[k].name}</span><span className="sm">{idx[k].part}{idx[k].open ? " · פתוח" : ""}</span>
+      </button>
+      {idx[k].info && <Tip label="מה הערוץ מודד">{idx[k].info}</Tip>}
+    </div>
+  );
+  return (
+    <ScreenFrame kicker="חקירה · חלק 1 מתוך 2" title="בדקו את ההשערה בנתונים" wide error={error}
+      items={min > 0 ? [{ ok: n >= min, text: `לפחות ${min} קריאות (${n})` },
+                        { ok: pair, optional: true, text: "מומלץ: מאותו ערוץ, קריאה ״לפני״ וגם ״אחרי״" }]
+                     : [{ ok: true, text: "בהשערה ״אין די ראיות״ אפשר להמשיך גם בלי קריאות" }]}
+      goLabel="המשך: כותבים נימוק" go={() => act(api.advance(v.id))}>
+      <HypothesisLine v={v} act={act} canChange />
+      {rejected && (
+        <div className="s2-alert warn" role="status">
+          <b>הנימוק עוד לא התקבל</b>
+          <p>{rejected.message}</p>
+          <span className="sm">מה עושים: שומרים בגרף את הקריאה שחסרה, ואז חוזרים לנימוק. הקריאות החדשות יסומנו בו מראש.</span>
+        </div>
+      )}
+      {v.contradiction && (
+        <div className="s2-alert warn" role="status">
+          <p>{v.contradiction.text}</p>
+          <button type="button" className="s2-ghost sm" onClick={() => act(api.keepHypothesis(v.id))}>נשארים עם ההשערה</button>
+        </div>
+      )}
+      <div className="s2-work">
+        <nav className="s2-chans" aria-label="ערוצים">
+          <div className="s2-chans-head"><b>איזה ערוץ לבדוק?</b>
+            <Tip label="מה זה ערוץ">ערוץ = מדידה אחת בעמדה, למשל מהירות או תדר. בוחרים ערוץ, והגרף שלו מופיע באמצע.</Tip></div>
+          {primary.map(chanButton)}
+          {rest.length > 0 && (
+            <button type="button" className="s2-more-btn" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "פחות ערוצים" : `+ עוד ${rest.length} ערוצים`}</button>
+          )}
+          {more && rest.map(chanButton)}
+        </nav>
+        <section className="s2-graph" aria-label="גרף">
+          {pending ? (
+            <div className="s2-expect-card">
+              <b>לפני שרואים את {idx[pending].name}: מה אתם מצפים לראות אחרי השינוי?</b>
+              <div className="s2-opts">
+                {EXPECT.map(([k, label]) => (
+                  <button key={k} type="button" className="s2-opt"
+                          onClick={async () => { if (await act(api.open(v.id, pending, k))) { setCur(pending); setPending(null); } }}>{label}</button>
+                ))}
+              </div>
+            </div>
+          ) : shown ? (
+            <>
+              <figure className="s2-figure">
+                <figcaption>
+                  <span><b>{v.series[shown].name}</b> <span className="muted">({v.series[shown].unit})</span></span>
+                  <span className="s2-legend"><i className="before" /> לפני השינוי <i className="after" /> אחרי השינוי
+                    <Tip label="איך שומרים קריאה">הכפתורים למטה שומרים קריאה מאמצע כל אזור. רוצים שנייה אחרת? גררו על הגרף, ולחצו ״שמרו בשנייה הזו״.</Tip></span>
+                </figcaption>
+                <Chart name={v.series[shown].name} unit={v.series[shown].unit} points={v.series[shown].points} duration={ex.duration}
+                       visibleT={v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.after }} color="#15191E"
+                       cursor={cursor} onCursor={setCursor} sketch={v.prediction?.sketch?.[shown]}
+                       runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
+              </figure>
+              <div className="s2-save">
+                <button type="button" className="s2-save-btn before" onClick={() => save(shown, tBefore)}>
+                  ＋ שמרו קריאה ״לפני״ <span>שנייה {tBefore} · <bdi dir="ltr">{valueText(point(shown, tBefore), v.series[shown].unit)}</bdi></span></button>
+                <button type="button" className="s2-save-btn after" onClick={() => save(shown, tAfter)}>
+                  ＋ שמרו קריאה ״אחרי״ <span>שנייה {tAfter} · <bdi dir="ltr">{valueText(point(shown, tAfter), v.series[shown].unit)}</bdi></span></button>
+                {cursor !== null && (
+                  <button type="button" className="s2-ghost" onClick={() => save(shown, cursor)}>
+                    ＋ שמרו בשנייה הזו ({cursor} · <bdi dir="ltr">{valueText(point(shown, cursor), v.series[shown].unit)}</bdi>)</button>
+                )}
+              </div>
+            </>
+          ) : <div className="s2-notice">בחרו ערוץ מהרשימה כדי לראות את הגרף שלו.</div>}
+          <Tray v={v} act={act} saved={saved} />
+        </section>
+      </div>
+    </ScreenFrame>
+  );
+}
+
+function Tray({ v, act, saved, removable = true }: { v: View; act: Act; saved?: string | null; removable?: boolean }) {
+  return (
+    <div className="s2-tray">
+      <b>הקריאות שלכם</b>
+      <Tip label="מה זו קריאה">קריאה = מספר אחד מהגרף, ברגע מסוים. בנימוק תסמנו את הקריאות כדי להראות על מה אתם מתבססים.</Tip>
+      {!v.readings.length && <span className="muted">עוד אין קריאות.</span>}
+      {v.readings.map((r) => (
+        <span key={r.id} className={`s2-reading q-${r.quality}`}>
+          {readingText(r)}
+          {removable && <button type="button" className="x" aria-label={`הסירו את הקריאה ${r.name} בשנייה ${r.t}`} onClick={() => act(api.removeReading(v.id, r.id))}>×</button>}
+        </span>
+      ))}
+      {saved && <span className="s2-saved" role="status">✓ {saved}</span>}
+    </div>
+  );
+}
+
+function readingText(r: Reading) {
+  const val = r.value === null ? "חסר" : `${fmt(r.value)} ${r.unit}`;
+  return <>{r.name} · שנייה {r.t} · <bdi dir="ltr">{val}</bdi>{r.quality !== "ok" && <> · {qualityLabel(r.quality, r.age_s)}</>}</>;
+}
+
+function ReasonScreen({ v, act, error }: P) {
+  const draftKey = `lm-draft-${v.id}`;
+  const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
+  const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
+  const [cited, setCited] = useState<string[]>(() => v.readings.filter((r) => r.quality === "ok").map((r) => r.id));
+  const insufficient = v.hypothesis === "H-INSUFFICIENT";
+  const minCited = insufficient ? 0 : 2;
+  const words = useMemo(() => text.trim().split(/\s+/).filter((w) => w.length > 1).length, [text]);
+  const minWords = insufficient ? 3 : MIN_WORDS;
+  const previous = v.feedback && !v.feedback.passed ? v.feedback : null;
+  const starters = ["לפני השינוי ראינו ש", "ואחרי השינוי", "לכן ההשערה שלנו"];
+  return (
+    <ScreenFrame kicker="חקירה · חלק 2 מתוך 2" title="למה אתם חושבים כך?" error={error}
+      items={[...(minCited ? [{ ok: cited.length >= minCited, text: `לפחות ${minCited} קריאות מסומנות (${cited.length})` }] : []),
+              { ok: words >= minWords, text: `נימוק במילים שלכם (${minWords} מילים לפחות)` }]}
+      goLabel="שלחו נימוק" go={() => act(api.reason(v.id, text, cited))}>
+      <HypothesisLine v={v} act={act} canChange />
+      {previous && <div className="s2-alert warn"><b>המשוב על הנימוק הקודם</b><p>{previous.message}</p></div>}
+      <section className="s2-panel" aria-labelledby="cite">
+        <div className="s2-panel-head"><h2 id="cite">על אילו קריאות אתם מתבססים?</h2>
+          <Tip label="איך בוחרים">הקריאות התקינות כבר מסומנות. הסירו סימון מקריאה שלא קשורה לנימוק{insufficient ? "" : ". צריך לפחות שתיים"}.</Tip></div>
+        <div className="s2-chips">
+          {v.readings.map((r) => {
+            const on = cited.includes(r.id);
+            return (
+              <button key={r.id} type="button" className={`s2-cite ${on ? "on" : ""}`} aria-pressed={on}
+                      onClick={() => setCited(on ? cited.filter((c) => c !== r.id) : [...cited, r.id])}>
+                <span aria-hidden="true">{on ? "✓" : "+"}</span> {readingText(r)}
+              </button>
+            );
+          })}
+          {!v.readings.length && <span className="muted">אין קריאות שמורות.</span>}
+        </div>
+      </section>
+      <section className="s2-panel grow" aria-labelledby="write">
+        <div className="s2-panel-head"><label id="write" htmlFor="reason"><b>כתבו נימוק קצר</b></label>
+          <span className="muted sm">אפשר להתחיל ממשפט מוכן:</span></div>
+        <div className="s2-chips">
+          {starters.map((s) => (
+            <button key={s} type="button" className="s2-starter" onClick={() => setText((text ? text.trim() + " " : "") + s + " ")}>+ {s}</button>
+          ))}
+        </div>
+        <textarea id="reason" rows={3} maxLength={300} placeholder="מה ראיתם, ובאיזה ערוץ?" value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="muted sm">הטיוטה נשמרת בטאבלט גם אם הדף נסגר.</div>
+      </section>
+    </ScreenFrame>
+  );
+}
+
+/* ---------------------------------------------------------------- 5 · summary */
+
+function RecheckScreen({ v, act, error }: P) {
+  const ex = v.exercise;
+  const [cur, setCur] = useSelectedChannel(v);
+  const shown = cur && v.series[cur] ? cur : null;
+  const target = Math.round((ex.windows.recheck[0] + ex.windows.recheck[1]) / 2);
+  const t = Math.min(v.visible_t, target);
+  const canSave = v.visible_t > ex.stop_s;
+  const after = v.readings.some((r) => r.t > ex.stop_s);
+  const point = shown ? v.series[shown].points.find((p) => p.t === t) : undefined;
+  return (
+    <ScreenFrame kicker="סיכום · חלק 1 מתוך 2" title="המסקנה מחזיקה גם בהמשך?" lead={v.mentor} error={error} wide
+      items={[{ ok: after, text: "שמרתם קריאה אחת מההמשך, אחרי רגע העצירה" }]}
+      goLabel="המשך: שאלה אחרונה" go={() => act(api.advance(v.id))}>
+      {v.feedback?.passed && <div className="s2-alert ok"><b>✓ הנימוק נשען על ראיות</b><p>{v.feedback.message}</p></div>}
+      <div className="s2-chips" role="group" aria-label="ערוץ">
+        {Object.keys(v.series).map((k) => (
+          <button key={k} type="button" className={`s2-cite ${k === shown ? "on" : ""}`} aria-pressed={k === shown} onClick={() => setCur(k)}>{v.series[k].name}</button>
+        ))}
+      </div>
+      {shown && (
+        <figure className="s2-figure">
+          <figcaption><span><b>{v.series[shown].name}</b> <span className="muted">({v.series[shown].unit}) · ההמשך מסומן בכתום</span>
+            <Tip label="מה חדש בגרף">עכשיו רואים גם את מה שקרה אחרי רגע העצירה. בדיקה חוזרת = לבדוק שהמסקנה נכונה גם בנתונים חדשים.</Tip></span></figcaption>
+          <Chart name={v.series[shown].name} unit={v.series[shown].unit} points={v.series[shown].points} duration={ex.duration}
+                 visibleT={v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.recheck }} color="#15191E" cursor={null}
+                 runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
+        </figure>
+      )}
+      <div className="s2-save">
+        {shown && (
+          <button type="button" className="s2-save-btn after" disabled={!canSave} onClick={() => act(api.reading(v.id, shown, t))}>
+            {canSave ? <>＋ שמרו קריאה מההמשך <span>שנייה {t} · <bdi dir="ltr">{valueText(point, v.series[shown].unit)}</bdi></span></> : "ההקלטה ממשיכה…"}
+          </button>
+        )}
+      </div>
+      <Tray v={v} act={act} removable={false} />
+    </ScreenFrame>
+  );
+}
+
+function ExitScreen({ v, act, error }: P) {
+  const [text, setText] = useState("");
+  return (
+    <ScreenFrame kicker="סיכום · חלק 2 מתוך 2" title="שאלה אחרונה" error={error}
+      items={[{ ok: text.trim().length > 5, text: "כתבתם תשובה" }]} goLabel="שלחו וסיימו" go={() => act(api.exit(v.id, text))}>
+      <section className="s2-panel grow">
+        <label htmlFor="exit" className="s2-exit-q">{withTerms(v.mentor, v.glossary)}</label>
+        <textarea id="exit" rows={5} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
+      </section>
+    </ScreenFrame>
+  );
+}
+
+function SummaryScreen({ v }: P) {
+  const s = v.summary;
+  const gender = (name: string) => v.exercise.predict_channels.find((c) => c.name === name)?.gender ?? "m";
+  return (
+    <ScreenFrame kicker="סיכום" title="✓ סיימתם את התרגיל" items={[{ ok: true, text: "המורה רואה את העבודה שלכם" }]}>
+      {s && (
+        <div className="s2-summary">
+          <section className="s2-panel">
+            <div className="muted">מה גיליתם</div>
+            <b className="s2-big">{s.cause}</b>
+            {s.decisive.length > 0 && <p>הראיות שהכריעו: {s.decisive.join(" · ")}</p>}
+          </section>
+          {s.prediction_checks.length > 0 && (
+            <section className="s2-panel">
+              <div className="muted">התחזית שלכם מול מה שקרה</div>
+              {s.prediction_checks.map((c) => (
+                <div key={c.channel}>{c.match ? "✓" : "✗"} {c.channel}: ניבאתם ״{dirWord(c.predicted, gender(c.channel))}״, ובפועל ״{dirWord(c.actual, gender(c.channel))}״</div>
+              ))}
+            </section>
+          )}
+          <div className="s2-alert info"><b>בפעם הבאה:</b> {s.tip.replace(/^בפעם הבאה:\s*/, "")}</div>
+          <p className="muted">הדרך: {s.attempts} {s.attempts === 1 ? "ניסיון נימוק" : "ניסיונות נימוק"} · {s.hints} רמזים · {v.readings.length} קריאות</p>
+        </div>
+      )}
+    </ScreenFrame>
+  );
+}
+
+/* ---------------------------------------------------------------- errors */
 
 const ERRORS: Record<string, string> = {
   "save at least 2 readings": "שמרו לפחות שתי קריאות לפני שממשיכים.",
@@ -665,26 +838,9 @@ const ERRORS: Record<string, string> = {
   "write a short reason": "כתבו נימוק קצר במילים שלכם לפני השליחה.",
   "write a reason in words": "כתבו במילים מה ראיתם בקריאות, למשל איזה ערוץ השתנה ואיך.",
   "station on hold": "העמדה מושהית עד לבדיקה של המורה.",
+  "confirm the safety briefing first": "אשרו קודם את כללי הבטיחות.",
+  "check the station first": "סיימו קודם את בדיקת העמדה.",
+  "the recording has not reached the stop point": "ההקלטה עוד לא הגיעה לרגע העצירה.",
+  "empty answer": "כתבו תשובה קודם.",
 };
 function translate(e: string) { return ERRORS[e] ?? e; }
-
-function Glossary({ items }: { items: { term: string; def: string }[] }) {
-  if (!items?.length) return null;
-  return (
-    <details className="glossary">
-      <summary>מילון מונחים</summary>
-      <dl>{items.map((x) => <div key={x.term}><dt>{x.term}</dt><dd>{x.def}</dd></div>)}</dl>
-    </details>
-  );
-}
-
-/** The red "problem at the station" button (improvement plan U7): smell, smoke, noise, someone hurt. */
-function ProblemButton({ id, act }: { id: string; act: (p: Promise<View>) => void }) {
-  return (
-    <button className="problem-btn" onClick={() => {
-      if (confirm("לעצור את העבודה בעמדה ולקרוא למורה עכשיו?")) act(api.problem(id));
-    }}>
-      <span aria-hidden="true">⚠</span> בעיה בעמדה
-    </button>
-  );
-}

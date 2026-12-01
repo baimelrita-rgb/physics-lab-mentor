@@ -81,41 +81,48 @@ cards:
 
 # kind: change = something in the station changed; fault = the measurement itself is the story;
 #       none = the student says the data do not decide.
+# explain: one plain sentence for the "i" next to the option on the tablet (student-facing: no leak terms).
 # concepts: what a group must know to explain it. confusions: when THIS is the true cause,
 # which wrong hypothesis shows which misconception.
 hypotheses:
   H-FREQ:
     label: תדר היציאה השתנה
+    explain: "הווסת התחיל לשלוח למנוע תדר אחר."
     kind: change
     concepts: [C-FREQ-SPEED, C-ENERGY-PATH]
     leak_terms: [התדר הוכפל, תדר היציאה הוכפל, התדר השתנה בין ההרצות]
     confusions: {H-SUPPLY: M-06, H-LOAD: M-04}
   H-CMD:
     label: פקודת התדר שונתה
+    explain: "מישהו שינה את התדר שביקשו מהווסת, בלוח המקשים שלו."
     kind: change
     concepts: [C-FREQ-SPEED]
     leak_terms: []
     confusions: {}
   H-LOAD:
     label: מומנט העומס השתנה
+    explain: "הבלם התחיל להחזיק את הציר חזק יותר או חלש יותר מקודם."
     kind: change
     concepts: [C-LOAD-TORQUE, C-FREQ-SPEED]
     leak_terms: [תוספת עומס, העומס עלה, העומס גדל, עליית עומס, עליית העומס, הגדלת עומס, הגדלת העומס, עומס נוסף, העומס השתנה, מומנט העומס השתנה]
     confusions: {H-FREQ: M-01, H-CMD: M-05, H-SUPPLY: M-06}
   H-OVERLOAD:
     label: עומס מעל הנקוב
+    explain: "הבלם מחזיק את הציר יותר ממה שהמנוע בנוי לו לפי הלוחית שלו."
     kind: change
     concepts: [C-LOAD-TORQUE, C-EVIDENCE-INDEP]
     leak_terms: [עומס יתר, מעל הנקוב, חורג מהנקוב, חריגה מהנקוב]
     confusions: {H-FREQ: M-01}
   H-SUPPLY:
     label: שינוי ברשת ההזנה
+    explain: "משהו השתנה בחשמל שמגיע מהקיר אל הווסת."
     kind: change
     concepts: [C-ENERGY-PATH]
     leak_terms: []
     confusions: {}
   H-MISSING:
     label: ערוץ חסר
+    explain: "חסרים נתונים בערוץ אחד: המדידה לא הגיעה, ולא בהכרח שהמנוע השתנה."
     kind: fault
     fault: missing
     concepts: [C-MEAS-QUALITY]
@@ -123,6 +130,7 @@ hypotheses:
     confusions: {H-LOAD: M-02, H-SUPPLY: M-02}
   H-STALE:
     label: קריאה ישנה
+    explain: "המספר שמוצג נמדד ברגע מוקדם יותר, ולא מתאר את מה שקורה עכשיו."
     kind: fault
     fault: stale
     concepts: [C-MEAS-QUALITY, C-FREQ-SPEED]
@@ -130,6 +138,7 @@ hypotheses:
     confusions: {H-LOAD: M-03, H-FREQ: M-03}
   H-INSUFFICIENT:
     label: אין די ראיות
+    explain: "הנתונים לא מספיקים כדי להחליט. גם זו תשובה, אם תראו בגרף מה חסר."
     kind: none
     concepts: []
     leak_terms: []

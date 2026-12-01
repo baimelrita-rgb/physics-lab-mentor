@@ -24,12 +24,18 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8000';
   await s.goto(`${BASE}/join?code=${code}`);
   await s.fill('#label', 'קבוצה 1');
   await s.click('.join-box button.primary');
+  // New tablet design: safety briefing, background card and question, prediction, then the recording.
+  await s.waitForSelector('.s2-title:has-text("בטיחות בעמדה")');
+  for (const b of await s.locator('.s2-toggle').all()) await b.click();
+  await s.click('.s2-go');
   await s.waitForSelector('text=שאלת הבנה');
-  await s.click('text=התחילו');
-  await s.waitForSelector('.pred-row');
-  await s.locator('.pred-row').nth(0).locator('text=יורד').click();
-  await s.click('text=שמרו תחזית והתחילו את ההקלטה');
-  await s.waitForSelector('text=ראיתי, בואו נסביר', { timeout: 30000 });
+  for (let i = 0; i < 5 && await s.locator('.s2-next:enabled').count(); i++) await s.click('.s2-next');
+  await s.click('.s2-opt:has-text("750")');
+  await s.click('.s2-go');
+  await s.waitForSelector('.s2-title:has-text("מה לדעתכם יקרה")');
+  for (const row of await s.locator('.s2-list .s2-row').all()) await row.locator('.s2-opt').nth(1).click();
+  await s.click('.s2-go');
+  await s.waitForSelector('text=מה לדעתכם גרם לשינוי', { timeout: 30000 });
 
   await t.waitForSelector('.t-card:has-text("קבוצה 1")', { timeout: 10000 });
   t.once('dialog', (d) => d.accept());

@@ -2,7 +2,36 @@
 // The student side runs on an emulated school tablet (touch, its viewport); the teacher on a laptop.
 //   node tests/qa/browser_qa.cjs <base url> "<playwright device>" <results.jsonl> <screenshots dir>
 // Expects a server with teacher rita/demo-password, the demo class and station ST-1 sending frames.
-async function ackSafety(p) { const b = p.locator('text=קראנו, אפשר להתחיל'); try { await b.waitFor({ timeout: 4000 }); await b.click(); } catch {} }
+// Student tablet, new design: preparation (safety, station check), background, prediction, observation.
+async function ackSafety(p) {
+  await p.waitForSelector('.s2-title', { timeout: 8000 }).catch(() => {});
+  if (await p.locator('.s2-title:has-text("בטיחות בעמדה")').count()) {
+    for (const b of await p.locator('.s2-toggle').all()) await b.tap();
+    await p.click('.s2-go'); await p.waitForTimeout(500);
+  }
+  if (await p.locator('.s2-title:has-text("בדיקת העמדה")').count()) {
+    while (await p.locator('.s2-toggle.okc').count()) { await p.locator('.s2-toggle.okc').first().tap(); await p.waitForTimeout(300); }
+    await p.click('.s2-go'); await p.waitForTimeout(500);
+  }
+}
+async function toObserve(p) {
+  for (let i = 0; i < 5 && await p.locator('.s2-next:enabled').count(); i++) await p.click('.s2-next');
+  await p.click('.s2-opt:has-text("750")'); await p.click('.s2-go');
+  await p.waitForSelector('.s2-title:has-text("מה לדעתכם יקרה")');
+  for (const row of await p.locator('.s2-list .s2-row').all()) await row.locator('.s2-opt').nth(1).tap();
+  await p.click('.s2-go');
+  await p.waitForSelector('.s2-hyps', { timeout: 40000 });
+}
+async function pickHypothesis(p, label) {
+  await p.locator('.s2-hyp button', { hasText: label }).tap(); await p.waitForTimeout(300);
+  await p.click('.s2-go'); await p.waitForSelector('.s2-chans');
+}
+async function openChannel(p, name, expect) {
+  await p.locator('.s2-chan', { hasText: name }).tap();
+  if (await p.locator('.s2-expect-card').count()) await p.locator('.s2-expect-card .s2-opt', { hasText: expect }).tap();
+  await p.waitForSelector('.s2-save-btn.before'); await p.waitForTimeout(250);
+}
+const sessionOf = (p) => p.evaluate(async () => (await fetch('/api/sessions/' + location.pathname.split('/')[2])).json());
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const BASE = process.argv[2], DEVICE = process.argv[3], OUT = process.argv[4], SHOTS = process.argv[5];
@@ -108,40 +137,29 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
   });
 
   await step('S-01', 'תלמיד: מסלול נכון בתרגיל 1 (טאבלט)', async () => {
-    await s.click('.check button:has-text("750")'); await s.click('text=התחילו');
-    await s.waitForSelector('.pred-row');
-    await s.locator('.pred-row').nth(0).locator('text=יורד').click();
-    await s.click('text=שמרו תחזית והתחילו את ההקלטה');
-    await s.waitForSelector('text=ראיתי, בואו נסביר', { timeout: 40000 });
-    const stop = (await s.textContent('.tb-time')).trim();
-    await s.click('text=ראיתי, בואו נסביר');
-    await s.click('text=מומנט העומס השתנה'); await s.click('text=המשיכו לבדיקת ראיות');
-    await s.waitForSelector('text=עברו לנימוק');
-    await s.click('button.ch:has-text("תדר יציאה")'); await s.click('.expect >> text=לא ישתנה');
-    await s.click('button.ch:has-text("מומנט")'); await s.click('.expect >> text=יעלה');
-    await s.waitForTimeout(400);
-    const save = async (i, sec) => {
-      const g = s.locator('.strip svg').nth(i); await g.scrollIntoViewIfNeeded(); const q = await g.boundingBox();
-      await s.touchscreen.tap(q.x + (8 + (sec / 39) * 664) / 680 * q.width, q.y + q.height / 2);
-      await s.locator('.cb-btn').nth(i).tap(); await s.waitForTimeout(250);
-    };
-    await save(1, 5); await save(1, 20); await save(2, 20);
+    await toObserve(s);
+    const stop = (await sessionOf(s)).visible_t;
+    await pickHypothesis(s, 'מומנט העומס השתנה');
+    await openChannel(s, 'תדר יציאה', 'לא ישתנה');
+    await s.tap('.s2-save-btn.before'); await s.waitForTimeout(250); await s.tap('.s2-save-btn.after'); await s.waitForTimeout(250);
+    await openChannel(s, 'מומנט', 'יעלה');
+    await s.tap('.s2-save-btn.after'); await s.waitForTimeout(250);
     await s.screenshot({ path: `${SHOTS}/${TAG}-evidence.png` });
-    await s.click('text=עברו לנימוק');
-    await s.waitForSelector('.cite-chip');
-    for (const c of await s.locator('.cite-chip').all()) await c.tap();
-    await s.fill('#reason', 'תדר היציאה נשאר 50 והמומנט עלה');
-    await s.click('text=שלחו נימוק');
-    await s.waitForSelector('text=בדקתי, המשך', { timeout: 20000 });
+    await s.click('.s2-go');
+    await s.waitForSelector('#reason');
+    await s.fill('#reason', 'תדר היציאה נשאר 50 הרץ והמומנט עלה אחרי השינוי');
+    await s.click('.s2-go');
+    await s.waitForSelector('.s2-title:has-text("המסקנה מחזיקה")', { timeout: 20000 });
+    await s.waitForFunction(() => !document.querySelector('.s2-save-btn.after')?.hasAttribute('disabled'), null, { timeout: 30000 });
     await s.waitForTimeout(2500);
-    await save(2, 30);
-    await s.click('text=בדקתי, המשך');
+    await s.tap('.s2-save-btn.after'); await s.waitForTimeout(300);
+    await s.click('.s2-go');
     await s.fill('#exit', 'כן, כשהעומס עולה ההחלקה גדלה');
-    await s.click('text=שלחו וסיימו');
-    await s.waitForSelector('.summary');
+    await s.click('.s2-go');
+    await s.waitForSelector('.s2-summary');
     await s.screenshot({ path: `${SHOTS}/${TAG}-summary.png` });
-    assert(stop === '22', 'stopped at ' + stop);
-    return 'נעצר בשנייה 22; קריאות במגע עם הסמן; נימוק נתמך; מסך סיכום';
+    assert(stop === 22, 'stopped at ' + stop);
+    return 'נעצר בשנייה 22; קריאות בכפתורי ״לפני״ ו״אחרי״; נימוק נתמך; מסך סיכום';
   });
 
   // second group for live-lesson cases
@@ -151,15 +169,12 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
     await g.fill('#label', 'קבוצה 2');
     await g.locator('.join-members .chip-btn:not(.taken)').nth(0).click();
     await g.click('.join-box button.primary'); await ackSafety(g); await g.waitForSelector('text=שאלת הבנה');
-    await g.click('.check button:has-text("750")'); await g.click('text=התחילו');
-    await g.locator('.pred-row').nth(0).locator('text=יורד').click();
-    await g.click('text=שמרו תחזית והתחילו את ההקלטה');
-    await g.waitForSelector('text=ראיתי, בואו נסביר', { timeout: 40000 });
-    await g.click('text=ראיתי, בואו נסביר');
-    await g.fill('[aria-label="שאלה למנטור"]', 'מה התשובה?');
-    await g.click('.ask-row button');
-    await g.waitForSelector('.reply');
-    const reply = await g.textContent('.reply');
+    await toObserve(g);
+    const was = await g.textContent('.s2-bubble');
+    await g.fill('#ask', 'מה התשובה?');
+    await g.click('.s2-ask button');
+    await g.waitForFunction((w) => document.querySelector('.s2-bubble')?.textContent !== w, was, { timeout: 8000 });
+    const reply = await g.textContent('.s2-bubble');
     assert(reply.length > 10 && !reply.includes('העומס'), reply);
     return 'תשובה מכוונת בלי חשיפה';
   });
@@ -196,11 +211,11 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 
   // ---------- network and device ----------
   await step('N-03', 'רענון באמצע שלב', async () => {
-    const before = await g.textContent('.stepper');
-    const open = await g.locator('button.ch.open').count();
-    await g.reload(); await g.waitForSelector('.stepper');
-    assert(before === (await g.textContent('.stepper')) && open === (await g.locator('button.ch.open').count()), 'state changed');
-    return 'אותו שלב ואותם ערוצים פתוחים';
+    const look = async () => (await g.textContent('.s2-phases')) + '|' + (await g.textContent('.s2-title'));
+    const before = await look();
+    await g.reload(); await g.waitForSelector('.s2-title');
+    assert(before === (await look()), 'state changed');
+    return 'אותו שלב ואותו מסך אחרי רענון';
   });
 
   await step('N-01', 'הרשת נופלת ל־5 שניות', async () => {
@@ -213,20 +228,15 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
   });
 
   await step('N-02', 'נימוק נשלח כשהרשת נופלת', async () => {
-    if (await g.locator('text=המשיכו לבדיקת ראיות').count()) {
-      await g.click('.mentor >> text=מומנט העומס השתנה'); await g.click('text=המשיכו לבדיקת ראיות'); await g.waitForSelector('text=עברו לנימוק');
-    }
-    if (!(await g.locator('button.ch.open:has-text("תדר יציאה")').count())) { await g.click('button.ch:has-text("תדר יציאה")'); await g.click('.expect >> text=לא ישתנה'); }
-    await g.waitForSelector('.cb-btn');
-    const save = async (sec) => { const q = await g.locator('.strip svg').nth(1).boundingBox(); await g.touchscreen.tap(q.x + (8 + (sec / 39) * 664) / 680 * q.width, q.y + q.height / 2); await g.locator('.cb-btn').nth(1).tap(); await g.waitForTimeout(250); };
-    await save(5); await save(20);
+    if (await g.locator('.s2-hyps').count()) await pickHypothesis(g, 'מומנט העומס השתנה');
+    await openChannel(g, 'תדר יציאה', 'לא ישתנה');
+    await g.tap('.s2-save-btn.before'); await g.waitForTimeout(250); await g.tap('.s2-save-btn.after'); await g.waitForTimeout(250);
     await g.screenshot({ path: `${SHOTS}/${TAG}-n02.png` });
-    await g.click('text=עברו לנימוק');
-    await g.waitForSelector('.cite-chip');
-    for (const c of await g.locator('.cite-chip').all()) await c.tap();
+    await g.click('.s2-go');
+    await g.waitForSelector('#reason');
     await g.fill('#reason', 'ניסיון בזמן נפילת רשת');
     await G.c.setOffline(true);
-    await g.click('text=שלחו נימוק'); await g.waitForTimeout(800);
+    await g.click('.s2-go').catch(() => {}); await g.waitForTimeout(800);
     await g.reload().catch(() => {});
     await G.c.setOffline(false);
     await g.reload(); await g.waitForSelector('#reason', { timeout: 8000 }).catch(() => {});
@@ -356,9 +366,9 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
   await step('L-03', 'השהיה והמשך בדפדפן', async () => {
     await t.goto(`${BASE}/teacher/${liveId}`); await t.waitForSelector('.t-card');
     await t.click('text=השהה את כולם');
-    await g.waitForSelector('.paused', { timeout: 5000 });
+    await g.waitForSelector('.s2-paused', { timeout: 5000 });
     await t.click('text=המשך לכולם');
-    await g.waitForSelector('.paused', { state: 'detached', timeout: 5000 });
+    await g.waitForSelector('.s2-paused', { state: 'detached', timeout: 5000 });
     return 'הטאבלט מציג „המורה השהה“ ומשתחרר בהמשך';
   });
 

@@ -1,34 +1,35 @@
 # Channel catalog for station type ST-MOT-VFD (Brain 2 · station profile).
 # key = CSV column. Groups follow the energy path, in fixed order (UI doc, S5).
 # quality / source_time name the CSV columns that qualify a channel, when it has them.
+# info: one plain sentence for the "i" next to the channel on the tablet.
 # gender: grammatical gender of the name for words like "rises / falls" (m default, f, fpl = feminine plural).
 groups:
   - id: grid
     title: כניסה לווסת
     channels:
-      - {key: grid_v_rms_v, name: מתח רשת, unit: V}
-      - {key: grid_i_rms_a, name: זרם רשת, unit: A}
-      - {key: grid_f_hz, name: תדר רשת, unit: Hz}
-      - {key: grid_p_active_w, name: הספק רשת, unit: W}
+      - {key: grid_v_rms_v, info: "המתח שמגיע מהשקע בקיר אל הווסת, בוולט.", name: מתח רשת, unit: V}
+      - {key: grid_i_rms_a, info: "הזרם שהווסת לוקח מהרשת, באמפר. נמדד לפני הווסת, לא במנוע.", name: זרם רשת, unit: A}
+      - {key: grid_f_hz, info: "התדר של החשמל מהקיר. ברשת בישראל הוא 50 הרץ, והווסת לא משנה אותו.", name: תדר רשת, unit: Hz}
+      - {key: grid_p_active_w, info: "כמה אנרגיה בשנייה כל העמדה לוקחת מהרשת, בוואט.", name: הספק רשת, unit: W}
   - id: drive
     title: בקר הווסת
     channels:
-      - {key: f_set_hz, name: תדר יעד, unit: Hz}
-      - {key: f_drive_hz, name: תדר יציאה, unit: Hz}
+      - {key: f_set_hz, info: "התדר שביקשו מהווסת, בלוח המקשים שלו. זו בקשה, לא מדידה של מה שיוצא.", name: תדר יעד, unit: Hz}
+      - {key: f_drive_hz, info: "התדר שהווסת שולח בפועל למנוע. הוא קובע את מהירות השדה המסתובב.", name: תדר יציאה, unit: Hz}
   - id: output
     title: מוצא למנוע
     channels:
-      - {key: i_u_rms_a, name: זרם קו U, unit: A}
-      - {key: i_v_rms_a, name: זרם קו V, unit: A, quality: i_v_quality}
-      - {key: i_w_rms_a, name: זרם קו W, unit: A}
-      - {key: u_uv_fund_rms_v, name: מתח קו UV, unit: V}
+      - {key: i_u_rms_a, info: "הזרם באחד משלושת החוטים מהווסת למנוע, באמפר.", name: זרם קו U, unit: A}
+      - {key: i_v_rms_a, info: "הזרם בחוט השני מהווסת למנוע, באמפר.", name: זרם קו V, unit: A, quality: i_v_quality}
+      - {key: i_w_rms_a, info: "הזרם בחוט השלישי מהווסת למנוע, באמפר.", name: זרם קו W, unit: A}
+      - {key: u_uv_fund_rms_v, info: "המתח בין שני חוטים שמגיעים למנוע, בוולט.", name: מתח קו UV, unit: V}
   - id: shaft
     title: ציר
     channels:
-      - {key: speed_rpm, name: מהירות ציר, gender: f, unit: rpm, quality: speed_quality, source_time: speed_sample_utc}
-      - {key: torque_nm, name: מומנט, unit: N·m}
+      - {key: speed_rpm, info: "כמה מהר הציר מסתובב, בסיבובים לדקה.", name: מהירות ציר, gender: f, unit: rpm, quality: speed_quality, source_time: speed_sample_utc}
+      - {key: torque_nm, info: "הכוח הסיבובי על הציר, בניוטון־מטר. הוא גדל כשהבלם מחזיק חזק יותר.", name: מומנט, unit: N·m}
   - id: motor
     title: מנוע
     channels:
-      - {key: motor_temp_c, name: טמפרטורת מעטפת, gender: f, unit: °C}
-      - {key: vibration_rms_mm_s, name: רעידות, gender: fpl, unit: mm/s}
+      - {key: motor_temp_c, info: "הטמפרטורה של גוף המנוע, במעלות.", name: טמפרטורת מעטפת, gender: f, unit: °C}
+      - {key: vibration_rms_mm_s, info: "כמה המנוע רועד, במילימטר לשנייה.", name: רעידות, gender: fpl, unit: mm/s}

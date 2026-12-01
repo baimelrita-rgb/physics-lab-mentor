@@ -34,11 +34,29 @@ roles:
 # Safety for people at this station (improvement plan U7): the group confirms the briefing before
 # step 1; hazard_words are added to the general list in content/brains/safety.yaml.
 safety:
+  # why: the "i" next to each rule on the tablet (new tablet design, Dec 2026).
   briefing:
-    - {icon: "⟳", text: "הציר מסתובב. לא נוגעים בציר, בבלם או במצמד בזמן ריצה."}
-    - {icon: "✂", text: "שיער ארוך אסוף, בלי שרוולים רחבים, צעיפים או שרשראות ליד העמדה."}
-    - {icon: "⏻", text: "מפעילים ועוצרים רק בלחצנים של העמדה. ריח, עשן או רעש חריג: מתרחקים וקוראים למורה."}
+    - {icon: "⟳", text: "הציר מסתובב. לא נוגעים בציר, בבלם או במצמד בזמן ריצה.",
+       why: "הציר מסתובב כ־1,500 פעמים בדקה. מגע קל יכול למשוך אצבע, שיער או בגד."}
+    - {icon: "✂", text: "שיער ארוך אסוף, בלי שרוולים רחבים, צעיפים או שרשראות ליד העמדה.",
+       why: "כל דבר שמשתלשל יכול להיתפס בחלק מסתובב."}
+    - {icon: "⏻", text: "מפעילים ועוצרים רק בלחצנים של העמדה. ריח, עשן או רעש חריג: מתרחקים וקוראים למורה.",
+       why: "בצד המסך יש כפתור אדום ״בעיה בעמדה״. לחיצה עליו עוצרת את העבודה ושולחת למורה התראה."}
   hazard_words: [המנוע חם מאוד, הבלם חם, רעש חזק מהמנוע, המנוע רועד, הציר נתקע]
+
+# Station check before the exercise (new tablet design, Dec 2026): the teacher sets the station up from
+# the lesson wizard; the group compares these values on the station's own displays with the expected ones.
+# The expected value comes from the exercise's starting operating point (content/setup.yaml: expect, or a
+# setting on that channel), or from `value` here. tolerance: how far a reading may be and still "match".
+station_check:
+  - {channel: f_drive_hz, display: צג הווסת, tolerance: 0.5,
+     info: "המספר הגדול בצג של הווסת, ליד האותיות Hz. הוא אומר כמה פעמים בשנייה הזרם למנוע מחליף כיוון."}
+  - {channel: speed_rpm, display: צג בקר העמדה, tolerance: 20, approx: true,
+     info: "בצג של בקר העמדה, בשורה rpm: סיבובים בדקה. ערך קרוב, בהפרש של עד 20, נחשב תואם."}
+  - {channel: torque_nm, display: צג הבלם, tolerance: 0.05,
+     info: "בצג של הבלם, ביחידות N·m (ניוטון־מטר). זה כמה חזק הבלם מחזיק את הציר."}
+  - {channel: motor_temp_c, display: צג בקר העמדה · טמפרטורה, value: 37, tolerance: 3, approx: true, what: המנוע חם ויציב,
+     info: "המורה הריץ את המנוע כ־5 דקות לפני השיעור, כדי שהטמפרטורה לא תשתנה באמצע הניסוי."}
 
 # What a group usually looks at first when something changes on this station.
 symptom_roles: [shaft_speed]

@@ -175,6 +175,7 @@ class NewLesson(BaseModel):
     planned: bool = False
     setup_ack: bool = True
     safety_briefing: bool = True
+    station_check: bool = False          # groups compare the station's displays before step 1 (the wizard sets it)
 
 
 class Scores(BaseModel):
@@ -236,6 +237,7 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
         s.hint_quota, s.allow_ask, s.pace_limit = lesson.hint_quota, lesson.allow_ask, lesson.pace_limit
         from .wellbeing import briefing
         s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(s.ex.get("station_type", "ST-MOT-VFD")))
+        s.require_station_check = bool(getattr(lesson, "station_check", False) and s.check_items())
         s.members = list(members or [])
     SESSIONS[s.id] = s
     STORE.save_session(s)
@@ -504,7 +506,7 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
     lesson = Lesson(body.exercise_id, owner=user if user not in (DEMO_USER, "script") else "",
                     class_name=body.class_name.strip()[:40], date=body.date[:10], stations=body.stations,
                     hint_quota=body.hint_quota, allow_ask=body.allow_ask, deduction=body.deduction,
-                    safety_briefing=body.safety_briefing,
+                    safety_briefing=body.safety_briefing, station_check=body.station_check,
                     planned=body.planned, tenant_id=_tenant(user))
     lesson.code = _new_code()
     LESSONS[lesson.id] = lesson
@@ -1053,6 +1055,17 @@ def keep_hypothesis(sid: str):
 @app.post("/api/sessions/{sid}/safety_ack")
 def safety_ack(sid: str):
     return _run(sid, lambda s: s.acknowledge_safety())
+
+
+class StationCheck(BaseModel):
+    key: str
+    result: str | None = None
+
+
+@app.post("/api/sessions/{sid}/station_check")
+def station_check(sid: str, body: StationCheck):
+    """One value compared on the station's display: ok, bad (calls the teacher) or cleared."""
+    return _run(sid, lambda s: s.check_station(body.key, body.result))
 
 
 @app.post("/api/sessions/{sid}/problem")

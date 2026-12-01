@@ -47,6 +47,7 @@ class Lesson:
     tenant_id: str = "default"  # school / network (MVP package 4); the teacher's tenant
     pace_limit: int = -1        # hold the class at this step for a discussion (-1 = free pace)
     safety_briefing: bool = True  # groups confirm the station's safety briefing before step 1 (U7)
+    station_check: bool = False   # groups compare the station's displays with the expected values first
     snapshots: list = field(default_factory=list)   # reasoning picked for class discussion (shown without names)
 
     def __post_init__(self):
@@ -126,6 +127,11 @@ def alerts(s: Session) -> list[dict]:
             out.append({"kind": "offensive", "title": "שפה פוגענית",
                         "text": f"{s.label} כתבו: ״{s.concern['text']}״",
                         "suggest": "שיחה קצרה עם הקבוצה. סמנו ״טיפלתי״ כשסיימתם."})
+    bad = [i for i in s.check_items() if s.station_check.get(i["key"]) == "bad"] if s.state == "THEORY" else []
+    if bad:
+        out.append({"kind": "station_check", "title": "בדיקת עמדה: ערך לא תואם",
+                    "text": f"{s.label}: " + ", ".join(f"{i['what']} (צפוי {i['expect']})" for i in bad) + ".",
+                    "suggest": "גשו לעמדה ובדקו את ההגדרה לפי דף ההכנה. אחרי התיקון הקבוצה מסמנת ״תואם״."})
     if s.hand_at:
         secs = int(s.clock() - s.hand_at)
         out.append({"kind": "hand", "title": "מבקשים את המורה",
@@ -158,7 +164,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1}
+URGENCY = {"hazard": -4, "distress": -3, "safety": -2, "station_check": -1, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1}
 
 
 def deduction(s: Session, policy: str) -> int:
