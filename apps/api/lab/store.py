@@ -87,6 +87,12 @@ class Store:
                              int(lesson.closed), json.dumps(data, ensure_ascii=False), time.time()))
 
     # ---------- reads ----------
+    def delete_lesson(self, lesson_id: str, session_ids: list[str]):
+        """Removes a lesson and its sessions (used to replace the demo class)."""
+        with self._lock:
+            self.db.executemany("DELETE FROM sessions WHERE id = ?", [(i,) for i in session_ids])
+            self.db.execute("DELETE FROM lessons WHERE id = ?", (lesson_id,))
+
     def load(self, recordings: dict, *, log_path: Path | None, replay_speed: float, tutor) -> tuple[dict, dict]:
         sessions, lessons = {}, {}
         for (raw,) in self.db.execute("SELECT data FROM sessions ORDER BY updated"):

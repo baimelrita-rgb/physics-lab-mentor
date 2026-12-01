@@ -126,14 +126,21 @@ function ScreenFrame({ kicker, title, lead, children, items, go, goLabel, error,
 }
 
 /** Reads a text aloud with the browser's Hebrew voice (simple display). Nothing is sent anywhere. */
+/** Round 3 (docs/18): read-aloud on every screen, with a playing state and a stop button. */
 function ReadAloud({ text }: { text: string }) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  return (
-    <button type="button" className="s2-ghost sm" onClick={() => {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text); u.lang = "he-IL"; u.rate = 0.9; window.speechSynthesis.speak(u);
-    }}><span aria-hidden="true">🔊</span> הקראה</button>
-  );
+  const [on, setOn] = useState(false);
+  useEffect(() => () => { if (on) window.speechSynthesis?.cancel(); }, [on]);
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return null;
+  const stop = () => { window.speechSynthesis.cancel(); setOn(false); };
+  const play = () => {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = "he-IL"; u.rate = 0.9;
+    u.onend = () => setOn(false); u.onerror = () => setOn(false);
+    window.speechSynthesis.speak(u); setOn(true);
+  };
+  return on
+    ? <button type="button" className="s2-ghost sm s2-reading-aloud" aria-live="polite" onClick={stop}><span aria-hidden="true">⏹</span> מקריא… עצירה</button>
+    : <button type="button" className="s2-ghost sm" onClick={play}><span aria-hidden="true">🔊</span> הקראה</button>;
 }
 
 function chanIndex(v: View) {
@@ -158,6 +165,9 @@ export function Station({ id }: { id: string }) {
   const [prepDone, setPrepDoneRaw] = useState(() => { try { return localStorage.getItem(prepKey) === "1"; } catch { return false; } });
   const setPrepDone = () => { setPrepDoneRaw(true); try { localStorage.setItem(prepKey, "1"); } catch { /* private mode */ } };
 
+  // Round 3 (docs/18): each tablet can turn on large letters for itself (kept on this device only).
+  const [big, setBig] = useState(() => { try { return localStorage.getItem("lm-big") === "1"; } catch { return false; } });
+  const toggleBig = () => setBig((b) => { try { localStorage.setItem("lm-big", b ? "0" : "1"); } catch { /* private mode */ } return !b; });
   const [thinking, setThinking] = useState(false);     // "המנטור כותב…" while a mentor reply is on its way
   const act: Act = useCallback(async (p, ai) => {
     if (ai) setThinking(true);
@@ -190,12 +200,9 @@ export function Station({ id }: { id: string }) {
     get(); document.addEventListener("visibilitychange", vis);
     return () => { document.removeEventListener("visibilitychange", vis); lock?.release().catch(() => {}); };
   }, [working]);
-  useEffect(() => {
-    if (!working) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
-    addEventListener("beforeunload", warn);
-    return () => removeEventListener("beforeunload", warn);
-  }, [working]);
+  // Round 3 (docs/18): no empty "leave page?" dialog. Everything is on the server, and the join page
+  // offers "back to my station".
+  useEffect(() => { try { localStorage.setItem("lm-last-station", id); } catch { /* private mode */ } }, [id]);
   // An open "i" closes when the group taps anywhere else.
   useEffect(() => {
     const close = (e: PointerEvent) => {
@@ -254,7 +261,7 @@ export function Station({ id }: { id: string }) {
   const props = { v, act, error };
 
   return (
-    <div className={`station s2 ${v.simple ? "s2-simple" : ""}`}>
+    <div className={`station s2 ${v.simple ? "s2-simple" : ""} ${big ? "s2-big-text" : ""}`}>
       <header className="s2-top">
         <div className="s2-top-id">
           {v.practice && <HomeLink />}
@@ -269,7 +276,9 @@ export function Station({ id }: { id: string }) {
           ))}
         </nav>
         <div className="s2-top-tools">
-          <span className={`net ${offline ? "off" : ""}`} role="status" aria-label={offline ? "אין חיבור לשרת" : "מחובר"} title={offline ? "אין חיבור לשרת" : "מחובר"} />
+          <span className={`net ${offline ? "off" : ""}`} aria-hidden="true" />
+          <span className="net-text sm" role="status">{offline ? "אין חיבור" : "מחובר"}</span>
+          <button className="tb-full" aria-pressed={big} onClick={toggleBig}>{big ? "אותיות רגילות" : "אותיות גדולות"}</button>
           {document.fullscreenEnabled && !document.fullscreenElement && (
             <button className="tb-full" onClick={() => document.documentElement.requestFullscreen().catch(() => {})}>מסך מלא</button>
           )}
@@ -372,7 +381,7 @@ function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thin
         ))}
         {v.mentor_reply && v.chat?.length ? <p className="s2-chat-q">{v.chat[v.chat.length - 1].q}</p> : null}
         {thinking ? <Typing /> : <p className="s2-bubble">{v.mentor_reply?.text ?? tip}</p>}
-        {v.simple && !thinking && <ReadAloud text={v.mentor_reply?.text ?? tip} />}
+        {!thinking && <ReadAloud text={v.mentor_reply?.text ?? tip} />}
         {!thinking && v.mentor_reply && <Why why={v.mentor_reply} />}
         {!thinking && v.mentor_reply && v.mentor_reply.chips.length > 0 && (
           <div className="s2-chips">
@@ -385,12 +394,12 @@ function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thin
           <div className="note teacher s2-msgs">
             <div className="muted sm">{v.messages!.length === 1 ? "הודעה מהמורה" : "הודעות מהמורה"}</div>
             {[...v.messages!].reverse().slice(0, 3).map((m, i) => <p key={i} className={i ? "old" : ""}>{m}</p>)}
-            {v.simple && <ReadAloud text={v.messages![v.messages!.length - 1]} />}
+            <ReadAloud text={v.messages![v.messages!.length - 1]} />
           </div>
         )}
         {!v.messages?.length && v.note_from_teacher && <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>}
         {v.hints.given.map((h, i) => (
-          <div key={i} className="hint"><span className="badge">{v.hints.sources[i] === "teacher" ? "רמז מהמורה" : `רמז ${v.hints.sources.slice(0, i + 1).filter((x) => x === "student").length}`}</span><p>{h}</p>
+          <div key={i} className="hint"><span className="badge">{v.hints.sources[i] === "teacher" ? "רמז מהמורה" : `רמז ${v.hints.sources.slice(0, i + 1).filter((x) => x === "student").length}`}</span><p>{h}</p><ReadAloud text={h} />
             <Why why={v.hints.why?.[i]} q="למה הרמז הזה?" /></div>
         ))}
         {HINT_STATES.includes(v.state) && (
@@ -448,7 +457,7 @@ function SafetyScreen({ v, act, error, parts }: P & { parts: number }) {
     <ScreenFrame kicker={`הכנה · חלק 1 מתוך ${parts}`} title="בטיחות בעמדה" lead="קראו כל כלל בקול, ולחצו ״הבנו״."
       items={[{ ok: count === rules.length, text: `סמנו ״הבנו״ בכל ${rules.length} הכללים · ${count} מתוך ${rules.length}` }]}
       goLabel={parts > 1 ? "המשך: בדיקת העמדה" : "המשך: רקע"} go={() => act(api.safetyAck(v.id))} error={error}>
-      {v.simple && <ReadAloud text={rules.map((r) => r.text).join(". ")} />}
+      <ReadAloud text={rules.map((r) => r.text).join(". ")} />
       <ul className="s2-list">
         {rules.map((r, i) => (
           <li key={r.text} className="s2-row">
@@ -490,11 +499,11 @@ function CheckScreen({ v, act, error, parts, onDone }: P & { parts: number; onDo
             </span>
             <span className="s2-expect"><span className="muted sm">צפוי</span><b dir="ltr">{it.expect}</b></span>
             {it.result === "ok" && <span className="s2-state ok">✓ תואם <button type="button" className="s2-link" onClick={() => set(it.key, null)}>שינוי</button></span>}
-            {it.result === "bad" && <span className="s2-state bad">לא תואם · המורה בדרך <button type="button" className="s2-link" onClick={() => set(it.key, null)}>שינוי</button></span>}
+            {it.result === "bad" && <span className="s2-state bad">✗ לא תואם · המורה בדרך <button type="button" className="s2-link" onClick={() => set(it.key, null)}>שינוי</button></span>}
             {!it.result && (
               <span className="s2-pair">
-                <button type="button" className="s2-toggle okc" onClick={() => set(it.key, "ok")}>תואם</button>
-                <button type="button" className="s2-toggle badc" onClick={() => set(it.key, "bad")}>לא תואם</button>
+                <button type="button" className="s2-toggle okc" onClick={() => set(it.key, "ok")}>✓ תואם</button>
+                <button type="button" className="s2-toggle badc" onClick={() => set(it.key, "bad")}>✗ לא תואם</button>
               </span>
             )}
           </li>
@@ -525,24 +534,33 @@ function TheoryScreen({ v, act, error }: P) {
   const hl = ex.cards.findIndex((c) => c.id === ex.check.highlight_card);
   return (
     <ScreenFrame kicker="רקע" title="מה צריך לדעת לפני שמתחילים" wide
-      items={[{ ok: allSeen, text: `קראתם את ${ex.cards.length} הכרטיסים` },
-              { ok: passed, text: !answered?.correct && wrong >= 2 ? "ניסיתם פעמיים: אפשר להמשיך" : "עניתם נכון על שאלת ההבנה" }]}
+      items={[{ ok: allSeen, text: ex.cards.length === 1 ? "קראתם את הכרטיס" : `קראתם את כל ${ex.cards.length} הכרטיסים` },
+              { ok: passed, text: !answered?.correct && wrong >= 2
+                  ? (allSeen ? "ניסיתם פעמיים: אפשר להמשיך" : "ניסיתם פעמיים: אחרי שתקראו את כל הכרטיסים אפשר להמשיך")
+                  : "עניתם נכון על שאלת ההבנה" }]}
       goLabel="המשך: תחזית" go={() => act(api.advance(v.id))} error={error}>
       <article className="s2-card">
         <div className="s2-card-head"><h2>{card.title}</h2><span className="muted">כרטיס {i + 1} מתוך {ex.cards.length}</span></div>
         <p className="s2-card-body">{withTerms(card.body, v.glossary)}</p>
-        {v.simple && <div><ReadAloud text={`${card.title}. ${card.body}`} /></div>}
+        <div><ReadAloud text={`${card.title}. ${card.body}`} /></div>
         {card.formula && !v.simple && <div className="s2-formula" dir="ltr">{card.formula}</div>}
         {card.formula_note && !v.simple && <div className="muted sm">{card.formula_note}</div>}
+        {/* Round 3 (docs/18): in the simple display the formula is one tap away, not on the card. */}
+        {card.formula && v.simple && (
+          <div className="s2-formula-tip"><span className="muted sm">רוצים לראות את הנוסחה?</span>
+            <Tip label="הנוסחה"><span dir="ltr" className="s2-formula">{card.formula}</span>{card.formula_note && <span className="sm"> {card.formula_note}</span>}</Tip></div>
+        )}
         <div className="s2-card-nav">
           <button type="button" className="s2-ghost" disabled={i === 0} onClick={() => go(i - 1)}>→ הכרטיס הקודם</button>
-          <span className="s2-dots" aria-hidden="true">{ex.cards.map((_, k) => <i key={k} className={k === i ? "cur" : seen[k] ? "seen" : ""} />)}</span>
-          <button type="button" className={i === ex.cards.length - 1 ? "s2-ghost" : "s2-next"} disabled={i === ex.cards.length - 1} onClick={() => go(i + 1)}>הכרטיס הבא ←</button>
+          <span className="s2-carddots"><span aria-hidden="true">{ex.cards.map((_, k) => <i key={k} className={k === i ? "cur" : seen[k] ? "seen" : ""} />)}</span></span>
+          {i < ex.cards.length - 1
+            ? <button type="button" className="s2-next" onClick={() => go(i + 1)}>הכרטיס הבא ←</button>
+            : <span className="muted sm">זה הכרטיס האחרון</span>}
         </div>
       </article>
       <section className="s2-q" aria-labelledby="q">
         <h2 id="q">שאלת הבנה: {ex.check.question}</h2>
-        {v.simple && <ReadAloud text={`${ex.check.question} ${ex.check.choices.join(". ")}`} />}
+        <ReadAloud text={`${ex.check.question} ${ex.check.choices.join(". ")}`} />
         <div className="s2-opts">
           {ex.check.choices.map((c, k) => {
             const sel = answered?.choice === k;
@@ -553,7 +571,7 @@ function TheoryScreen({ v, act, error }: P) {
           })}
         </div>
         {answered && !answered.correct && (
-          <div className="note warn">לא בדיוק. קראו שוב את כרטיס {hl + 1} (״{ex.cards[hl]?.title}״) ונסו שוב.
+          <div className="note warn">לא בדיוק. קראו שוב את כרטיס {hl + 1} (״{ex.cards[hl]?.title}״) ונסו שוב.{" "}
             {hl >= 0 && hl !== i && <button type="button" className="s2-link" onClick={() => go(hl)}>לכרטיס</button>}</div>
         )}
         {ex.check.explain && <div className="note info"><b>איך מגיעים לתשובה:</b> {ex.check.explain}</div>}
@@ -580,7 +598,7 @@ function PredictScreen({ v, act, error }: P) {
       items={[{ ok: chosen === chans.length, text: `בחרו תחזית לכל אחד מ־${chans.length} הערכים · ${chosen} מתוך ${chans.length}` }]}
       goLabel="שמרו ובואו נצפה" error={error}
       go={async () => { if (await act(api.predict(v.id, dirs, text))) await act(api.advance(v.id)); }}>
-      {v.simple && <ReadAloud text={v.mentor} />}
+      <ReadAloud text={v.mentor} />
       <ul className="s2-list">
         {chans.map((c) => (
           <li key={c.key} className="s2-row">
@@ -637,6 +655,17 @@ function ObserveScreen({ v, act, error }: P) {
       act(api.advance(v.id)).then((ok) => { if (!ok) moved.current = false; });
     }
   }, [v.state, reached, v.paused, v.held, v.id, act]);
+  // Round 3: after a refresh the recording may already be at the stop; the group can watch it again.
+  const [replay, setReplay] = useState<number | null>(null);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current) window.clearInterval(timer.current); }, []);
+  const startReplay = () => {
+    setReplay(0);
+    timer.current = window.setInterval(() => setReplay((t) => {
+      if (t === null || t + 1 >= ex.stop_s) { if (timer.current) window.clearInterval(timer.current); timer.current = null; return null; }
+      return t + 1;
+    }), 250);
+  };
   const pick = async (code: string) => {
     if (v.state === "OBSERVE" && !(await act(api.advance(v.id)))) return;
     await act(api.hypothesis(v.id, code));
@@ -654,8 +683,12 @@ function ObserveScreen({ v, act, error }: P) {
             {reached ? <span className="s2-pill ok">✓ ההקלטה הגיעה לרגע העצירה</span> : <span className="s2-pill">שנייה {Math.max(v.visible_t, 0)}</span>}
           </figcaption>
           <Chart name={v.series[key].name} unit={v.series[key].unit} points={v.series[key].points} duration={ex.duration}
-                 visibleT={v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.after }} color="#15191E" cursor={null}
-                 runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
+                 visibleT={replay ?? v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.after }} color="#15191E" cursor={null}
+                 runs={v.recording.runs.length > 1 ? v.recording.runs : []} legend />
+          {reached && (
+            <button type="button" className="s2-ghost s2-replay" disabled={replay !== null} onClick={startReplay}>
+              {replay !== null ? `▶ מנגן שוב… שנייה ${replay}` : "↺ צפו שוב בהקלטה"}</button>
+          )}
         </figure>
       )}
       {reached && (
@@ -672,7 +705,10 @@ function ObserveScreen({ v, act, error }: P) {
 
 function useSelectedChannel(v: View) {
   const open = Object.keys(v.series);
-  const [sel, setSel] = useState<string | null>(null);
+  // Round 3: the channel on screen is kept on the server, so a refresh comes back to it.
+  const saved = typeof v.ui?.channel === "string" ? (v.ui.channel as string) : null;
+  const [sel, setSelRaw] = useState<string | null>(saved);
+  const setSel = (k: string | null) => { setSelRaw(k); if (k) api.ui(v.id, "channel", k); };
   const cur = sel ?? open[open.length - 1] ?? null;
   return [cur, setSel] as const;
 }
@@ -740,7 +776,7 @@ function EvidenceScreen({ v, act, error }: P) {
       {rejected && (
         <div className="s2-alert warn" role="status">
           <b>עוד צעד אחד</b>
-          <p>{rejected.message}</p>
+          <p>{rejected.message}</p><ReadAloud text={rejected.message} />
           <Why why={rejected} q="למה המנטור כתב את זה?" />
           <span className="sm">מה עושים: שומרים בגרף את הקריאה שחסרה, ואז חוזרים לנימוק. הקריאות החדשות יסומנו בו מראש.</span>
         </div>
@@ -777,13 +813,13 @@ function EvidenceScreen({ v, act, error }: P) {
               <figure className="s2-figure">
                 <figcaption>
                   <span><b>{v.series[shown].name}</b> <span className="muted">({v.series[shown].unit})</span></span>
-                  <span className="s2-legend"><i className="before" /> לפני השינוי <i className="after" /> אחרי השינוי
+                  <span className="s2-legend">
                     <Tip label="איך שומרים קריאה">הכפתורים למטה שומרים קריאה מאמצע כל אזור. רוצים שנייה אחרת? גררו על הגרף, ולחצו ״שמרו בשנייה הזו״.</Tip></span>
                 </figcaption>
                 <Chart name={v.series[shown].name} unit={v.series[shown].unit} points={v.series[shown].points} duration={ex.duration}
                        visibleT={v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.after }} color="#15191E"
                        cursor={cursor} onCursor={setCursor} sketch={v.prediction?.sketch?.[shown]}
-                       runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
+                       runs={v.recording.runs.length > 1 ? v.recording.runs : []} legend />
               </figure>
               <div className="s2-save">
                 <button type="button" className="s2-save-btn before" onClick={() => save(shown, tBefore)}>
@@ -812,13 +848,20 @@ function Tray({ v, act, saved, removable = true }: { v: View; act: Act; saved?: 
       {!v.readings.length && <span className="muted">עוד אין קריאות.</span>}
       {v.readings.map((r) => (
         <span key={r.id} className={`s2-reading q-${r.quality}`}>
-          {readingText(r)}
+          {phaseTag(v, r.t)}{readingText(r)}
           {removable && <button type="button" className="x" aria-label={`הסירו את הקריאה ${r.name} בשנייה ${r.t}`} onClick={() => act(api.removeReading(v.id, r.id))}>×</button>}
         </span>
       ))}
       {saved && <span className="s2-saved" role="status">✓ {saved}</span>}
     </div>
   );
+}
+
+/** Round 3: the reading's place in the recording in words, so before/after is not told by colour alone. */
+function phaseTag(v: View, t: number) {
+  const w = v.exercise.windows;
+  const tag = t >= v.exercise.stop_s ? "המשך" : t <= w.before[1] ? "לפני" : t >= w.after[0] ? "אחרי" : null;
+  return tag ? <b className="s2-phase">{tag}: </b> : null;
 }
 
 function readingText(r: Reading) {
@@ -854,7 +897,7 @@ function ReasonScreen({ v, act, error }: P) {
       <HypothesisLine v={v} act={act} canChange />
       <button type="button" className="s2-ghost s2-back" onClick={() => act(api.back(v.id))}>→ חזרה לגרף (הנימוק נשמר)</button>
       {previous && <div className="s2-alert warn" role="status"><b>{previous.outcome === "weak_reason" ? "הקריאות טובות. עכשיו כתבו את הנימוק מחדש" : "המשוב על הנימוק הקודם"}</b>
-        <p>{previous.message}</p><Why why={previous} q="למה המנטור כתב את זה?" /></div>}
+        <p>{previous.message}</p><ReadAloud text={previous.message} /><Why why={previous} q="למה המנטור כתב את זה?" /></div>}
       <section className="s2-panel" aria-labelledby="cite">
         <div className="s2-panel-head"><h2 id="cite">על אילו קריאות אתם מתבססים?</h2>
           <Tip label="איך בוחרים">הקריאות התקינות כבר מסומנות. הסירו סימון מקריאה שלא קשורה לנימוק{insufficient ? "" : ". צריך לפחות שתיים"}.</Tip></div>
@@ -904,7 +947,7 @@ function RecheckScreen({ v, act, error }: P) {
     <ScreenFrame kicker="סיכום · חלק 1 מתוך 2" title="המסקנה מחזיקה גם בהמשך?" lead={v.mentor} error={error} wide
       items={[{ ok: after, text: "שמרתם קריאה אחת מההמשך, אחרי רגע העצירה" }]}
       goLabel="המשך: שאלה אחרונה" go={() => act(api.advance(v.id))}>
-      {v.feedback?.passed && <div className="s2-alert ok"><b>✓ הנימוק נשען על ראיות</b><p>{v.feedback.message}</p><Why why={v.feedback} q="למה המנטור כתב את זה?" /></div>}
+      {v.feedback?.passed && <div className="s2-alert ok"><b>✓ הנימוק נשען על ראיות</b><p>{v.feedback.message}</p><ReadAloud text={v.feedback.message} /><Why why={v.feedback} q="למה המנטור כתב את זה?" /></div>}
       <div className="s2-chips" role="group" aria-label="ערוץ">
         {Object.keys(v.series).map((k) => (
           <button key={k} type="button" className={`s2-cite ${k === shown ? "on" : ""}`} aria-pressed={k === shown} onClick={() => setCur(k)}>{v.series[k].name}</button>
@@ -912,11 +955,11 @@ function RecheckScreen({ v, act, error }: P) {
       </div>
       {shown && (
         <figure className="s2-figure">
-          <figcaption><span><b>{v.series[shown].name}</b> <span className="muted">({v.series[shown].unit}) · ההמשך מסומן בכתום</span>
+          <figcaption><span><b>{v.series[shown].name}</b> <span className="muted">({v.series[shown].unit}) · עכשיו רואים גם את מה שקרה אחרי רגע העצירה</span>
             <Tip label="מה חדש בגרף">עכשיו רואים גם את מה שקרה אחרי רגע העצירה. בדיקה חוזרת = לבדוק שהמסקנה נכונה גם בנתונים חדשים.</Tip></span></figcaption>
           <Chart name={v.series[shown].name} unit={v.series[shown].unit} points={v.series[shown].points} duration={ex.duration}
                  visibleT={v.visible_t} windows={{ before: ex.windows.before, after: ex.windows.recheck }} color="#15191E" cursor={null}
-                 runs={v.recording.runs.length > 1 ? v.recording.runs : []} />
+                 runs={v.recording.runs.length > 1 ? v.recording.runs : []} legend afterLabel="חלון ״ההמשך״: מכאן שומרים קריאה" />
         </figure>
       )}
       <div className="s2-save">
@@ -932,14 +975,17 @@ function RecheckScreen({ v, act, error }: P) {
 }
 
 function ExitScreen({ v, act, error }: P) {
-  const [text, setText] = useState("");
+  // Round 3 (docs/18): the answer is kept as a draft, so the "explain more" round does not erase it.
+  const draftKey = `lm-exit-${v.id}`;
+  const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
+  const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
   return (
     <ScreenFrame kicker="סיכום · חלק 2 מתוך 2" title="שאלה אחרונה" error={error}
       items={[{ ok: text.trim().split(/\s+/).filter((w) => w.length > 1).length >= 3, text: "כתבתם תשובה במשפט (3 מילים לפחות)" }]}
       goLabel="שלחו וסיימו" go={() => act(api.exit(v.id, text))}>
       <section className="s2-panel grow">
         <label htmlFor="exit" className="s2-exit-q">{withTerms(v.mentor, v.glossary)}</label>
-        {v.simple && <ReadAloud text={v.mentor} />}
+        <ReadAloud text={v.mentor} />
         <textarea id="exit" rows={5} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
       </section>
     </ScreenFrame>

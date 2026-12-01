@@ -84,6 +84,18 @@ def _cited_channel(s: Session, channel: str) -> bool:
     return any(r["channel"] == channel and r["id"] in cited for r in s.readings) or channel in s.open_channels
 
 
+def _theory_suggest(s: Session) -> str:
+    """Round 3 (docs/18): point to the card the comprehension question is about, not always the first one."""
+    ex = s.ex
+    cards = ex.get("cards") or []
+    want = (ex.get("check") or {}).get("highlight_card")
+    n = cards.index(want) + 1 if want in cards else 1
+    from . import content
+    kc = content.exercises().get("knowledge_cards", {})
+    title = (kc.get(cards[n - 1]) or {}).get("title", "") if cards else ""
+    return f"כדאי לעבור איתם על כרטיס {n}" + (f" (״{title}״)" if title else "") + " לפני שהם מתקדמים עם ההשערה."
+
+
 def misconceptions_of(s: Session) -> list[str]:
     out = [a["misconception"] for a in s.attempts if a.get("misconception")]
     # Misconceptions the classifier found in the student's own words (teacher information only).
@@ -185,7 +197,7 @@ def alerts(s: Session) -> list[dict]:
     if any(e["type"] == "student.theory_missed" for e in s.events):
         out.append({"kind": "theory_missed", "title": "שאלת ההבנה לא נענתה נכון",
                     "text": f"{s.label} עברו את שאלת ההבנה אחרי שתי טעויות.",
-                    "suggest": "כדאי לעבור איתם על הכרטיס הראשון לפני שהם מתקדמים עם ההשערה."})
+                    "suggest": _theory_suggest(s)})
     now = s.clock()
     confused = [e for e in s.events if e["type"] == "student.asked" and e.get("intent") == "confusion" and now - e["at"] <= 300]
     if len(confused) >= 3 and s.state in INVESTIGATION and not s.paused:       # plan L3: three in five minutes = stuck
@@ -393,6 +405,14 @@ def confirm_scores(s: Session, scores: list, note: str = ""):
     s.teacher_scores = list(scores)
     s.teacher_note = note
     s._log("teacher.scored", scores=s.teacher_scores, suggested=sug, changed=[RUBRIC[i] for i in changed], note=note)
+
+
+def set_note(s: Session, note: str):
+    """Round 3 (docs/18): a note to the group without confirming or changing the grade."""
+    if s.scores_locked:
+        raise ScoreError("grade is locked")
+    s.teacher_note = note.strip()[:300]
+    s._log("teacher.noted", note=s.teacher_note)
 
 
 def set_lock(s: Session, locked: bool):

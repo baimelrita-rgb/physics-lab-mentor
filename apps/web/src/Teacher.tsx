@@ -605,6 +605,7 @@ function MembersEditor({ d, onSaved }: { d: Detail; onSaved: () => void }) {
 function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onClose: () => void; refresh: () => void; onSnapshot?: (text: string, attempt?: number) => void }) {
   const [snapped, setSnapped] = useState<string[]>([]);
   const [d, setD] = useState<Detail | null>(null);
+  const [released, setReleased] = useState(false);
   const [msg, setMsg] = useState("");
   useEffect(() => { let a = true; const f = () => teacherApi.detail(sid).then((x) => a && setD(x)); f(); const h = setInterval(f, 1500); return () => { a = false; clearInterval(h); }; }, [sid]);
   if (!d) return null;
@@ -664,9 +665,15 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
         <div className="t-card-top">
           <span className="muted sm">הקבוצה עברה לטאבלט אחר?</span>
           <button className="secondary auto sm-btn" onClick={async () => {
-            if (confirm("לשחרר את העמדה? הטאבלט הבא שיפתח את כתובת העמדה ימשיך את העבודה של הקבוצה.")) setD(await teacherApi.action(d.id, "release"));
+            if (confirm("לשחרר את העמדה? הטאבלט הבא שיפתח את כתובת העמדה ימשיך את העבודה של הקבוצה.")) { setD(await teacherApi.action(d.id, "release")); setReleased(true); }
           }}>העבר לטאבלט אחר</button>
         </div>
+        {released && (
+          <div className="note ok sm" role="status">
+            ✓ העמדה שוחררה. בטאבלט החדש: מצטרפים עם קוד השיעור ובוחרים ״כן, להמשיך״, או פותחים את הכתובת{" "}
+            <bdi dir="ltr">{location.origin}/station/{d.id}</bdi>. העבודה של הקבוצה נשמרה.
+          </div>
+        )}
 
         <div className="t-card-top">
           <span className="muted sm">תצוגה פשוטה לקבוצה: אותיות גדולות, ניסוח קצר, פחות ערוצים.</span>
@@ -724,7 +731,7 @@ function RubricTable({ live }: { live: Live }) {
               ))}
               <td className="b">
                 <button className={`t-cell ${open?.id === c.id && open.i === -1 ? "sel" : ""}`} aria-label={`${c.label} · סה״כ ${c.total} מתוך 8`}
-                        onClick={() => setOpen(open?.id === c.id && open.i === -1 ? null : { id: c.id, i: -1 })}>{c.total}/8{c.confirmed ? " ✓" : ""}{c.locked ? " 🔒" : ""}{c.finished === false ? " · לא סיימו" : ""}</button>
+                        onClick={() => setOpen(open?.id === c.id && open.i === -1 ? null : { id: c.id, i: -1 })}>{c.rubric.every((x) => x == null) && !c.confirmed ? "— עוד עובדים" : `${c.total}/8`}{c.confirmed ? " ✓" : ""}{c.locked ? " 🔒" : ""}{c.finished === false ? " · לא סיימו" : ""}</button>
               </td>
             </tr>
           ))}
@@ -789,6 +796,10 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
                onChange={(e) => { setNote(e.target.value); setSaved(false); }} />
         <button className="primary" disabled={locked || (changed && !note.trim())}
                 onClick={async () => { if (await guard(() => teacherApi.scores(d.id, scores, note))) setSaved(true); }}>אשר ציון</button>
+        {/* Round 3 (docs/18): a note to the group without confirming or changing the grade. */}
+        {!locked && note !== d.teacher_note && (
+          <button className="secondary auto" onClick={async () => { if (await guard(() => teacherApi.note(d.id, note))) setSaved(true); }}>שמירת הערה בלבד</button>
+        )}
       </div>
       {changed && !note.trim() && !locked && <div className="muted sm">הציון שונה מההצעה, ולכן צריך להסביר בכמה מילים. ההערה נכנסת לקובץ הציונים.</div>}
       <div className="t-msg">
@@ -803,11 +814,11 @@ function ScoreEditor({ d, onSaved }: { d: Detail; onSaved: (d: Detail) => void }
 
 function describe(e: Record<string, unknown>): string {
   if (e.type === "state.changed") return ` → ${e.to}`;
-  if (e.type === "channel.opened") return `: ${e.channel}${e.expectation ? ` (ציפו ל${DIR_WORD[String(e.expectation)] ?? "—"})` : ""}`;
+  if (e.type === "channel.opened") return `: ${e.channel}${e.expectation ? ` (ציפו: ${DIR_WORD[String(e.expectation)] ?? "—"})` : ""}`;
   if (e.type === "reading.saved") return `: ${e.name} ${e.value ?? "חסר"} (שנייה ${e.t} בהקלטה)`;
   if (e.type === "hint.given") return ` ${e.level}${e.by === "teacher" ? " (מהמורה)" : ""}`;
   if (e.type === "hypothesis.chosen") return `: ${e.code_label ?? ""}${e.after_contradiction ? " (אחרי סתירה)" : ""}`;
-  if (e.type === "contradiction.seen") return `: ${e.name} · ציפו ל${DIR_WORD[String(e.expected)] ?? e.expected}, נמדד: ${DIR_WORD[String(e.actual)] ?? e.actual}`;
+  if (e.type === "contradiction.seen") return `: ${e.name} · ציפו: ${DIR_WORD[String(e.expected)] ?? e.expected}, נמדד: ${DIR_WORD[String(e.actual)] ?? e.actual}`;
   if (e.type === "reason.evaluated") return `: ${e.outcome_label ?? ""}`;
   if (e.type === "teacher.message") return `: ״${e.text}״`;
   if (e.type === "student.station_check") return `: ${e.result === "bad" ? "לא תואם" : e.result === "ok" ? "תואם" : "בוטל"}`;

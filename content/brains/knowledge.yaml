@@ -98,15 +98,15 @@ cards:
 # which wrong hypothesis shows which misconception.
 hypotheses:
   H-FREQ:
-    label: תדר היציאה השתנה
-    explain: "הווסת התחיל לשלוח למנוע תדר אחר."
+    label: הווסת שלח למנוע תדר אחר (תדר היציאה)
+    explain: "מה שהשתנה הוא התדר שיוצא מהווסת ומגיע למנוע. את זה מודד הערוץ ״תדר יציאה״."
     kind: change
     concepts: [C-FREQ-SPEED, C-ENERGY-PATH]
     leak_terms: [התדר הוכפל, תדר היציאה הוכפל, התדר השתנה בין ההרצות]
     confusions: {H-SUPPLY: M-06, H-LOAD: M-04}
   H-CMD:
-    label: פקודת התדר שונתה
-    explain: "מישהו שינה את התדר שביקשו מהווסת, בלוח המקשים שלו."
+    label: ביקשו מהווסת תדר אחר (פקודת התדר)
+    explain: "מישהו שינה בלוח המקשים את התדר שמבקשים מהווסת. זו בקשה, ולא בהכרח מה שהווסת שלח בפועל. את הבקשה מראה הערוץ ״תדר יעד״."
     kind: change
     concepts: [C-FREQ-SPEED]
     leak_terms: []

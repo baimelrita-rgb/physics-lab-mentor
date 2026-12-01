@@ -72,7 +72,12 @@ export function ClassView() {
             </div>
           </div>
           {!classes.length && (
-            <div className="note">עדיין אין שיעורים שהתקיימו. אפשר ליצור כיתה לדוגמה: <code dir="ltr">python3 tools/seed_demo_class.py</code></div>
+            <div className="note">עדיין אין שיעורים שהתקיימו. רוצים לראות איך המסך נראה עם נתונים?{" "}
+              <button className="secondary auto" onClick={async () => {
+                try { const r = await teacherApi.demoClass(); location.search = `?class=${encodeURIComponent(r.class_name)}`; }
+                catch { alert("לא הצלחנו ליצור כיתה לדוגמה."); }
+              }}>יצירת כיתה לדוגמה</button>
+              <div className="muted sm">15 תלמידים בדויים ו־4 שיעורים.</div></div>
           )}
         </section>
 

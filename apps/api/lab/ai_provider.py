@@ -146,7 +146,9 @@ class SimulatedProvider(Provider):
                 if words and sum(w in text for w in words) >= max(1, len(words) - 1):
                     intent, code = "hypothesis", c
                     break
-        if "אפס" in text:
+        # Round 3 (docs/18): "missing = zero" only when a missing value is read as zero, not for any
+        # "אפס" (a torque of 0 N·m at no load is a real reading).
+        if "אפס" in text and any(w in text for w in ("חסר", "ריק", "אין ערך", "אין נתון", "לא נמדד")):
             mis = "M-02"
         elif says_frequency_dropped(text):
             mis = "M-01"

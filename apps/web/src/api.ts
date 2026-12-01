@@ -253,6 +253,7 @@ export const teacherApi = {
   dropProposal: (pid: string) => call<{ ok: boolean }>("DELETE", `/teacher/generator/proposals/${pid}`),
   contentAction: (id: string, action: "approve" | "revert") => call<ContentDoc>("POST", `/teacher/content/${id}/${action}`),
   roster: (class_name: string) => call<RosterStudent[]>("GET", `/teacher/roster?class_name=${encodeURIComponent(class_name)}`),
+  demoClass: () => call<{ class_name: string; students: number; lessons: number }>("POST", "/teacher/demo-class"),
   rosterAdd: (class_name: string, names: string[]) =>
     call<{ students: RosterStudent[]; skipped: string[] }>("POST", "/teacher/roster", { class_name, names }),
   rosterEdit: (id: string, class_name: string, patch: { name?: string; active?: boolean }) =>
@@ -286,6 +287,7 @@ export const teacherApi = {
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   rename: (sid: string, label: string) => call<Detail>("POST", `/teacher/sessions/${sid}/rename`, { label }),
   assist: (sid: string) => call<AssistReport<GroupAssessment>>("GET", `/teacher/sessions/${sid}/assist`),
+  note: (sid: string, note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/note`, { note }),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),
   extend: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/extend`),

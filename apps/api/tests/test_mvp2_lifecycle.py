@@ -29,8 +29,8 @@ def test_end_lesson_blocks_new_joins_but_groups_finish(c):
     sid = c.post("/api/join", json={"code": code, "label": "א"}).json()["id"]
     after = c.post(f"/api/teacher/lessons/{lid}/close").json()
     assert after["lesson"]["closed"] is True
-    assert c.post("/api/join", json={"code": code, "label": "ב"}).status_code == 404
-    assert c.get(f"/api/join/{code}").status_code == 404                  # names no longer exposed
+    assert c.post("/api/join", json={"code": code, "label": "ב"}).status_code == 410   # round 3: "lesson ended"
+    assert c.get(f"/api/join/{code}").status_code == 410                  # names no longer exposed
     c.post(f"/api/sessions/{sid}/safety_ack")
     assert c.post(f"/api/sessions/{sid}/theory", json={"choice": 0}).status_code == 200   # may finish
     assert appmod.LESSONS[lid].closed_at > 0
@@ -40,7 +40,7 @@ def test_lesson_closes_automatically(c, monkeypatch):
     live = c.post("/api/teacher/lessons", json={"exercise_id": "EX-01"}).json()
     lesson = appmod.LESSONS[live["lesson"]["id"]]
     lesson.started -= (appmod.LESSON_HOURS + 1) * 3600
-    assert c.post("/api/join", json={"code": lesson.code, "label": "x"}).status_code == 404
+    assert c.post("/api/join", json={"code": lesson.code, "label": "x"}).status_code == 410
     assert lesson.closed and lesson.closed_at == pytest.approx(lesson.started + appmod.LESSON_HOURS * 3600)
 
 

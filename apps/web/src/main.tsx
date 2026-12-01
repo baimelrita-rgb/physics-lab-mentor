@@ -61,17 +61,25 @@ function Join() {
   const [error, setError] = useState<string | null>(null);
   const [roster, setRoster] = useState<{ id: string; name: string; taken: boolean }[]>([]);
   const [members, setMembers] = useState<string[]>([]);
+  // Round 3 (docs/18): an old error goes away as soon as the group changes what it typed.
+  useEffect(() => { setError(null); }, [code, label, members]);
+  const last = (() => { try { return localStorage.getItem("lm-last-station"); } catch { return null; } })();
   useEffect(() => {
     setRoster([]); setMembers([]);
     if (code.length === 6) api.joinInfo(code).then((x) => setRoster(x.roster)).catch(() => setRoster([]));
   }, [code]);
   const toggle = (id: string) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   const [again, setAgain] = useState<{ label: string; stage: string } | null>(null);
+  // Round 3: a disabled button says what is still missing.
+  const missing = code.length !== 6 ? `הקלידו את קוד השיעור: 6 ספרות${code.length ? ` (הוקלדו ${code.length})` : ""}.`
+    : !label.trim() ? "כתבו שם לקבוצה."
+    : roster.length > 0 && !members.length ? "סמנו לפחות שם אחד של מי שבקבוצה." : null;
   const go = async (resume = false) => {
     try { const s = await api.join(code, label, members, resume); location.href = `/station/${s.id}`; }
     catch (e) {
       if (e instanceof ApiError && e.detail?.code === "GROUP_EXISTS") { setAgain({ label: e.detail.label, stage: e.detail.stage }); return; }
       setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה."
+        : e instanceof ApiError && e.message === "lesson ended" ? "השיעור עם הקוד הזה כבר הסתיים. בקשו מהמורה קוד חדש."
         : e instanceof ApiError && e.message === "choose another name" ? "השם הזה לא מתאים לשיעור. בחרו שם אחר לקבוצה."
         : "שגיאה בהצטרפות");
     }
@@ -99,7 +107,9 @@ function Join() {
               <div className="muted sm">שם מעומעם כבר סומן בקבוצה אחרת. אפשר לסמן אותו אם זו טעות.</div>
             </fieldset>
           )}
-          <button className="primary big" disabled={code.length !== 6 || !label.trim() || (roster.length > 0 && !members.length)} onClick={() => go()}>הצטרפו</button>
+          <button className="primary big" disabled={!!missing} onClick={() => go()}>הצטרפו</button>
+          {missing && <div className="muted sm join-missing" role="status">{missing}</div>}
+          {last && <a className="secondary auto join-back" href={`/station/${last}`}>← חזרה לעמדה שלי</a>}
           {again && (
             <div className="note warn rejoin" role="alert">
               <b>נראה שכבר התחלתם.</b>

@@ -1,6 +1,7 @@
 """HTTP API (technical design §7, the student part). Run: uvicorn lab.app:app"""
 from __future__ import annotations
 
+import re
 import os
 import threading
 import time
@@ -281,7 +282,9 @@ def create_session(body: NewSession, request: Request):
 def join(body: Join, request: Request):
     lesson = _code_lesson(body.code, request)
     from .wellbeing import scan
-    if scan(body.label) == "offensive":                 # round 2, 4.4: a group name the whole class will see
+    # Round 3 (docs/18): a name is plain text; markup typed into it is dropped, not shown to the class.
+    body.label = re.sub(r"\s+", " ", re.sub(r"<[^>]*>|[<>]", "", body.label)).strip()
+    if not body.label or scan(body.label) == "offensive":                 # round 2, 4.4: a group name the whole class will see
         raise HTTPException(422, {"code": "BAD_NAME", "detail": "choose another name"})
     members = _valid_members(lesson, body.members)
     existing = _existing_group(lesson, body.label, members)
@@ -406,6 +409,8 @@ def _open_lesson(code: str) -> Lesson:
     lesson = next((l for l in LESSONS.values()
                    if l.code == code.strip() and not l.closed and not l.planned), None)
     if not lesson:
+        if any(l.code == code.strip() and l.closed for l in LESSONS.values()):
+            raise HTTPException(410, "lesson ended")      # round 3: say so, not "code not found"
         raise HTTPException(404, "lesson code not found")
     return lesson
 
@@ -806,6 +811,30 @@ def generator_run(rid: str, user: str = Depends(require_teacher)):
         raise HTTPException(503, f"AI unavailable: {e}")
     authoring.save_proposal(p)
     return _proposal_view(p)
+
+
+@app.post("/api/teacher/demo-class")
+def demo_class(user: str = Depends(require_teacher)):
+    """Round 3 (docs/18): a new teacher creates the demo class from a button, not a terminal command.
+    Running it again replaces the earlier demo class of this teacher."""
+    _not_substitute(user)
+    from . import demo
+    for lid, l in list(LESSONS.items()):
+        if l.class_name == demo.CLASS and l.owner == user:
+            for sid in l.session_ids:
+                SESSIONS.pop(sid, None)
+            LESSONS.pop(lid, None)
+            STORE.delete_lesson(lid, l.session_ids)
+    rec = resolve(RECORDINGS, content.exercises()["exercises"]["EX-01"]["recording"])
+    built = demo.build(_roster_owner(user), rec, ROSTER)
+    for lesson, sessions in built:
+        lesson.owner = user
+        for s in sessions:
+            SESSIONS[s.id] = s
+            STORE.save_session(s)
+        LESSONS[lesson.id] = lesson
+        STORE.save_lesson(lesson)
+    return {"class_name": demo.CLASS, "students": len(demo.NAMES), "lessons": len(built)}
 
 
 @app.get("/api/teacher/classes")
@@ -1226,6 +1255,23 @@ def confirm(sid: str, body: Scores, user: str = Depends(require_teacher)):
             raise HTTPException(409, {"code": "SCORE_REFUSED", "detail": str(e)})
         except ValueError as e:
             raise HTTPException(422, str(e))
+        STORE.save_session(s)
+    return _detail(s)
+
+
+class NoteBody(BaseModel):
+    note: str = ""
+
+
+@app.post("/api/teacher/sessions/{sid}/note")
+def session_note(sid: str, body: NoteBody, user: str = Depends(require_teacher)):
+    _not_substitute(user)
+    s = _teacher_session(sid, user)
+    with session_lock(sid):
+        try:
+            teacher.set_note(s, body.note)
+        except teacher.ScoreError as e:
+            raise HTTPException(409, {"code": "SCORE_REFUSED", "detail": str(e)})
         STORE.save_session(s)
     return _detail(s)
 

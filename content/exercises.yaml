@@ -136,14 +136,14 @@ exercises:
     windows: {before: [5, 35], after: [45, 75], recheck: [45, 75]}
     cards: [K-00, K-01]
     check:
-      question: בעמדה יש שני ערוצי תדר. מה מודד תדר הרשת?
-      choices: ["את התדר שהווסת מספק למנוע", "את תדר הרשת בכניסת הווסת", "את מהירות הציר"]
+      question: בעמדה יש שני ערוצי תדר. איזה מהם קובע את מהירות השדה המסתובב במנוע?
+      choices: ["התדר של הרשת, שנכנס לווסת", "התדר שהווסת שולח למנוע", "אף אחד מהם: רק העומס קובע"]
       highlight_card: K-00
       explain: "יש תדר שנכנס לווסת מהרשת, ותדר שהווסת שולח למנוע. כל ערוץ מודד אחד מהם."   # shown after the second wrong answer (round 2, 5.4)
     initial_channels: [speed_rpm]
     openable_channels: [f_drive_hz, f_set_hz, grid_f_hz, torque_nm, i_u_rms_a, u_uv_fund_rms_v]
     predict:
-      prompt: בהקלטה יש שתי הרצות של אותה עמדה. מה לדעתכם יהיה שונה ביניהן בכל ערוץ?
+      prompt: "בהקלטה יש שתי הרצות של אותה עמדה: קודם הרצה א׳, ואחריה הרצה ב׳. לכל ערוץ, נבאו: בהרצה ב׳ הוא יהיה גבוה יותר, נמוך יותר או אותו דבר כמו בהרצה א׳?"
       channels: [speed_rpm, f_drive_hz, torque_nm]
     observe_prompt: צפו בשתי ההרצות. מה שונה ביניהן?
     hypothesis_options: [H-FREQ, H-LOAD, H-SUPPLY, H-INSUFFICIENT]

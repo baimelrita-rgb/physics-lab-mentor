@@ -48,9 +48,11 @@ export function Students() {
     }
     catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); }
   };
-  const createClass = () => {
+  // Round 3 (docs/18): a new class is saved at once, even before it has names.
+  const createClass = async () => {
     const n = newClass.trim();
     if (!n) return;
+    try { await teacherApi.rosterAdd(n, []); } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); return; }
     if (!classes.some((c) => c.name === n)) setClasses([...classes, { name: n, lessons: 0 }]);
     setName(n); setNewClass("");
   };

@@ -235,7 +235,16 @@ class Session:
         return PHASE_OF_STATE[self.state]
 
     def time_in_state(self) -> float:
-        return self.clock() - self.state_entered
+        """Seconds in the current phase as the teacher sees it (round 3, docs/18). THEORY holds two phases
+        (preparation, then cards and the comprehension question); counting from the state made "7:32 in step" right after a new phase."""
+        ph = self.phase()
+        if getattr(self, "_phase_seen", None) != (self.state, ph):
+            if getattr(self, "_phase_seen", None) is not None and self._phase_seen[0] == self.state:
+                self._phase_at = self.clock()
+            else:
+                self._phase_at = self.state_entered
+            self._phase_seen = (self.state, ph)
+        return self.clock() - max(self.state_entered, getattr(self, "_phase_at", self.state_entered))
 
     # ---------- "we need the teacher" (UI plan, item 5) ----------
     def raise_hand(self, on: bool, reason: str = ""):
@@ -399,6 +408,8 @@ class Session:
         if code not in self.ex["hypothesis_options"]:
             raise GuardError("unknown hypothesis")
         after = self.contradiction
+        if code != self.hypothesis and self.feedback and not self.feedback.get("passed"):
+            self.feedback = None             # round 3: feedback on the old hypothesis no longer applies
         self.hypothesis = code
         self.contradiction = None
         self._log("hypothesis.chosen", code=code, after_contradiction=bool(after))
@@ -627,7 +638,7 @@ class Session:
         self.extension_answer = {"value": float(value), "correct": ok, "tries": tries + 1, "left": 2 - tries}
         self._log("extension.answered", value=float(value), correct=ok)
 
-    UI_KEYS = ("safety", "cards", "card", "predict", "reflect")
+    UI_KEYS = ("safety", "cards", "card", "predict", "reflect", "channel")
 
     def save_ui(self, key: str, value):
         """Round 2, 5.1: small screen state (safety ticks, cards read, a prediction not sent yet)."""

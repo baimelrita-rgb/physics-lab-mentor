@@ -16,9 +16,13 @@ type Props = {
   /** The group's own finger sketch from the prediction step, y from 0 (low) to 1 (high). */
   sketch?: [number, number][];
   runs?: { from: number; label: string }[];
+  /** Round 3: a text legend under the graph (colour is never the only cue). */
+  legend?: boolean;
+  /** What the second shaded window means on this screen ("אחרי השינוי", or the recheck window). */
+  afterLabel?: string;
 };
 
-export function Chart({ name, unit, points, duration, visibleT, windows, color, cursor, onCursor, sketch, runs = [] }: Props) {
+export function Chart({ name, unit, points, duration, visibleT, windows, color, cursor, onCursor, sketch, runs = [], legend = false, afterLabel = "חלון ״אחרי השינוי״" }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const vals = points.map((p) => p.value).filter((v): v is number => v !== null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -36,13 +40,16 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
   const segs: { pts: string; stale: boolean }[] = [];
   let cur: string[] = [], curStale = false;
   const flush = () => { if (cur.length) segs.push({ pts: cur.join(" "), stale: curStale }); cur = []; };
+  // Round 3: two runs (EX-05) are separate recordings, so the line is not joined across them.
+  const runStart = new Set(runs.slice(1).map((r) => r.from));
   points.forEach((p, i) => {
+    if (runStart.has(p.t)) flush();
     if (p.value === null) { flush(); return; }
     const stale = p.quality === "stale";
     if (cur.length && stale !== curStale) {
       const prev = points[i - 1];
       flush();
-      if (prev?.value != null) cur.push(`${x(prev.t)},${y(prev.value)}`);
+      if (prev?.value != null && !runStart.has(p.t)) cur.push(`${x(prev.t)},${y(prev.value)}`);
     }
     curStale = stale;
     cur.push(`${x(p.t)},${y(p.value)}`);
@@ -53,6 +60,12 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
   const nowText = last ? (last.value === null ? "חסר" : `${fmt(last.value)} ${unit}`) : "—";
   const nowQuality = last?.quality ?? "ok";
   const gaps = points.filter((p) => p.value === null);
+  const hasStale = points.some((p) => p.quality === "stale");
+  const flat = fmt(dataHi) === fmt(dataLo);
+  // Seconds under the axis: every 10 s (every 20 s on long recordings).
+  const step = duration > 80 ? 20 : 10;
+  const ticks: number[] = [];
+  for (let t = 0; t <= duration; t += step) ticks.push(t);
 
   // Drag (finger or mouse) to move the cursor; the value bubble shows what would be saved.
   const dragging = useRef(false);
@@ -77,8 +90,12 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
         </div>
       </div>
       <div className="strip-body">
-        <span className="ylab top" dir="ltr" title="הערך הגבוה שנמדד">{fmt(dataHi)}</span>
-        <span className="ylab bottom" dir="ltr" title="הערך הנמוך שנמדד">{fmt(dataLo)}</span>
+        {flat
+          ? <span className="ylab mid" dir="ltr" title="הערך שנמדד לאורך כל ההקלטה">{fmt(dataHi)}</span>
+          : <>
+              <span className="ylab top" dir="ltr" title="הערך הגבוה שנמדד">{fmt(dataHi)}</span>
+              <span className="ylab bottom" dir="ltr" title="הערך הנמוך שנמדד">{fmt(dataLo)}</span>
+            </>}
         {runs.map((r) => (
           <span key={r.label} className="runlab" style={{ left: `${((X0 + (r.from / duration) * (X1 - X0)) / W) * 100 + 1}%` }}>{r.label}</span>
         ))}
@@ -120,7 +137,23 @@ export function Chart({ name, unit, points, duration, visibleT, windows, color, 
                   strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
           )}
         </svg>
+        <div className="xticks" dir="ltr" aria-hidden="true">
+          {ticks.map((t) => <span key={t} style={{ left: `${(x(t) / W) * 100}%` }}>{t}</span>)}
+          <em>שניות</em>
+        </div>
       </div>
+      {legend && (
+        <div className="chart-legend">
+          <span><i className="sw before" /> {runs.length > 1 ? `חלון ב${runs[0].label}` : "חלון ״לפני השינוי״"}</span>
+          <span><i className="sw after" /> {runs.length > 1 ? `חלון ב${runs[1].label}` : afterLabel}</span>
+          <span><i className="sw now" /> הקו המקווקו: עכשיו בהקלטה</span>
+          {gaps.length > 0 && <span><i className="sw gap" /> פס אפור: אין מדידה</span>}
+          {hasStale && <span><i className="sw stale" /> קו אפור מקווקו: ערך ישן, לא מתעדכן</span>}
+          {runs.length > 1 && <span><i className="sw run" /> קו אנכי: הרצה חדשה</span>}
+          {sketch && sketch.length > 1 && <span><i className="sw sketch" /> סגול מקווקו: הציור שלכם מהתחזית</span>}
+          {onCursor && <span>👆 גררו על הגרף כדי לבחור שנייה</span>}
+        </div>
+      )}
     </div>
   );
 }
