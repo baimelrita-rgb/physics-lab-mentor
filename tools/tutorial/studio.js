@@ -13,6 +13,7 @@ const TTS = path.join(__dirname, 'tts.py');
 const CLASS = 'י׳2 (הדגמה)';
 const RATE = process.env.TTS_RATE || '140';
 const DRY = process.env.DRY === '1';   // quick check of the script: no voice, short pauses
+const VOICE = process.env.VOICE === '1'; // narration off by default (owner's choice): captions only
 
 let page, ctx, t0, events, state = null, voiceN = 0;
 const sleep = (ms) => page.waitForTimeout(ms);
@@ -23,6 +24,7 @@ const shared = {};   // lesson code and ids, group urls
 /* ---------------------------------------------------------------- narration */
 function voice(text) {
   if (DRY) return { wav: '', dur: 0.1 };
+  if (!VOICE) return { wav: '', dur: 1.2 + text.length * 0.062 };   // reading time of the caption
   const wav = path.join(OUT, 'voice', `v${String(++voiceN).padStart(4, '0')}.wav`);
   const dur = parseFloat(execFileSync('python3', [TTS, wav, text, RATE]).toString());
   return { wav, dur };
@@ -32,7 +34,7 @@ async function say(kicker, text, opts = {}) {
   const v = voice(opts.speak || text);
   let ring = null;
   if (opts.ring) ring = await mark(opts.ring[0], opts.ring[1]);
-  events.push({ t: Date.now() - t0, wav: v.wav });
+  if (v.wav) events.push({ t: Date.now() - t0, wav: v.wav });
   await page.evaluate(([k, t]) => window.studio.caption(k, t), [kicker, text]);
   await sleep(Math.max(1500, v.dur * 1000 + 450));
   await page.evaluate(() => window.studio.hide());
@@ -41,7 +43,7 @@ async function say(kicker, text, opts = {}) {
 }
 async function card(n, h, s) {
   const v = voice(`${n}. ${h}. ${s}`);
-  events.push({ t: Date.now() - t0, wav: v.wav });
+  if (v.wav) events.push({ t: Date.now() - t0, wav: v.wav });
   await page.evaluate(([a, b, c]) => window.studio.card(a, b, c), [n, h, s]);
   await page.evaluate((t) => window.studio.chapter(t), `${n} · ${h}`);
   await sleep(Math.max(3000, v.dur * 1000 + 600));
@@ -57,17 +59,31 @@ async function mark(f, sel) {
   await l.waitFor({ state: 'visible', timeout: 40000 });
   await l.scrollIntoViewIfNeeded().catch(() => {});
   await l.evaluate((el) => el.classList.add('tour-ring'));
+  await pointAt(f, l);
   return l;
+}
+async function pointAt(f, l) {
+  const c = await l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 40) }; });
+  await page.evaluate(([n, x, y]) => window.studio.move(n, x, y), [f, c.x, c.y]);
+  await sleep(DRY ? 50 : 750);
+  return c;
+}
+async function clickFx(f, l) {
+  const c = await pointAt(f, l);
+  await page.evaluate(([n, x, y]) => window.studio.click(n, x, y), [f, c.x, c.y]);
+  await sleep(DRY ? 50 : 300);
 }
 async function tap(f, sel, pause = 600) {
   const l = await mark(f, sel);
-  await sleep(450);
+  await sleep(300);
+  await clickFx(f, l);
   await l.click();
   await l.evaluate((el) => el.classList.remove('tour-ring')).catch(() => {});
   await sleep(pause);
 }
 async function type(f, sel, text, delay = 45) {
   const l = await mark(f, sel);
+  await clickFx(f, l);
   await l.click();
   await l.pressSequentially(text, { delay });
   await l.evaluate((el) => el.classList.remove('tour-ring')).catch(() => {});
@@ -321,10 +337,11 @@ async function chapter(id, fn) {
     for (const nm of ['יואב מ.', 'מאיה ר.']) await tap('st', `.join-members >> text=${nm}`, 200);
     await tap('st', '.join-box .primary', 1500);
     // Through preparation and background quickly: this chapter is about what can go wrong.
-    for (const b of await ST().locator('.s2-toggle').all()) await b.click();
-    await ST().click('.s2-go'); await sleep(700);
-    while (await ST().locator('.s2-toggle.okc').count()) { await ST().locator('.s2-toggle.okc').first().click(); await sleep(250); }
-    await ST().click('.s2-go'); await sleep(700);
+    await say('קיצור דרך', 'את ההכנה כבר ראינו בפרק 3, אז עוברים עליה מהר.');
+    for (const b of await ST().locator('.s2-toggle').all()) await tap('st', b, 150);
+    await tap('st', '.s2-go', 700);
+    while (await ST().locator('.s2-toggle.okc').count()) await tap('st', '.s2-toggle.okc', 200);
+    await tap('st', '.s2-go', 700);
     await say('יד מורמת', 'הקבוצה צריכה עזרה. כפתור צריכים את המורה נמצא תמיד באותו מקום בצד, ולא נעלם כשגוללים.', { ring: ['st', '.hand-btn'] });
     await tap('st', '.hand-btn', 1600);
     await say('מה המורה רואה', 'בראש מסך המורה מופיעה רצועה עם הקבוצות שמחכות, וכמה זמן הן מחכות. אחרי שהמורה ניגשת, היא לוחצת טיפלתי.', { ring: ['te', 'button:has-text("טיפלתי")'] });
@@ -394,7 +411,7 @@ async function chapter(id, fn) {
     await tap('te', '.ct-item:has-text("תרגיל 4")', 1300);
     await say('עריכת תוכן', 'עורכים ומאשרים תרגילים ישירות במסך. כל שינוי מחזיר את התרגיל לטיוטה, עד אישור חוזר.', { ring: ['te', '.ct-item.cur'] });
     const goal = TE().locator('.ct-field:has(.ct-label:text-is("מטרה")) textarea');
-    await goal.click(); await page.keyboard.press('End'); await goal.pressSequentially(' עומס יתר', { delay: 80 });
+    await clickFx('te', goal); await goal.click(); await page.keyboard.press('End'); await goal.pressSequentially(' עומס יתר', { delay: 80 });
     await say('חומת התשובה', 'מילה שחושפת את התשובה בטקסט לתלמיד נחסמת מיד, כבר בזמן ההקלדה.', { ring: ['te', '.ct-field:has(.ct-label:text-is("מטרה"))'] });
     await tap('te', '.ct-savebar >> text=ביטול', 800);
     await go('te', '/teacher/content?view=generate');

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Records the narrated tutorial on the real system: the student tablet and the teacher's screen side by
-# side, Hebrew captions and a synthetic Hebrew voice (tts.py, espeak-ng from pip: espeakng-loader).
+# Records the tutorial on the real system: the student tablet and the teacher's screen side by side,
+# large Hebrew captions and a visible mouse with click marks. Silent by default (owner's choice);
+# VOICE=1 adds a synthetic Hebrew voice (tts.py, espeak-ng from pip: espeakng-loader).
 # Needs: Node with Playwright and Chromium, ffmpeg, Python with espeakng-loader, built web app (apps/web/dist).
 # Uses its own temporary state folder: the system's real data is not touched.
 # Output: tools/tutorial/out/chapters/NN-*.mp4 (one per chapter) and out/lab-mentor-tutorial.mp4 (all).
@@ -36,6 +37,10 @@ for webm in "$OUT"/*.webm; do
   python3 - "$OUT/$id.json" "$webm" "$OUT/chapters/$id.mp4" <<'PY'
 import json, subprocess, sys
 events, video, out = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
+enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p", "-r", "25", "-movflags", "+faststart"]
+if not events:   # captions only (the default): a silent video
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-an", *enc, out], check=True)
+    sys.exit(0)
 args = ["ffmpeg", "-v", "error", "-y", "-i", video]
 for e in events:
     args += ["-i", e["wav"]]

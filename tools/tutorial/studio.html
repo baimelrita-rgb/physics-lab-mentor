@@ -8,21 +8,27 @@
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0F172A; font-family: Heebo, system-ui, sans-serif; color: #fff; }
   #top { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; background: #111827; border-bottom: 1px solid #1F2937; }
   #top b { font-size: 22px; } #top span { color: #CBD5E1; font-size: 18px; }
-  #stage { position: absolute; top: 56px; bottom: 176px; left: 0; right: 0; display: flex; gap: 20px; padding: 14px 20px; justify-content: center; }
+  #stage { position: absolute; top: 56px; bottom: 250px; left: 0; right: 0; display: flex; gap: 20px; padding: 14px 20px; justify-content: center; }
   .panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .panel .lbl { font-size: 17px; font-weight: 700; padding: 4px 14px; border-radius: 999px; }
   #pst .lbl { background: #1E4FA8; } #pte .lbl { background: #8A4206; }
   .box { position: relative; overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
   .box iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; background: #fff; }
-  #cap { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: 1760px; min-height: 140px; background: #111827;
-    border-radius: 18px; padding: 16px 28px; border-inline-start: 8px solid #F59E0B; opacity: 0; transition: opacity .3s; }
+  #cap { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: 1860px; min-height: 216px; background: #111827;
+    border-radius: 20px; padding: 18px 32px; border-inline-start: 10px solid #F59E0B; opacity: 0; transition: opacity .3s;
+    display: flex; flex-direction: column; justify-content: center; }
   #cap.on { opacity: 1; }
-  #cap .k { color: #FCD34D; font-size: 20px; font-weight: 700; margin-bottom: 4px; }
-  #cap .t { font-size: 29px; line-height: 1.45; font-weight: 500; }
+  #cap .k { color: #FCD34D; font-size: 28px; font-weight: 700; margin-bottom: 6px; }
+  #cap .t { font-size: 40px; line-height: 1.4; font-weight: 500; }
   #card { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
     background: linear-gradient(135deg, #1E3A8A, #0F172A); opacity: 0; transition: opacity .5s; pointer-events: none; }
   #card.on { opacity: 1; }
   #card .n { color: #FCD34D; font-size: 26px; font-weight: 700; } #card .h { font-size: 68px; font-weight: 700; }
+  #cursor { position: absolute; left: 960px; top: 540px; width: 44px; height: 44px; z-index: 20; pointer-events: none;
+    transition: left .7s cubic-bezier(.45,0,.25,1), top .7s cubic-bezier(.45,0,.25,1); filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+  .ripple { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; z-index: 19; pointer-events: none;
+    border: 5px solid #F59E0B; animation: rip .7s ease-out forwards; }
+  @keyframes rip { from { transform: scale(.5); opacity: 1; } to { transform: scale(3.4); opacity: 0; } }
   #card .s { font-size: 30px; color: #CBD5E1; max-width: 1300px; text-align: center; line-height: 1.5; }
 </style>
 </head>
@@ -33,13 +39,15 @@
   <div class="panel" id="pst"><div class="lbl">טאבלט התלמידים</div><div class="box"><iframe name="st" id="st" title="טאבלט התלמידים"></iframe></div></div>
 </div>
 <div id="cap"><div class="k"></div><div class="t"></div></div>
+<div id="cursor"><svg viewBox="0 0 24 24" width="44" height="44"><path d="M3 2 L3 20 L8 15.5 L11.5 22.5 L14.5 21 L11 14 L18 14 Z"
+  fill="#111827" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
 <div id="card"><div class="n"></div><div class="h"></div><div class="s"></div></div>
 <script>
   // Layouts. Each iframe keeps a real device size and is scaled to fit, so the app lays out as on the device.
   const LAYOUT = {
-    split:   { te: { w: 1280, h: 1110, s: 0.72 }, st: { w: 1180, h: 820, s: 0.785 } },
-    teacher: { te: { w: 1500, h: 800, s: 1.03 }, st: null },
-    tablet:  { te: null, st: { w: 1180, h: 820, s: 1.0 } },
+    split:   { te: { w: 1280, h: 1080, s: 0.66 }, st: { w: 1180, h: 820, s: 0.76 } },
+    teacher: { te: { w: 1500, h: 800, s: 0.88 }, st: null },
+    tablet:  { te: null, st: { w: 1180, h: 820, s: 0.86 } },
   };
   window.studio = {
     mode(m) {
@@ -54,6 +62,14 @@
     chapter(t) { document.getElementById('chap').textContent = t; },
     caption(k, t) { const c = document.getElementById('cap'); c.querySelector('.k').textContent = k; c.querySelector('.t').textContent = t; c.classList.add('on'); },
     hide() { document.getElementById('cap').classList.remove('on'); },
+    // Mouse: a point inside a frame (its own CSS px) -> the scaled iframe on this page.
+    at(name, x, y) {
+      const f = document.getElementById(name), r = f.getBoundingClientRect(), k = r.width / f.offsetWidth;
+      return { x: r.left + x * k, y: r.top + y * k };
+    },
+    move(name, x, y) { const p = this.at(name, x, y), c = document.getElementById('cursor'); c.style.left = (p.x - 6) + 'px'; c.style.top = (p.y - 4) + 'px'; },
+    click(name, x, y) { const p = this.at(name, x, y), d = document.createElement('div'); d.className = 'ripple';
+      d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 800); },
     card(n, h, s) { const c = document.getElementById('card'); c.querySelector('.n').textContent = n; c.querySelector('.h').textContent = h; c.querySelector('.s').textContent = s; c.classList.add('on'); },
     uncard() { document.getElementById('card').classList.remove('on'); },
   };
