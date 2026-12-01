@@ -8,6 +8,7 @@ import { LessonPrep } from "./Prep";
 import { ClassView } from "./ClassView";
 import { Students } from "./Students";
 import { ContentTab } from "./Content";
+import { Privacy } from "./Privacy";
 import { HomeLink } from "./HomeLink";
 import "./styles.css";
 
@@ -25,6 +26,7 @@ function App() {
   if (path.startsWith("/teacher/class")) return <ClassView />;
   if (path.startsWith("/teacher/students")) return <Students />;
   if (path.startsWith("/teacher/content")) return <ContentTab />;
+  if (path.startsWith("/teacher/privacy")) return <Privacy />;
   if (path.startsWith("/teacher/stations")) return <StationsPage />;
   if ((m = path.match(/^\/teacher\/(\w+)/))) return <TeacherLive lessonId={m[1]} />;
   if (path.startsWith("/teacher")) return <TeacherHome />;

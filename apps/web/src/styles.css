@@ -934,3 +934,12 @@ a.secondary.link-btn { color: var(--text); }
 .s2-simple .s2-bubble, .s2-simple .s2-aside-scroll { font-size: 19px; }
 .s2-simple .s2-bar-items { font-size: 19px; }
 .t-closing { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.proj-pick { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0 12px; flex-wrap: wrap; }
+.proj-snaps.n2, .proj-snaps.n3 { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 16px; }
+.proj-snaps.n3 { --cols: 3; }
+.proj-hyp { font-weight: 700; margin: 6px 0; }
+.proj-reads { list-style: none; padding: 0; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 2px; font-size: 18px; color: #CBD5E1; }
+
+.privacy h1 { margin: 8px 0 12px; } .privacy h2 { margin: 0 0 8px; font-size: 18px; } .privacy ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
+.t-priv { color: #D5DBE2; font-size: 13px; margin-inline: 8px; }

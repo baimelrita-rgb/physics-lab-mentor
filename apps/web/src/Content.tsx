@@ -35,7 +35,7 @@ export function ContentTab() {
             </button>
           ))}
           <a className="secondary auto link-btn ct-export" href="/api/teacher/content/export.yaml">ייצוא קובץ שינויים (למנהל המערכת)</a>
-          <p className="muted sm">השינויים נשמרים בשרת. כדי שייכנסו גם למאגר הקוד, מייצאים אותם ומעדכנים את תיקיית content.</p>
+          <p className="muted sm">השינויים נשמרים ופעילים מיד לתלמידים. מנהל המערכת יכול לייצא אותם לקובץ שמעדכן את המאגר.</p>
         </nav>
         {cur && <Editor key={cur} id={cur} onChanged={loadList} />}
       </div>}
@@ -208,7 +208,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
     try {
       const r = await teacherApi.contentSave(id, Object.fromEntries(dirty.map((p) => [p, vals[p]])), doc.version);
       if (!r.saved) { setServerErrors(r.errors); setMsg("לא נשמר. יש שדות לתיקון."); return; }
-      apply(r.exercise); setMsg(r.changed.length ? "נשמר. התרגיל חזר לטיוטה עד שיאושר שוב." : "אין שינוי לשמור."); onChanged();
+      apply(r.exercise); setMsg(r.changed.length ? "נשמר ופעיל לתלמידים. התרגיל מסומן כטיוטה עד שרכז/ת יאשר/תאשר אותו שוב." : "אין שינוי לשמור."); onChanged();
     } catch (e) { setMsg(e instanceof ApiError ? e.message : "שגיאה"); }
   };
   const action = async (a: "approve" | "revert") => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { teacherApi, type ClassData } from "./api";
+import { authApi, teacherApi, type ClassData, type TrendRow } from "./api";
 import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
 
 const PERIODS: [number | null, string][] = [[7, "שבוע"], [30, "חודש"], [90, "3 חודשים"], [null, "הכול"]];
@@ -16,7 +16,11 @@ function heat(v: number | null): [string, string] {
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 
 export function ClassView() {
-  const [classes, setClasses] = useState<{ name: string; lessons: number }[]>([]);
+  const [classes, setClasses] = useState<{ name: string; lessons: number; years?: string[] }[]>([]);
+  const [year, setYearRaw] = useState<string | null>(new URLSearchParams(location.search).get("year"));
+  const setYear = (y: string | null) => { setYearRaw(y); setQuery("year", y); };
+  const [me, setMe] = useState<{ role?: string; demo?: boolean } | null>(null);
+  useEffect(() => { authApi.me().then(setMe).catch(() => {}); }, []);
   const qs = new URLSearchParams(location.search);
   const [name, setNameRaw] = useState<string | null>(qs.get("class"));
   const [days, setDaysRaw] = useState<number | null>(qs.has("days") ? (qs.get("days") === "all" ? null : Number(qs.get("days"))) : 30);
@@ -28,14 +32,15 @@ export function ClassView() {
     teacherApi.classes().then((c) => { setClasses(c); setNameRaw((n) => n ?? c[0]?.name ?? null); });
   }, []);
   useEffect(() => {
-    if (name) teacherApi.classView(name, days).then(setD);
-  }, [name, days]);
+    if (name) teacherApi.classView(name, days, year).then(setD);
+  }, [name, days, year]);
 
   return (
     <div className="t-page">
       <TeacherHeader tab="class" />
       <div className="t-wrap">
         <ClassNav name={name} view="summary" />
+        {(me?.demo || me?.role === "content_admin") && <TrendReport />}
         <section className="panel t-section cv-top">
           <div className="cv-pick">
             <span className="muted sm">כיתה</span>
@@ -46,6 +51,17 @@ export function ClassView() {
               ))}
             </div>
           </div>
+          {(classes.find((c) => c.name === name)?.years?.length ?? 0) > 0 && (
+            <div className="cv-pick">
+              <span className="muted sm">שנת לימודים</span>
+              <div className="chips">
+                <button className={`chip-btn sm ${!year ? "sel" : ""}`} onClick={() => setYear(null)}>כל השנים</button>
+                {classes.find((c) => c.name === name)!.years!.map((y) => (
+                  <button key={y} className={`chip-btn sm ${year === y ? "sel" : ""}`} onClick={() => setYear(y)}>{y}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="cv-pick">
             <span className="muted sm">תקופה</span>
             <div className="chips">
@@ -182,5 +198,28 @@ export function ClassView() {
         )}
       </div>
     </div>
+  );
+}
+
+/** The coordinator's report (plan A7): how the average grade moved, per class and school year. No names. */
+function TrendReport() {
+  const [rows, setRows] = useState<TrendRow[] | null>(null);
+  useEffect(() => { teacherApi.trend().then(setRows).catch(() => setRows([])); }, []);
+  if (!rows?.length) return null;
+  return (
+    <details className="panel t-section cv-trend">
+      <summary><b>דוח מגמה לרכז/ת</b> <span className="muted sm">· איך הממוצע זז משיעור לשיעור, בכל כיתה ובכל שנה</span></summary>
+      <table className="t-rubric"><thead><tr><th>כיתה</th><th>שנה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.class_name + r.year}>
+              <td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.lessons.length}</td>
+              <td>{r.lessons[0].average}/8</td><td>{r.lessons[r.lessons.length - 1].average}/8</td>
+              <td>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${r.change}`}</td>
+            </tr>
+          ))}
+        </tbody></table>
+      <div className="muted sm">הדוח לא כולל שמות של תלמידים או של קבוצות.</div>
+    </details>
   );
 }

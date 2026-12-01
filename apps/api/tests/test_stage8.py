@@ -61,5 +61,5 @@ def test_class_names_and_planned_excluded():
     l1, l2 = _lesson("י׳1", 0), _lesson("", 0)
     planned = _lesson("י׳1", 0); planned.planned = True
     names = classview.class_names([l1, l2])
-    assert names == [{"name": "י׳1", "lessons": 1}, {"name": classview.NO_CLASS, "lessons": 1}]
+    assert [(n["name"], n["lessons"]) for n in names] == [("י׳1", 1), (classview.NO_CLASS, 1)] and all(n["years"] for n in names)
     assert classview.build([planned], {}, "י׳1", None)["lessons"] == []

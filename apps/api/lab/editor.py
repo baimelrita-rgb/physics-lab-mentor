@@ -123,7 +123,7 @@ def validate(eid: str, ex: dict | None = None, key: dict | None = None) -> list[
     if len(hints) != 3:
         err("hints", "צריך בדיוק שלושה רמזים.")
     for i, h in enumerate(hints):
-        if h and not h.strip().endswith("?"):
+        if h and not h.strip().endswith(("?", "؟")):
             err("hints", f"רמז {i + 1} צריך להיות שאלה (להסתיים בסימן שאלה).")
         if h and len(h) > MAX_HINT:
             err("hints", f"רמז {i + 1} ארוך מדי ({len(h)} תווים, עד {MAX_HINT}).")

@@ -20,7 +20,7 @@ from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
 from .session import PHASES, STEPS, GuardError, Session, exercise_number
 from .teacher import Lesson
-from .auth import COOKIE, DEMO_USER, Auth, AuthError
+from .auth import COOKIE, DEMO_USER, ROLE_LABEL, Auth, AuthError
 from .store import Store
 from .org import Org
 from .security import (SESSION_COOKIE, RateLimiter, StationTokens, client_ip, cookie_secure, demo_mode,
@@ -295,7 +295,7 @@ def join(body: Join, request: Request):
 def _same_name(a: str, b: str) -> bool:
     import re
     norm = lambda x: re.sub(r"\s+", "", x or "").lower()
-    return bool(norm(a)) and norm(a) == norm(b)
+    return bool(norm(a)) and norm(a) not in ("עמדה",) and norm(a) == norm(b)       # the default name is not an identity
 
 
 def _existing_group(lesson: Lesson, label: str, members: list[str]):
@@ -539,7 +539,7 @@ def me(request: Request):
     if not user:
         raise HTTPException(401, "login required")
     return {"user": user, "name": AUTH.name(user), "demo": False, "tenant": AUTH.tenant(user),
-            "role": AUTH.role(user), "can_approve": AUTH.can_approve(user)}
+            "role": AUTH.role(user), "role_label": ROLE_LABEL.get(AUTH.role(user), ""), "can_approve": AUTH.can_approve(user)}
 
 
 @app.post("/api/teacher/lessons")
@@ -599,6 +599,7 @@ def roster_get(class_name: str, user: str = Depends(require_teacher)):
 
 @app.post("/api/teacher/roster")
 def roster_add(body: RosterAdd, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     try:
         before = {s["name"] for s in ROSTER.students(_roster_owner(user), body.class_name.strip()[:40], active_only=True)}
         items = ROSTER.add(_roster_owner(user), body.class_name.strip()[:40], body.names[:200])
@@ -612,6 +613,7 @@ def roster_add(body: RosterAdd, user: str = Depends(require_teacher)):
 
 @app.patch("/api/teacher/roster/{student_id}")
 def roster_edit(student_id: str, body: RosterEdit, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     try:
         return ROSTER.update(_roster_owner(user), body.class_name, student_id, body.name, body.active)
     except RosterError as e:
@@ -637,12 +639,14 @@ def _class_lessons(user: str) -> list[Lesson]:
 
 @app.get("/api/teacher/students")
 def students_overview(class_name: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     return students.overview(_class_lessons(user), SESSIONS, class_name,
                              ROSTER.students(_roster_owner(user), class_name))
 
 
 @app.get("/api/teacher/students/{student_id}")
 def student_detail(student_id: str, class_name: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     d = students.detail(_class_lessons(user), SESSIONS, class_name,
                         ROSTER.students(_roster_owner(user), class_name), student_id)
     if not d:
@@ -657,6 +661,12 @@ class ContentEdit(BaseModel):
 
 def _who(user: str) -> str:
     return {"demo": "מצב הדגמה", "script": "סקריפט"}.get(user) or AUTH.name(user)
+
+
+def _not_substitute(user: str):
+    """A substitute runs lessons; editing content, rosters and long-term reports are for teachers (plan A7)."""
+    if user not in (DEMO_USER, "script") and AUTH.role(user) == "substitute":
+        raise HTTPException(403, "this is not available for a substitute teacher")
 
 
 def _can_approve(user: str) -> bool:
@@ -688,6 +698,7 @@ def content_get(eid: str, user: str = Depends(require_teacher)):
 
 @app.put("/api/teacher/content/{eid}")
 def content_save(eid: str, body: ContentEdit, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     try:
         res = editor.save(eid, body.changes, _who(user), body.version)
     except editor.Conflict:
@@ -699,6 +710,7 @@ def content_save(eid: str, body: ContentEdit, user: str = Depends(require_teache
 
 @app.post("/api/teacher/content/{eid}/{action}")
 def content_action(eid: str, action: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     try:
         if action in ("approve", "revert") and not _can_approve(user):
             raise HTTPException(403, "only the tenant's content approver can do this")
@@ -734,6 +746,7 @@ def generator_home(user: str = Depends(require_teacher)):
 
 @app.post("/api/teacher/generator/proposals/{pid}/add")
 def generator_add(pid: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     try:
         eid = authoring.add_to_library(pid, _who(user))
     except authoring.AuthoringError as e:
@@ -743,12 +756,14 @@ def generator_add(pid: str, user: str = Depends(require_teacher)):
 
 @app.delete("/api/teacher/generator/proposals/{pid}")
 def generator_drop(pid: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     authoring.drop_proposal(pid)
     return {"ok": True}
 
 
 @app.post("/api/teacher/generator/{rid}")
 def generator_run(rid: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
     """Label -> structure (code) -> texts (AI gateway) -> validators -> proposal."""
     try:
         p = authoring.generate(rid, RECORDINGS, TUTOR.gw)
@@ -765,14 +780,23 @@ def classes(user: str = Depends(require_teacher)):
     out = classview.class_names([l for l in LESSONS.values() if _owns(user, l) and not l.planned])
     known = {c["name"] for c in out}
     # Classes that so far have only a roster (no lesson yet).
-    return out + [{"name": c, "lessons": 0} for c in ROSTER.classes(_roster_owner(user)) if c not in known]
+    return out + [{"name": c, "lessons": 0, "years": []} for c in ROSTER.classes(_roster_owner(user)) if c not in known]
 
 
 @app.get("/api/teacher/class")
-def class_over_time(name: str, days: int | None = None, user: str = Depends(require_teacher)):
+def class_over_time(name: str, days: int | None = None, year: str | None = None, user: str = Depends(require_teacher)):
     if days is not None and not 1 <= days <= 3650:
         raise HTTPException(422, "days out of range")
-    return classview.build([l for l in LESSONS.values() if _owns(user, l)], SESSIONS, name, days)
+    return classview.build([l for l in LESSONS.values() if _owns(user, l)], SESSIONS, name, days, year=year)
+
+
+@app.get("/api/teacher/trend")
+def trend_report(year: str | None = None, user: str = Depends(require_teacher)):
+    """The coordinator's report: movement of the average grade per class and school year, in the tenant."""
+    if user not in (DEMO_USER, "script") and AUTH.role(user) not in ("content_admin",):
+        raise HTTPException(403, "for the department coordinator")
+    tenant = _tenant(user)
+    return classview.trend([l for l in LESSONS.values() if l.tenant_id == tenant], SESSIONS, year)
 
 
 @app.get("/api/teacher/prep/stations")
@@ -905,7 +929,13 @@ def add_snapshot(lid: str, body: Snapshot, user: str = Depends(require_teacher))
     if body.session_id not in lesson.session_ids or not body.text.strip():
         raise HTTPException(422, "unknown group or empty text")
     if not any(x["session_id"] == body.session_id and x["text"] == body.text for x in lesson.snapshots):
-        lesson.snapshots.append({"id": new_token()[:10], "session_id": body.session_id, "text": body.text.strip()[:300]})
+        s = SESSIONS.get(body.session_id)
+        hyp = content.exercises()["hypotheses"].get(s.hypothesis, "") if s and s.hypothesis else ""
+        cited = {c for a in (s.attempts if s else []) for c in a.get("cited", [])}
+        used = [r for r in (s.readings if s else []) if not cited or r["id"] in cited][:6]
+        # plan U12: the graph's evidence and the reasoning side by side, never the group's name
+        lesson.snapshots.append({"id": new_token()[:10], "session_id": body.session_id, "text": body.text.strip()[:300],
+                                 "hypothesis": hyp, "readings": [{"name": r["name"], "t": r["t"], "value": r["value"], "unit": r["unit"]} for r in used]})
         lesson.snapshots = lesson.snapshots[-12:]
         STORE.save_lesson(lesson)
     return _live(lesson, SESSIONS)

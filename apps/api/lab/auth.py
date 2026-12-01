@@ -26,7 +26,9 @@ COOKIE = "lm_teacher"
 TTL = 12 * 3600
 MAX_FAILS, LOCK_SECONDS = 5, 300
 DEMO_USER = "demo"
-ROLES = ("teacher", "content_admin")
+# content_admin is the department coordinator ("רכז"); a substitute runs a prepared lesson and reads it, nothing more.
+ROLES = ("teacher", "content_admin", "substitute")
+ROLE_LABEL = {"teacher": "מורה", "content_admin": "רכז", "substitute": "מחליף/ה"}
 
 
 class AuthError(Exception):
@@ -133,7 +135,9 @@ class Auth:
         return list(self.teachers().get(username, {}).get("labs", []))
 
     def can_approve(self, username: str) -> bool:
-        """content_admin approves; a tenant without any content_admin lets its teachers approve."""
+        """content_admin approves; a tenant without any content_admin lets its teachers approve. Never a substitute."""
+        if self.role(username) == "substitute":
+            return False
         users = self.teachers()
         if username not in users:
             return False

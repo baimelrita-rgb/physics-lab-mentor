@@ -138,7 +138,7 @@ export type Live = {
   lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
-  pace_limit: number; snapshots: { id: string; session_id: string; text: string }[]; rubric_help: Record<string, string>;
+  pace_limit: number; snapshots: { id: string; session_id: string; text: string; hypothesis?: string; readings?: { name: string; t: number; value: number | null; unit: string }[] }[]; rubric_help: Record<string, string>;
   confirm_result?: { confirmed: string[]; review: { id: string; label: string; reason: string }[] };
 };
 export type Detail = {
@@ -208,7 +208,7 @@ export const api = {
   exit: (id: string, text: string) => call<View>("POST", `/sessions/${id}/exit`, { text }),
 };
 
-export type Me = { user: string; name: string; demo: boolean; tenant?: string; role?: string; can_approve?: boolean };
+export type Me = { user: string; name: string; demo: boolean; tenant?: string; role?: string; role_label?: string; can_approve?: boolean };
 export const authApi = {
   me: () => call<Me>("GET", "/auth/me"),
   login: (username: string, password: string) => call<{ user: string; name: string }>("POST", "/auth/login", { username, password }),
@@ -238,9 +238,10 @@ export const teacherApi = {
   students: (class_name: string) => call<StudentsOverview>("GET", `/teacher/students?class_name=${encodeURIComponent(class_name)}`),
   student: (id: string, class_name: string) =>
     call<StudentDetail>("GET", `/teacher/students/${id}?class_name=${encodeURIComponent(class_name)}`),
-  classes: () => call<{ name: string; lessons: number }[]>("GET", "/teacher/classes"),
-  classView: (name: string, days: number | null) =>
-    call<ClassData>("GET", `/teacher/class?name=${encodeURIComponent(name)}${days ? `&days=${days}` : ""}`),
+  classes: () => call<{ name: string; lessons: number; years?: string[] }[]>("GET", "/teacher/classes"),
+  trend: (year?: string) => call<TrendRow[]>("GET", `/teacher/trend${year ? `?year=${encodeURIComponent(year)}` : ""}`),
+  classView: (name: string, days: number | null, year?: string | null) =>
+    call<ClassData>("GET", `/teacher/class?name=${encodeURIComponent(name)}${days ? `&days=${days}` : ""}${year ? `&year=${encodeURIComponent(year)}` : ""}`),
   prepStations: () => call<PrepStation[]>("GET", "/teacher/prep/stations"),
   preview: (id: string) => call<Preview>("GET", `/teacher/prep/${id}`),
   live: (lid: string) => call<Live>("GET", `/teacher/lessons/${lid}`),
@@ -259,3 +260,5 @@ export const teacherApi = {
     call<Detail>("POST", `/teacher/sessions/${sid}/${action}`,
       text !== undefined || expect !== undefined ? { text: text ?? "", expect: expect ?? "" } : undefined),
 };
+
+export type TrendRow = { class_name: string; year: string; change: number | null; lessons: { date: string; exercise: string; groups: number; average: number }[] };

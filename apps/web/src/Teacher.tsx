@@ -116,6 +116,7 @@ export function TeacherHome() {
           </div>
           {error && <div className="note warn">{error}</div>}
         </section>
+        <p className="muted sm"><a href="/teacher/privacy">פרטיות ושמירת מידע</a></p>
       </div>
       {quick && (
         <div className="t-drawer-bg" onClick={() => setQuick(null)}>
@@ -178,7 +179,7 @@ export function TeacherHeader({ tab = "live" }: { tab?: "live" | "prep" | "class
           </a>
         )}
         {me && !me.demo && (
-          <span className="t-user">{me.name}
+          <span className="t-user">{me.name}{me.role && me.role !== "teacher" ? ` · ${me.role_label ?? ""}` : ""} <a className="t-priv" href="/teacher/privacy">פרטיות</a>
             <button className="t-logout" onClick={async () => { await authApi.logout(); location.href = "/teacher/login"; }}>יציאה</button>
           </span>
         )}
@@ -709,6 +710,9 @@ function describe(e: Record<string, unknown>): string {
 function Projector({ live, joinUrl, onClose, onRemove }: { live: Live; joinUrl: string; onClose: () => void; onRemove: (id: string) => void }) {
   const L = live.lesson;
   const [view, setView] = useState<"join" | "discuss">(live.snapshots.length ? "discuss" : "join");
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const shown = (picked ?? live.snapshots.slice(0, 3).map((x) => x.id)).filter((id) => live.snapshots.some((x) => x.id === id));
+  const shownSnaps = live.snapshots.filter((x) => shown.includes(x.id));
   const qr = qrcode(0, "M");
   qr.addData(joinUrl);
   qr.make();
@@ -730,9 +734,19 @@ function Projector({ live, joinUrl, onClose, onRemove }: { live: Live; joinUrl: 
         <div className="proj-discuss">
           <div className="proj-k">נימוקים מהכיתה · עם מי אתם מסכימים, ולמה?</div>
           {!live.snapshots.length && <div className="proj-k">עדיין לא נבחרו נימוקים. בוחרים ביומן הקבוצה: ״לדיון בכיתה״.</div>}
-          <div className="proj-snaps">
+          <div className="proj-pick" role="group" aria-label="מי מוצג">
             {live.snapshots.map((x, i) => (
-              <div key={x.id} className="proj-snap"><b>{"אבגדהוזחטיכל"[i]}</b><p>״{x.text}״</p>
+              <button key={x.id} className={`chip-btn sm ${shown.includes(x.id) ? "sel" : ""}`} aria-pressed={shown.includes(x.id)}
+                      onClick={() => setPicked(shown.includes(x.id) ? shown.filter((y) => y !== x.id) : [...shown, x.id].slice(-3))}>{"אבגדהוזחטיכל"[i]}</button>
+            ))}
+            <span className="muted sm">עד שלושה, זה לצד זה</span>
+          </div>
+          <div className={`proj-snaps n${shownSnaps.length}`}>
+            {shownSnaps.map((x) => (
+              <div key={x.id} className="proj-snap"><b>{"אבגדהוזחטיכל"[live.snapshots.indexOf(x)]}</b>
+                {x.hypothesis && <div className="proj-hyp">ההשערה: {x.hypothesis}</div>}
+                {!!x.readings?.length && <ul className="proj-reads">{x.readings.map((r, k) => <li key={k}>{r.name} · שנייה {r.t} · <bdi dir="ltr">{r.value === null ? "חסר" : `${fmt(r.value)} ${r.unit}`}</bdi></li>)}</ul>}
+                <p>״{x.text}״</p>
                 <button className="x" aria-label="הסרה מהדיון" onClick={() => onRemove(x.id)}>×</button></div>
             ))}
           </div>

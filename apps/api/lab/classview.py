@@ -22,11 +22,51 @@ TIMED = ["THEORY", "PREDICT", "OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON", "R
 NO_CLASS = "ללא כיתה"
 
 
+def school_year(lesson: Lesson) -> str:
+    """"2026/27": the school year starts on September 1st. Uses the lesson's date, else when it started."""
+    import datetime
+    try:
+        d = datetime.date.fromisoformat(lesson.date[:10]) if lesson.date else datetime.date.fromtimestamp(lesson.started)
+    except ValueError:
+        d = datetime.date.fromtimestamp(lesson.started)
+    y = d.year if d.month >= 9 else d.year - 1
+    return f"{y}/{str(y + 1)[2:]}"
+
+
 def class_names(lessons: list[Lesson]) -> list[dict]:
     out: dict[str, int] = {}
+    years: dict[str, set] = {}
     for l in lessons:
-        out[l.class_name or NO_CLASS] = out.get(l.class_name or NO_CLASS, 0) + 1
-    return [{"name": k, "lessons": v} for k, v in sorted(out.items(), key=lambda x: (x[0] == NO_CLASS, x[0]))]
+        n = l.class_name or NO_CLASS
+        out[n] = out.get(n, 0) + 1
+        years.setdefault(n, set()).add(school_year(l))
+    return [{"name": k, "lessons": v, "years": sorted(years[k], reverse=True)}
+            for k, v in sorted(out.items(), key=lambda x: (x[0] == NO_CLASS, x[0]))]
+
+
+def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None = None) -> list[dict]:
+    """For the coordinator (plan A7): per class and school year, how the average grade moved from lesson to lesson.
+    Display names of groups and students never appear here."""
+    from .teacher import rubric
+    from .grading import total
+    out: dict[tuple[str, str], list[dict]] = {}
+    for l in sorted((x for x in lessons if not x.planned), key=lambda x: x.started):
+        y = school_year(l)
+        if year and y != year:
+            continue
+        totals = []
+        for i in l.session_ids:
+            s = sessions.get(i)
+            if s:
+                sc = s.teacher_scores or [x or 0 for x in rubric(s)]
+                totals.append(total(sc, s, l.deduction)["total"])
+        if totals:
+            ex = content.exercises()["exercises"].get(l.exercise_id, {})
+            out.setdefault((l.class_name or NO_CLASS, y), []).append(
+                {"date": l.date or "", "exercise": ex.get("title", ""), "groups": len(totals), "average": round(sum(totals) / len(totals), 1)})
+    return [{"class_name": c, "year": y, "lessons": v,
+             "change": round(v[-1]["average"] - v[0]["average"], 1) if len(v) > 1 else None}
+            for (c, y), v in sorted(out.items())]
 
 
 def stage_durations(s: Session, now: float) -> dict[str, float]:
@@ -57,11 +97,11 @@ def _avg(xs):
 
 
 def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, days: int | None,
-          now: float | None = None) -> dict:
+          now: float | None = None, year: str | None = None) -> dict:
     now = now if now is not None else time.time()
     since = now - days * 86400 if days else 0
     chosen = sorted([l for l in lessons if (l.class_name or NO_CLASS) == class_name and l.started >= since
-                     and not l.planned], key=lambda l: l.started)
+                     and not l.planned and (not year or school_year(l) == year)], key=lambda l: l.started)
     exs = content.exercises()
     ss: list[tuple[Lesson, Session]] = [(l, sessions[i]) for l in chosen for i in l.session_ids if i in sessions]
 

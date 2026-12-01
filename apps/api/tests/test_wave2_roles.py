@@ -1,0 +1,50 @@
+"""Improvement plan A7: coordinator, teacher and substitute; classes by school year; the coordinator's trend report."""
+import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from lab import app as appmod, classview
+from lab.teacher import Lesson
+
+
+def _login(user, role):
+    appmod.AUTH.add_teacher(user, user, "password-" + user, role=role)
+    c = TestClient(appmod.app)
+    assert c.post("/api/auth/login", json={"username": user, "password": "password-" + user}).status_code == 200
+    return c
+
+
+@pytest.fixture()
+def accounts(monkeypatch):
+    monkeypatch.setenv("DEMO", "0")
+    yield
+
+
+def test_school_year_starts_in_september():
+    mk = lambda d: Lesson("EX-01", clock=lambda: 0.0, date=d)
+    assert classview.school_year(mk("2026-09-01")) == "2026/27"
+    assert classview.school_year(mk("2027-06-30")) == "2026/27"
+    assert classview.school_year(mk("2026-08-31")) == "2025/26"
+
+
+def test_a_substitute_runs_lessons_but_not_content_or_students(accounts):
+    c = _login("sub1", "substitute")
+    assert c.get("/api/auth/me").json()["role_label"] == "מחליף/ה"
+    assert c.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "setup_ack": True}).status_code == 200
+    assert c.put("/api/teacher/content/EX-01", json={"changes": {}}).status_code == 403
+    assert c.post("/api/teacher/content/EX-01/approve").status_code == 403
+    assert c.get("/api/teacher/students", params={"class_name": "x"}).status_code == 403
+    assert c.post("/api/teacher/generator/E03").status_code == 403
+    assert c.get("/api/auth/me").json()["can_approve"] is False
+
+
+def test_trend_report_is_for_the_coordinator_only(accounts):
+    t = _login("coord1", "content_admin")
+    live = t.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "setup_ack": True, "class_name": "י׳9", "date": "2026-10-05"}).json()
+    TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה 1"})
+    rep = t.get("/api/teacher/trend").json()
+    row = next(r for r in rep if r["class_name"] == "י׳9")
+    assert row["year"] == "2026/27" and row["lessons"][0]["groups"] == 1 and "קבוצה" not in str(rep)
+    assert _login("teach1", "teacher").get("/api/teacher/trend").status_code == 403
+    assert t.get("/api/teacher/class", params={"name": "י׳9", "year": "2025/26"}).json()["lessons"] == []
