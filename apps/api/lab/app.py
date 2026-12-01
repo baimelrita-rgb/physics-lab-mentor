@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import authoring, brains, classview, content, editor, envelope, llm, ops, setup, students, teacher
+from . import assessor, authoring, brains, classview, content, editor, envelope, llm, ops, setup, students, teacher
 from .roster import Roster, RosterError
 from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
@@ -1222,6 +1222,37 @@ def problem(sid: str, body: Problem):
 
 class Extension(BaseModel):
     value: float
+
+
+@app.post("/api/sessions/{sid}/reflection")
+def reflection(sid: str):
+    """Item 5: the group's personal wrap-up after the exercise. Written once, then kept."""
+    return _run(sid, lambda s: s.write_reflection(_member_names(s)))
+
+
+def _member_names(s: Session) -> list[str]:
+    """Every roster name in the lesson's class: none of them may reach the model or the report."""
+    lesson = LESSONS.get(s.lesson_id) if s.lesson_id else None
+    return [x["name"] for x in ROSTER.students(lesson.owner, lesson.class_name)] if lesson else []
+
+
+@app.get("/api/teacher/sessions/{sid}/assist")
+def session_assist(sid: str, user: str = Depends(require_teacher)):
+    """Item 3: the assessment assistant for one group. A suggestion; the teacher confirms the grade."""
+    s = _teacher_session(sid, user)
+    lesson = LESSONS.get(s.lesson_id) if s.lesson_id else None
+    return assessor.group_assessment(TUTOR.gw, s, lesson.deduction if lesson else "none", _member_names(s))
+
+
+@app.get("/api/teacher/students/{student_id}/assist")
+def student_assist(student_id: str, class_name: str, user: str = Depends(require_teacher)):
+    """Item 3: one student over time (Students page). Names never reach the model."""
+    _not_substitute(user)
+    roster = ROSTER.students(_roster_owner(user), class_name)
+    d = students.detail(_class_lessons(user), SESSIONS, class_name, roster, student_id)
+    if not d:
+        raise HTTPException(404, "student not found")
+    return assessor.student_report(TUTOR.gw, d, [x["name"] for x in roster])
 
 
 @app.post("/api/sessions/{sid}/extension")

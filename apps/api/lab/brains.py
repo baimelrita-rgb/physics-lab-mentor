@@ -40,8 +40,27 @@ def labels() -> dict[str, dict]:
     return _load(BRAINS / "labels.yaml").get("labels", {})
 
 
+@lru_cache
+def moves() -> dict:
+    """Why the mentor said what it said (content/brains/moves.yaml)."""
+    return _load(BRAINS / "moves.yaml")
+
+
+INTENT_MOVE = {"definition": "definition", "confusion": "confusion", "distress": "distress", "hazard": "hazard",
+               "off_topic": "off_topic", "answer_request": "answer_request", "unclear": "unclear"}
+
+
+def explain(move: str, source: str = "static", provider: str = "") -> dict:
+    """{move, why, label, source, source_label} for a mentor reply. Unknown moves read as a probe."""
+    data = moves()
+    m = move if move in data["moves"] else ("hint" if move.startswith("hint") else "probe")
+    tag = "simulated" if source == "llm" and provider == "simulated" else source
+    return {"move": m, "why": data["moves"][m]["why"], "label": data["moves"][m]["teacher"],
+            "source": source, "source_label": data["sources"].get(tag, data["sources"]["static"])}
+
+
 def reload():
-    for f in (knowledge, stations, labels):
+    for f in (knowledge, stations, labels, moves):
         f.cache_clear()
 
 

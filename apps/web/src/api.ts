@@ -15,6 +15,16 @@ export type GeneratorHome = {
   labels: { id: string; cause: string; cause_label: string; station: string; used_by: string[]; labeled_by: string; labeled_at: string }[];
 };
 export type StationType = { id: string; title: string; short: string; path: { id: string; name: string; sub: string; groups: string[] }[] };
+/** Why the mentor said it (content/brains/moves.yaml) and who phrased it. */
+export type WhyInfo = { move: string; why: string; label: string; source: string; source_label: string };
+/** Items 3 and 5 (docs/15): a report written by Claude, or the deterministic draft from the same facts. */
+export type AssistReport<T> = { report: T; source: "llm" | "draft"; source_label: string; failures?: string[] };
+export type GroupAssessment = {
+  summary: string; strengths: string[]; gaps: string[];
+  aspect_notes: { aspect: string; suggested_score: number; agree_with_rubric: boolean; note: string }[];
+  comment_for_grade: string; parent_explanation: string; question_to_ask: string };
+export type StudentReport = { summary: string; trend: string; strengths: string[]; focus: string[]; next_step: string; parent_explanation: string };
+export type Reflection = { did_well: string; improve: string; reflect_question: string };
 export type View = {
   id: string; state: string; state_rev: number; paused: boolean; step: number; steps: string[];
   exercise: {
@@ -30,16 +40,16 @@ export type View = {
   groups: { id: string; title: string; channels: { key: string; name: string; unit: string; info: string; open: boolean }[] }[];
   series: Record<string, { name: string; unit: string; points: Point[] }>;
   readings: Reading[];
-  hints: { used: number; quota: number; given: string[]; sources: string[] };
+  hints: { used: number; quota: number; given: string[]; sources: string[]; why?: WhyInfo[] };
   note_from_teacher: string | null;
-  mentor_reply: { text: string; chips: string[] } | null;
+  mentor_reply: ({ text: string; chips: string[] } & Partial<WhyInfo>) | null;
   can_ask: boolean;
   simple?: boolean;
   extension?: { question: string; unit: string; answered: { value: number; correct: boolean } | null } | null;
   practice: boolean;        // practice without a lesson: the screen may offer a way back home
   label: string;
   mentor: string;
-  feedback: { outcome: string; message: string; passed: boolean } | null;
+  feedback: ({ outcome: string; message: string; passed: boolean } & Partial<WhyInfo>) | null;
   theory_answer: { choice: number; correct: boolean } | null;
   prediction: { directions: Record<string, string>; text: string; sketch?: Record<string, [number, number][]> } | null;
   hypothesis: string | null;
@@ -54,6 +64,7 @@ export type View = {
   held: boolean;
   glossary: { term: string; def: string }[];
   station: StationType;
+  reflection?: AssistReport<Reflection> | null;
   summary: { cause: string; decisive: string[]; prediction_checks: { channel: string; predicted: string; actual: string; match: boolean }[];
              attempts: number; hints: number; tip: string } | null;
 };
@@ -202,6 +213,7 @@ export const api = {
   removeReading: (id: string, rid: string) => call<View>("DELETE", `/sessions/${id}/readings/${rid}`),
   hint: (id: string) => call<View>("POST", `/sessions/${id}/hints`),
   ask: (id: string, text: string) => call<View>("POST", `/sessions/${id}/ask`, { text }),
+  reflection: (id: string) => call<View>("POST", `/sessions/${id}/reflection`),
   status: () => call<{ llm: boolean; llm_configured: boolean; model_phrase: string; demo: boolean; teacher_accounts: boolean; ai_provider: string; ai_label: string }>("GET", "/status"),
   reason: (id: string, text: string, cited: string[]) => call<View>("POST", `/sessions/${id}/reason`, { text, cited }),
   extension: (id: string, value: number) => call<View>("POST", `/sessions/${id}/extension`, { value }),
@@ -236,6 +248,8 @@ export const teacherApi = {
     call<RosterStudent>("PATCH", `/teacher/roster/${id}`, { class_name, ...patch }),
   setMembers: (sid: string, members: string[]) => call<{ members: string[] }>("POST", `/teacher/sessions/${sid}/members`, { members }),
   students: (class_name: string) => call<StudentsOverview>("GET", `/teacher/students?class_name=${encodeURIComponent(class_name)}`),
+  studentAssist: (id: string, class_name: string) =>
+    call<AssistReport<StudentReport>>("GET", `/teacher/students/${id}/assist?class_name=${encodeURIComponent(class_name)}`),
   student: (id: string, class_name: string) =>
     call<StudentDetail>("GET", `/teacher/students/${id}?class_name=${encodeURIComponent(class_name)}`),
   classes: () => call<{ name: string; lessons: number; years?: string[] }[]>("GET", "/teacher/classes"),
@@ -251,6 +265,7 @@ export const teacherApi = {
   removeSnapshot: (lid: string, id: string) => call<Live>("DELETE", `/teacher/lessons/${lid}/snapshots/${id}`),
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
+  assist: (sid: string) => call<AssistReport<GroupAssessment>>("GET", `/teacher/sessions/${sid}/assist`),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),
   extend: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/extend`),

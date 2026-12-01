@@ -119,6 +119,8 @@ class Session:
     teacher_message: str | None = None
     hint_sources: list[str] = field(default_factory=list)   # "student" | "teacher", per level
     hint_texts: list[str] = field(default_factory=list)     # text actually shown, per level
+    reflection: dict | None = None                           # item 5: the group's personal wrap-up, written once
+    hint_origin: list[str] = field(default_factory=list)    # "llm" | "static", per level (teacher hints: static)
     asks: list[dict] = field(default_factory=list)          # free questions and mentor replies
     mentor_reply: dict | None = None
     tutor: object = None                                    # lab.tutor.Tutor, or None for static texts only
@@ -258,6 +260,7 @@ class Session:
                 return text
             self.hint_sources.append("teacher")
             self.hint_texts.append(text)
+            self.hint_origin.append("static")
             self._log("hint.given", level=self.hints_used, by="teacher", source="own", text=text)
             return text
         if self.state not in HINT_STATES:
@@ -268,6 +271,7 @@ class Session:
         self.hint_sources.append("teacher")
         text = self.ex["hints"][self.hints_used - 1]       # the teacher's choice: approved text as-is
         self.hint_texts.append(text)
+        self.hint_origin.append("static")
         self._log("hint.given", level=self.hints_used, by="teacher", source="static", text=text)
         return text
 
@@ -423,6 +427,7 @@ class Session:
         approved = self.ex["hints"][self.hints_used - 1]
         said = self._say(f"hint_level_{self.hints_used}", approved)
         self.hint_texts.append(said["text"])
+        self.hint_origin.append(said["source"])
         self._log("hint.given", level=self.hints_used, by="student", source=said["source"],
                   text=said["text"], failures=said["failures"])
         return said["text"]
@@ -459,7 +464,7 @@ class Session:
             entry = {"q": text, "a": reply(kind), "chips": [], "intent": kind, "source": "static",
                      "state": self.state, "classification": None}
             self.asks.append(entry)
-            self.mentor_reply = {"text": entry["a"], "chips": []}
+            self.mentor_reply = {"text": entry["a"], "chips": [], **self._explain(kind, "static")}
             self._log("student.asked", **entry, failures=[])
             return entry
         from . import dictionary
@@ -476,9 +481,16 @@ class Session:
                  "source": reply["source"], "state": self.state,
                  "classification": reply.get("classification")}
         self.asks.append(entry)
-        self.mentor_reply = {"text": reply["text"], "chips": reply.get("chips", [])}
+        from .brains import INTENT_MOVE
+        self.mentor_reply = {"text": reply["text"], "chips": reply.get("chips", []),
+                             **self._explain(INTENT_MOVE.get(reply["intent"], "probe"), reply["source"])}
         self._log("student.asked", **entry, failures=reply.get("failures", []))
         return entry
+
+    def _explain(self, move: str, source: str) -> dict:
+        from . import brains
+        prov = self.tutor.gw.provider_name if self.tutor else ""
+        return brains.explain(move, source, prov)
 
     def _say(self, move: str, approved: str, student_text: str = "") -> dict:
         if self.tutor:
@@ -518,10 +530,20 @@ class Session:
                    **res.student_view(), "message": said["text"], "source": said["source"],
                    "misconception": res.misconception, "classification": cls, "detail": res.teacher}
         self.attempts.append(attempt)
-        self.feedback = {**res.student_view(), "message": said["text"]}
+        shown = "missing_evidence" if (res.outcome in ("unsupported", "not_matching") and items) else move
+        self.feedback = {**res.student_view(), "message": said["text"], **self._explain(shown, said["source"])}
         self._log("reason.evaluated", **attempt)
         self._go("RECHECK" if res.passed else "EVIDENCE")
         return self.feedback
+
+    def write_reflection(self, names: list[str] | None = None) -> dict:
+        """Item 5: once the exercise is done, a short personal wrap-up for the group (written once)."""
+        self._require("CLOSED")
+        if self.reflection is None:
+            from . import assessor
+            self.reflection = assessor.reflection(self.tutor.gw if self.tutor else None, self, names)
+            self._log("reflection.written", source=self.reflection["source"], failures=self.reflection["failures"])
+        return self.reflection
 
     def extension(self) -> dict | None:
         spec = (self.ex.get("extension") or None) if self.state == "CLOSED" else None
@@ -704,7 +726,10 @@ class Session:
             "readings": self.readings,
             "hints": {"used": self.hints_used, "quota": self.hint_quota,
                       "given": self.hint_texts,
-                      "sources": self.hint_sources},
+                      "sources": self.hint_sources,
+                      "why": [self._explain("hint" if src == "student" else "teacher_hint",
+                                            self.hint_origin[i] if i < len(self.hint_origin) else "static")
+                              for i, src in enumerate(self.hint_sources)]},
             "note_from_teacher": self.teacher_message,
             "hand": bool(self.hand_at),
             "hold": bool(self.hold),
@@ -716,6 +741,8 @@ class Session:
             "station_check": {"required": self.require_station_check, "done": self.station_checked(),
                               "items": [{**i, "result": self.station_check.get(i["key"])} for i in self.check_items()]},
             "summary": self.summary(),
+            "reflection": ({k: self.reflection[k] for k in ("report", "source", "source_label")}
+                           if self.reflection and self.state == "CLOSED" else None),
             "extension": self.extension(),
             "simple": self.simple,
             "glossary": content.glossary(),

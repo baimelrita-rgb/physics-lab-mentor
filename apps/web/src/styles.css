@@ -943,3 +943,31 @@ a.secondary.link-btn { color: var(--text); }
 
 .privacy h1 { margin: 8px 0 12px; } .privacy h2 { margin: 0 0 8px; font-size: 18px; } .privacy ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.6; }
 .t-priv { color: #D5DBE2; font-size: 13px; margin-inline: 8px; }
+
+/* ---- item 7 · visible AI: "the mentor is writing" and "why did you ask that?" ---- */
+.s2-typing { display: flex; align-items: center; gap: 10px; font-size: 17px; color: var(--muted, #475569);
+  background: var(--primary-soft); border-radius: 14px; padding: 14px 16px; }
+.s2-dots { display: inline-flex; gap: 4px; }
+.s2-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--primary, #1E4FA8); animation: s2dot 1s infinite ease-in-out; }
+.s2-dots i:nth-child(2) { animation-delay: .15s; } .s2-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes s2dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .s2-dots i { animation: none; opacity: .7; } }
+.s2-why { margin: 6px 0 2px; }
+.s2-why-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.s2-why-btn { background: none; border: 0; padding: 6px 0; min-height: 36px; color: var(--primary, #1E4FA8); font: inherit; font-size: 15px;
+  font-weight: 600; text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer; }
+.s2-src { font-size: 12.5px; border-radius: 999px; padding: 2px 10px; background: #EEF2F7; color: #334155; }
+.s2-src.llm { background: #EDE9FE; color: #5B21B6; }
+.s2-why-text { margin: 4px 0 0; font-size: 15px; line-height: 1.5; border-inline-start: 3px solid var(--primary, #1E4FA8); padding-inline-start: 10px; }
+
+/* ---- items 3 and 5 · assessment assistant and personal wrap-up ---- */
+.ap { margin: 12px 0; display: flex; flex-direction: column; gap: 8px; border: 1px solid #DDD6FE; background: #FAF8FF; }
+.ap-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ap-top > button { margin-inline-start: auto; }
+.ap p { margin: 0; line-height: 1.5; }
+.ap-line { border-top: 1px solid #EDE9FE; padding-top: 6px; }
+.ap-line ul { margin: 2px 0 0; padding-inline-start: 18px; }
+.ap-line > button { margin-top: 4px; }
+.ap-k { font-size: 13px; font-weight: 700; color: #5B21B6; }
+.ap-err { color: var(--stop); margin: 0; }
+.s2-reflect p { margin: 6px 0 0; line-height: 1.55; }

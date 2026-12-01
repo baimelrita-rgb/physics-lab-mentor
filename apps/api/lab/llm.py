@@ -154,26 +154,6 @@ class Gateway:
             return self.call(system, user, schema, model)
         return self.provider.complete(kind, system, user, schema, model)
 
-    def _claude(self, system: str, user: str, schema: dict, model: str) -> dict:  # kept for reference; see ClaudeProvider
-        import anthropic
-        client = anthropic.Anthropic(timeout=TIMEOUT, max_retries=0)
-        kwargs = dict(
-            model=model, max_tokens=2048, system=system,
-            messages=[{"role": "user", "content": user}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
-        )
-        if model.startswith("claude-opus-5-5"):
-            # Refusal fallback, routed by category (server side).
-            resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-        else:
-            resp = client.messages.create(**kwargs)
-        if resp.stop_reason == "refusal":
-            raise LLMError("refusal")
-        text = next((b.text for b in resp.content if b.type == "text"), None)
-        if text is None:
-            raise LLMError(f"no text block (stop_reason={resp.stop_reason})")
-        return json.loads(text)
-
     def _run(self, kind: str, system: str, user: str, schema: dict, model: str) -> dict:
         key = (kind, model, hashlib.sha256((system + user).encode()).hexdigest())
         if key in self.cache:

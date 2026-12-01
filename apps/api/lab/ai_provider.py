@@ -33,6 +33,21 @@ class Provider:
 
 
 # ---------------------------------------------------------------- Claude
+# Per task: (timeout in seconds, max_tokens, effort). Short live calls stay fast; the reports a teacher
+# opens on demand may take longer and think a little more. LLM_TIMEOUT sets the live calls.
+TASKS = {
+    "classify": (None, 1024, "low"),
+    "phrase": (None, 2048, "low"),
+    "author": (40.0, 4096, "low"),
+    "reflection": (25.0, 2048, "low"),
+    "assess": (45.0, 4096, "medium"),
+    "student_report": (45.0, 4096, "medium"),
+}
+# The quality model (every task but classify) takes the server-side refusal fallback, routed by
+# category. The fast classify model has none. LLM_REFUSAL_FALLBACK=0 turns it off.
+NO_FALLBACK_TASKS = ("classify",)
+
+
 class ClaudeProvider(Provider):
     name, label = "claude", "Claude"
 
@@ -46,13 +61,14 @@ class ClaudeProvider(Provider):
 
     def complete(self, task, system, user, schema, model):
         import anthropic
-        client = anthropic.Anthropic(timeout=self.timeout, max_retries=0)
+        timeout, max_tokens, effort = TASKS.get(task, (None, 2048, "low"))
+        client = anthropic.Anthropic(timeout=timeout or self.timeout, max_retries=1 if timeout else 0)
         kwargs = dict(
-            model=model, max_tokens=4096 if task == "author" else 2048, system=system,
+            model=model, max_tokens=max_tokens, system=system,
             messages=[{"role": "user", "content": user}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+            output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
         )
-        if model.startswith("claude-opus-5-5"):
+        if task not in NO_FALLBACK_TASKS and os.environ.get("LLM_REFUSAL_FALLBACK", "1") != "0":
             resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
         else:
             resp = client.messages.create(**kwargs)
@@ -110,6 +126,9 @@ class SimulatedProvider(Provider):
         if task == "author":
             from . import authoring
             return authoring.simulated_texts(req)
+        if task in ("assess", "student_report", "reflection"):
+            from . import assessor
+            return assessor.simulated(task, req)
         raise RuntimeError(f"simulated provider: unknown task {task}")
 
     def _classify(self, req: dict) -> dict:

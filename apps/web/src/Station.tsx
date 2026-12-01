@@ -14,7 +14,7 @@
  *   5 סיכום          RECHECK, EXIT, CLOSED
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, type Reading, type View } from "./api";
+import { api, ApiError, type Reading, type View, type WhyInfo } from "./api";
 import { Chart, fmt, qualityLabel } from "./Chart";
 import { HomeLink } from "./HomeLink";
 
@@ -30,7 +30,7 @@ const DIR_ICON: Record<string, string> = { up: "M7 17 17 7M9 7h8v8", down: "M7 7
 const EXPECT: [string, string][] = [["up", "יעלה"], ["down", "ירד"], ["same", "לא ישתנה"], ["unsure", "לא בטוחים"]];
 const MIN_WORDS = 6;
 
-type Act = (p: Promise<View>) => Promise<boolean>;
+type Act = (p: Promise<View>, ai?: boolean) => Promise<boolean>;
 type P = { v: View; act: Act; error: string | null };
 type Screen = "safety" | "check" | "theory" | "predict" | "observe" | "evidence" | "reason" | "recheck" | "exit" | "closed";
 
@@ -150,9 +150,12 @@ export function Station({ id }: { id: string }) {
   const [prepDone, setPrepDoneRaw] = useState(() => { try { return localStorage.getItem(prepKey) === "1"; } catch { return false; } });
   const setPrepDone = () => { setPrepDoneRaw(true); try { localStorage.setItem(prepKey, "1"); } catch { /* private mode */ } };
 
-  const act: Act = useCallback(async (p) => {
+  const [thinking, setThinking] = useState(false);     // "המנטור כותב…" while a mentor reply is on its way
+  const act: Act = useCallback(async (p, ai) => {
+    if (ai) setThinking(true);
     try { setV(await p); setError(null); return true; }
     catch (e) { setError(e instanceof ApiError ? e.message : "שגיאת תקשורת"); return false; }
+    finally { if (ai) setThinking(false); }
   }, []);
 
   useEffect(() => {
@@ -266,7 +269,7 @@ export function Station({ id }: { id: string }) {
         {screen === "recheck" && <RecheckScreen {...props} />}
         {screen === "exit" && <ExitScreen {...props} />}
         {screen === "closed" && <SummaryScreen {...props} />}
-        <Aside v={v} act={act} tip={MENTOR_TIP[screen]} />
+        <Aside v={v} act={act} tip={MENTOR_TIP[screen]} thinking={thinking} />
       </div>
     </div>
   );
@@ -274,24 +277,50 @@ export function Station({ id }: { id: string }) {
 
 /* ---------------------------------------------------------------- side panel */
 
-function Aside({ v, act, tip }: { v: View; act: Act; tip: string }) {
+/** The mentor is writing: three dots while a reply is on its way (item 7, "AI גלוי"). */
+function Typing() {
+  return (
+    <div className="s2-typing" role="status" aria-live="polite">
+      <span className="s2-dots" aria-hidden="true"><i /><i /><i /></span> המנטור כותב…
+    </div>
+  );
+}
+
+/** "למה שאלת את זה?": the teaching move behind a reply, and who phrased it. */
+export function Why({ why, q = "למה שאלת את זה?" }: { why?: Partial<WhyInfo> | null; q?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!why?.why) return null;
+  return (
+    <div className="s2-why">
+      <div className="s2-why-row">
+        <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{q}</button>
+        <span className={`s2-src ${why.source}`}>{why.source_label}</span>
+      </div>
+      {open && <p className="s2-why-text">{why.why}</p>}
+    </div>
+  );
+}
+
+function Aside({ v, act, tip, thinking }: { v: View; act: Act; tip: string; thinking: boolean }) {
   const hintsLeft = v.hints.quota - v.hints.used;
   return (
     <aside className="s2-aside" aria-label="מנטור ועזרה">
       <div className="s2-aside-scroll">
         <div className="s2-aside-k">המנטור</div>
-        <p className="s2-bubble">{v.mentor_reply?.text ?? tip}</p>
-        {v.mentor_reply && v.mentor_reply.chips.length > 0 && (
+        {thinking ? <Typing /> : <p className="s2-bubble">{v.mentor_reply?.text ?? tip}</p>}
+        {!thinking && v.mentor_reply && <Why why={v.mentor_reply} />}
+        {!thinking && v.mentor_reply && v.mentor_reply.chips.length > 0 && (
           <div className="s2-chips">
-            {v.mentor_reply.chips.map((c) => <button key={c} type="button" className="s2-chip" onClick={() => act(api.ask(v.id, c))}>{c}</button>)}
+            {v.mentor_reply.chips.map((c) => <button key={c} type="button" className="s2-chip" onClick={() => act(api.ask(v.id, c), true)}>{c}</button>)}
           </div>
         )}
         {v.note_from_teacher && <div className="note teacher"><div className="muted sm">הודעה מהמורה</div>{v.note_from_teacher}</div>}
         {v.hints.given.map((h, i) => (
-          <div key={i} className="hint"><span className="badge">רמז {i + 1}{v.hints.sources[i] === "teacher" ? " · מהמורה" : ""}</span><p>{h}</p></div>
+          <div key={i} className="hint"><span className="badge">רמז {i + 1}{v.hints.sources[i] === "teacher" ? " · מהמורה" : ""}</span><p>{h}</p>
+            <Why why={v.hints.why?.[i]} q="למה הרמז הזה?" /></div>
         ))}
         {HINT_STATES.includes(v.state) && (
-          <button type="button" className="s2-ghost" disabled={hintsLeft <= 0} onClick={() => act(api.hint(v.id))}>
+          <button type="button" className="s2-ghost" disabled={hintsLeft <= 0} onClick={() => act(api.hint(v.id), true)}>
             רמז · {hintsLeft > 0 ? `נשארו ${hintsLeft}` : "אין רמזים נוספים"}
           </button>
         )}
@@ -318,7 +347,7 @@ function AskBox({ v, act }: { v: View; act: Act }) {
   const [busy, setBusy] = useState(false);
   const send = async () => {
     if (!q.trim()) return;
-    setBusy(true); await act(api.ask(v.id, q)); setBusy(false); setQ("");
+    setBusy(true); await act(api.ask(v.id, q), true); setBusy(false); setQ("");
   };
   return (
     <div className="s2-ask">
@@ -619,6 +648,7 @@ function EvidenceScreen({ v, act, error }: P) {
         <div className="s2-alert warn" role="status">
           <b>הנימוק עוד לא התקבל</b>
           <p>{rejected.message}</p>
+          <Why why={rejected} q="למה המנטור כתב את זה?" />
           <span className="sm">מה עושים: שומרים בגרף את הקריאה שחסרה, ואז חוזרים לנימוק. הקריאות החדשות יסומנו בו מראש.</span>
         </div>
       )}
@@ -718,7 +748,7 @@ function ReasonScreen({ v, act, error }: P) {
     <ScreenFrame kicker="חקירה · חלק 2 מתוך 2" title="למה אתם חושבים כך?" error={error}
       items={[...(minCited ? [{ ok: cited.length >= minCited, text: `לפחות ${minCited} קריאות מסומנות (${cited.length})` }] : []),
               { ok: words >= minWords, text: `נימוק במילים שלכם (${minWords} מילים לפחות)` }]}
-      goLabel="שלחו נימוק" go={() => act(api.reason(v.id, text, cited))}>
+      goLabel="שלחו נימוק" go={() => act(api.reason(v.id, text, cited), true)}>
       <HypothesisLine v={v} act={act} canChange />
       {previous && <div className="s2-alert warn"><b>המשוב על הנימוק הקודם</b><p>{previous.message}</p></div>}
       <section className="s2-panel" aria-labelledby="cite">
@@ -767,7 +797,7 @@ function RecheckScreen({ v, act, error }: P) {
     <ScreenFrame kicker="סיכום · חלק 1 מתוך 2" title="המסקנה מחזיקה גם בהמשך?" lead={v.mentor} error={error} wide
       items={[{ ok: after, text: "שמרתם קריאה אחת מההמשך, אחרי רגע העצירה" }]}
       goLabel="המשך: שאלה אחרונה" go={() => act(api.advance(v.id))}>
-      {v.feedback?.passed && <div className="s2-alert ok"><b>✓ הנימוק נשען על ראיות</b><p>{v.feedback.message}</p></div>}
+      {v.feedback?.passed && <div className="s2-alert ok"><b>✓ הנימוק נשען על ראיות</b><p>{v.feedback.message}</p><Why why={v.feedback} q="למה המנטור כתב את זה?" /></div>}
       <div className="s2-chips" role="group" aria-label="ערוץ">
         {Object.keys(v.series).map((k) => (
           <button key={k} type="button" className={`s2-cite ${k === shown ? "on" : ""}`} aria-pressed={k === shown} onClick={() => setCur(k)}>{v.series[k].name}</button>
@@ -830,6 +860,28 @@ function ExtensionCard({ v, act }: { v: View; act: Act }) {
   );
 }
 
+/** Item 5: the group's personal wrap-up, written once after the exercise (Claude, or texts from data). */
+function ReflectionCard({ v, act }: { v: View; act: Act }) {
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!v.reflection && !asked.current) { asked.current = true; act(api.reflection(v.id)); }
+  }, [v.reflection, v.id, act]);
+  const r = v.reflection?.report;
+  return (
+    <section className="s2-panel s2-reflect" aria-label="הסיכום האישי שלכם">
+      <div className="s2-why-row"><div className="muted">הסיכום האישי שלכם</div>
+        {v.reflection && <span className={`s2-src ${v.reflection.source}`}>{v.reflection.source_label}</span>}</div>
+      {!r ? <Typing /> : (
+        <>
+          <p><b>מה עשיתם טוב:</b> {r.did_well}</p>
+          <p><b>מה לשפר:</b> {r.improve}</p>
+          <p><b>שאלה למחשבה:</b> {r.reflect_question}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function SummaryScreen({ v, act }: P) {
   const s = v.summary;
   const gender = (name: string) => v.exercise.predict_channels.find((c) => c.name === name)?.gender ?? "m";
@@ -850,6 +902,7 @@ function SummaryScreen({ v, act }: P) {
               ))}
             </section>
           )}
+          <ReflectionCard v={v} act={act} />
           <ExtensionCard v={v} act={act} />
           <div className="s2-alert info"><b>בפעם הבאה:</b> {s.tip.replace(/^בפעם הבאה:\s*/, "")}</div>
           <p className="muted">הדרך: {s.attempts} {s.attempts === 1 ? "ניסיון נימוק" : "ניסיונות נימוק"} · {s.hints} רמזים · {v.readings.length} קריאות</p>

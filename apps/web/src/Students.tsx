@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { StudentAssist } from "./AssistPanel";
 import { ApiError, teacherApi, type StudentDetail, type StudentsOverview } from "./api";
 import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
 
@@ -150,6 +151,8 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
           <button className="secondary auto sm-btn" onClick={() => save({ active: !d.student.active })}>
             {d.student.active ? "סימון כלא פעיל (עזב את הכיתה)" : "החזרה לרשימה"}</button>
         </div>
+
+        <StudentAssist key={id} load={() => teacherApi.studentAssist(id, className)} />
 
         <div className="t-h sm2">ממוצע מחוון</div>
         <div className="st-avg">

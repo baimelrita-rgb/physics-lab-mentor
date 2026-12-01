@@ -3,6 +3,7 @@ import { ApiError, api, authApi, teacherApi, type Me, type Card, type Detail, ty
 import { fmt } from "./Chart";
 import qrcode from "qrcode-generator";
 import { HomeLink } from "./HomeLink";
+import { GroupAssist } from "./AssistPanel";
 import { exerciseName, mentorHelp, mentorLabel } from "./texts";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
@@ -536,6 +537,7 @@ function DetailDrawer({ sid, onClose, refresh, onSnapshot }: { sid: string; onCl
         {d.roster.length > 0 && <MembersEditor d={d} onSaved={refresh} />}
 
         <ScoreEditor d={d} onSaved={(nd) => { setD(nd); refresh(); }} />
+        <GroupAssist key={d.id} load={() => teacherApi.assist(d.id)} />
 
         <div className="t-h sm2">עבודת התלמידים</div>
         <div className="sm">תחזית: {d.prediction ? Object.entries(d.prediction.directions).map(([k, v]) => `${k} ${v === "up" ? "↑" : v === "down" ? "↓" : "="}`).join(" · ") + (d.prediction.text ? ` · ״${d.prediction.text}״` : "") : "—"}</div>

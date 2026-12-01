@@ -1,0 +1,51 @@
+# Pedagogical moves: why the mentor said what it said (item 7 in docs/15, "AI גלוי").
+# Every mentor reply carries a move. The tablet shows "למה שאלת את זה?" and opens `why`.
+# `why` is shown to students: it explains the teaching move, never the answer, and never names a cause.
+# `teacher` is a short label for the teacher's screen.
+
+moves:
+  probe:
+    teacher: שאלה מכוונת
+    why: לא נתתי תשובה, כי אתם יכולים להגיע אליה בעצמכם מהנתונים. השאלה מכוונת אתכם לבדיקה הבאה שכדאי לעשות.
+  redirect:
+    teacher: הכוונה מחדש
+    why: הנימוק נשען על משהו שהנתונים עוד לא מראים. השאלה מחזירה אתכם לגרף, כדי שתבדקו את הרעיון מול מדידה.
+  confirm:
+    teacher: אישור וחיזוק
+    why: הנימוק נשען על קריאות שבאמת שמרתם. אני מבקש לבדוק אותו פעם נוספת בהמשך ההקלטה, כמו שמדענים עושים.
+  missing_evidence:
+    teacher: חסרה ראיה
+    why: הנימוק עוד לא מספיק, כי חסרה קריאה שתומכת בו. אני לא אומר איזו תשובה נכונה, רק איזה סוג ראיה עוד חסר.
+  hint:
+    teacher: רמז
+    why: ביקשתם רמז. כל רמז מכוון קצת יותר מהקודם, ועדיין משאיר לכם את ההחלטה.
+  teacher_hint:
+    teacher: רמז מהמורה
+    why: המורה ראה איפה אתם עומדים ושלח את הרמז הזה במיוחד אליכם.
+  definition:
+    teacher: הסבר מונח
+    why: שאלתם מה פירוש מונח. ההסבר מגיע מהמילון של התרגיל, כדי שכולם ישתמשו באותן מילים.
+  confusion:
+    teacher: עזרה כשלא ברור
+    why: כתבתם שמשהו לא ברור. הצעתי צעד קטן אחד, כדי שיהיה קל להתחיל ממנו.
+  answer_request:
+    teacher: בקשה לתשובה
+    why: מנטור לא מגלה את התשובה, כי המטרה היא שתמצאו אותה בעצמכם. במקום זה הוא עוזר לכם לבחור את הצעד הבא.
+  off_topic:
+    teacher: לא קשור לתרגיל
+    why: השאלה לא קשורה לתרגיל, אז החזרתי אתכם לגרף ולמה שצריך לבדוק.
+  unclear:
+    teacher: לא הובן
+    why: לא הייתי בטוח מה שאלתם. עדיף לבקש ניסוח אחר מאשר לנחש ולענות על שאלה אחרת.
+  distress:
+    teacher: מצוקה
+    why: כשמישהו כותב שקשה לו, המורה שומע על זה מיד. זה חשוב יותר מהתרגיל.
+  hazard:
+    teacher: בטיחות
+    why: כשמדובר בבטיחות, עוצרים וקוראים למורה. המנטור לא מטפל בעמדה עצמה.
+
+# Source tags shown next to a reply.
+sources:
+  llm: ניסוח מותאם (Claude)
+  simulated: ניסוח מותאם (מדומה)
+  static: טקסט מאושר
