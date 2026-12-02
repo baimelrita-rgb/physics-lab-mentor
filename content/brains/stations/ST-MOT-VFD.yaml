@@ -99,22 +99,41 @@ extra_channels:
   - {key: ref_i_w_rms_a, name: מודד עצמאי · זרם קו W, unit: A, source: reference, kind: continuous, instance: W, value_kind: rms}
 
 # What a test may change (action set_control), within the envelope (content/envelope.yaml).
+# Load levels are the brake settings calibrated from the station's recordings (model.table).
 controls:
-  frequency: {channel: f_set_hz, unit: Hz, kind: continuous, range: [10, 50], step: 0.5}
-  load: {channel: load_cmd, kind: level, values: [L0, L1, L2, L3]}
+  frequency: {channel: f_set_hz, label: פקודת התדר, unit: Hz, kind: continuous, range: [10, 50], step: 0.5}
+  load: {channel: load_cmd, label: דרגת העומס, kind: level, values: [L1, L2]}
 
 # Discrete states, and what entering a state does to roles.
 states:
-  drive: {channel: drive_state, values: [run, blocked], on_enter: {blocked: {zero: [line_current, output_frequency]}}}
+  drive: {channel: drive_state, values: [run, blocked], on_enter: {blocked: {zero: [line_current, output_frequency, shaft_speed, line_voltage]}}}
 
-# The truth layer of the simulation. Operating points come from the scenario table; expressions fill
-# the points a table lacks (CEL, the language of the envelope rules).
+# The truth layer of the simulation (docs/21, section 4.2).
+# table: operating points per discrete control, measured on this station (recordings E01, E02, E03/N03):
+#   brake L1: 0.65 N·m, 0.73 A, slip 32 rpm (1,468 rpm at 50 Hz, 718 rpm at 25 Hz)
+#   brake L2: 1.55 N·m, 0.936 A, slip 78 rpm (1,422 rpm at 50 Hz)
+# Under the drive's V/f control the slip in rpm and the current hardly depend on the frequency, so the
+# frequency enters only through the field speed. expr: named intermediate values. roles: each role's value.
 model:
   kind: table+expr
-  params: {poles: 4, rated_power_w: 370, rated_speed_rpm: 1370, rated_torque_nm: 2.58}
+  params: {poles: 4, rated_power_w: 370, rated_speed_rpm: 1370, rated_torque_nm: 2.58, supply_hz: 50, supply_v: 220}
+  table:
+    - {when: {load: L1}, set: {torque: 0.65, current: 0.73, slip_rpm: 32}}
+    - {when: {load: L2}, set: {torque: 1.55, current: 0.936, slip_rpm: 78}}
   expr:
     sync_speed: "120.0 * frequency / poles"
-  dynamics: {default_tau_s: 1.5, by_role: {shaft_speed: 2.5, output_frequency: 1.0, line_current: 0.8}}
+  roles:
+    frequency_command: frequency
+    output_frequency: frequency
+    shaft_speed: "sync_speed - slip_rpm"
+    shaft_torque: torque
+    line_current: current
+    line_voltage: "380.0 * frequency / supply_hz"
+    supply_frequency: supply_hz
+    supply_voltage: supply_v
+    load_command: load
+    drive_state: drive
+  dynamics: {default_tau_s: 1.5, by_role: {shaft_speed: 2.5, output_frequency: 1.0, line_current: 0.8, shaft_torque: 0.5}}
 
 # The reported layer: sensor noise, the band and slope of a stable window, display resolution, per role.
 sensors:

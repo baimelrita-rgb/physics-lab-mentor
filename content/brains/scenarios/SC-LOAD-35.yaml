@@ -1,0 +1,16 @@
+# Brain 3 · a simulation scenario (docs/21, section 4). Teacher only: the student never sees this file.
+# The load rises at a constant output frequency, once the group saved its baseline (archetype A-INTERVENE,
+# requirement document 1). Values come from the station model, calibrated on the station's recordings.
+id: SC-LOAD-35
+station: ST-MOT-VFD
+title: העומס עולה בתדר קבוע
+seed: 3501
+duration_s: 120
+dt: 1.0
+initial: {frequency: 35, load: L1}
+events:
+  - id: EV-LOAD-UP
+    when: {after: baseline_saved, delay_s: 3}
+    set: {load: L2}
+    log: דרגת העומס שונתה
+    visible_to: student

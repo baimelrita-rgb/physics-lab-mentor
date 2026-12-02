@@ -67,13 +67,16 @@ def station_schema() -> dict:
                                "kind": {"enum": ["continuous", "step", "categorical"]},
                                "instance": _STR, "value_kind": {"enum": ["rms", "peak", "mean", "instant"]}}}},
             "controls": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel"], "properties": {
-                "channel": _STR, "unit": {"type": "string"}, "kind": {"enum": ["continuous", "level"]},
+                "channel": _STR, "label": _STR, "unit": {"type": "string"}, "kind": {"enum": ["continuous", "level"]},
                 "range": {"type": "array", "items": _NUM, "minItems": 2, "maxItems": 2}, "step": _NUM, "values": _STRS}}},
             "states": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel", "values"]}},
             "model": {"type": "object", "required": ["kind"], "properties": {
-                "kind": _enum("model"), "params": {"type": "object"}, "table": {"type": "object"},
-                "expr": {"type": "object", "additionalProperties": _STR}, "plugin": _STR,
-                "dynamics": {"type": "object"}}},
+                "kind": _enum("model"), "params": {"type": "object"},
+                "table": {"type": "array", "items": {"type": "object", "required": ["when", "set"], "properties": {
+                    "when": {"type": "object"}, "set": {"type": "object"}}}},
+                "expr": {"type": "object", "additionalProperties": {"type": ["string", "number"]}},
+                "roles": {"type": "object", "additionalProperties": {"type": ["string", "number"]}},
+                "plugin": _STR, "dynamics": {"type": "object"}}},
             "sensors": {"type": "object", "properties": {"by_role": {"type": "object", "additionalProperties": {
                 "type": "object", "properties": {"noise": _NUM, "stable_band": _NUM, "stable_slope": _NUM, "resolution": _NUM}}}}},
             "instruments": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "measures", "channels"],
@@ -148,8 +151,11 @@ def scenario_schema() -> dict:
             "initial": {"type": "object", "additionalProperties": {"type": ["number", "string"]}},
             "table": {"type": "array", "items": {"type": "object", "required": ["controls", "values"]}},
             "events": {"type": "array", "items": {"type": "object", "required": ["id", "when"], "properties": {
-                "id": _STR, "when": when, "set": {"type": "object"}, "inject": inject, "then": {"type": "object"},
+                "id": _STR, "when": when, "set": {"type": "object"}, "inject": inject,
+                "then": {"type": "object", "required": ["after_s"], "properties": {
+                    "after_s": _NUM, "set": {"type": "object"}, "inject": inject, "log": {"type": "string"}}},
                 "log": {"type": "string"}, "visible_to": {"enum": ["student", "teacher"]}}}},
+            "title": {"type": "string"}, "table": {"type": "array"},
         },
     }
 
@@ -213,6 +219,25 @@ def check_content() -> list[str]:
         for role in st.get("sensors", {}).get("by_role", {}):
             if role not in st.get("roles", {}):
                 out.append(f"station {sid}: sensors for unknown role {role}")
+        m = st.get("model") or {}
+        for role in (m.get("roles") or {}):
+            if role not in st.get("roles", {}):
+                out.append(f"station {sid}: model gives a value to unknown role {role}")
+        from .expr import ExprError, names as expr_names
+        known = set(m.get("params") or {}) | set(st.get("controls", {})) | set(st.get("states", {})) | set(m.get("expr") or {})
+        known |= {k for row in m.get("table") or [] for k in row.get("set", {})}
+        level_values = {v for c in st.get("controls", {}).values() for v in c.get("values", [])} | \
+                       {v for c in st.get("states", {}).values() for v in c.get("values", [])}
+        for where, src in [*((f"expr {k}", v) for k, v in (m.get("expr") or {}).items()),
+                           *((f"role {k}", v) for k, v in (m.get("roles") or {}).items()),
+                           *((f"table {k}", v) for row in m.get("table") or [] for k, v in row.get("set", {}).items())]:
+            try:
+                unknown = expr_names(src) - known - level_values
+            except ExprError as e:
+                out.append(f"station {sid}: model {where}: {e}")
+                continue
+            if unknown:
+                out.append(f"station {sid}: model {where} uses unknown names {sorted(unknown)}")
     if len([s for s in stations.values() if s.get("default")]) > 1:
         out.append("stations: more than one station type is marked default")
 

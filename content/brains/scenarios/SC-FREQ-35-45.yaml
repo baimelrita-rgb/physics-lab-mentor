@@ -1,0 +1,15 @@
+# Brain 3 · the frequency command rises at a constant load, once the group saved its baseline
+# (archetype A-INTERVENE, requirement document 2).
+id: SC-FREQ-35-45
+station: ST-MOT-VFD
+title: פקודת התדר עולה בעומס קבוע
+seed: 3545
+duration_s: 120
+dt: 1.0
+initial: {frequency: 35, load: L1}
+events:
+  - id: EV-FREQ-UP
+    when: {after: baseline_saved, delay_s: 3}
+    set: {frequency: 45}
+    log: פקודת התדר שונתה
+    visible_to: student
