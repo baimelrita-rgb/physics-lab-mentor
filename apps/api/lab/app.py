@@ -88,7 +88,12 @@ def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, member
     from .flow import FlowSession
     f = FlowSession(exercise_id, label=label, lesson_id=lesson.id if lesson else None, recordings=RECORDINGS,
                     speed=float(os.environ.get("FLOW_SPEED", "1")),      # 1 in class; faster only for demos and tests
-                    level=getattr(lesson, "level", "") if lesson else "", simple=bool(lesson and lesson.simple_view))
+                    level=getattr(lesson, "level", "") if lesson else "", simple=bool(lesson and lesson.simple_view),
+                    hint_quota=lesson.hint_quota if lesson else 3,
+                    # faded scaffolding: "first exercise" until one of the members has finished an inquiry exercise
+                    first_exercise=not any(set(members or []) & set(x.members) and x.rec.get("ended") == "done"
+                                           for x in FLOWS.values()))
+    f.tutor = TUTOR                                   # the AI gateway: phrasing only, by the lesson's level
     f.token = new_token()
     f.tenant_id = lesson.tenant_id if lesson else content.current_tenant()
     f.members = list(members or [])

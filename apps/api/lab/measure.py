@@ -138,7 +138,7 @@ def window(station: dict, points: list, channels: list[str], t0: float, t1: floa
     for tc in change_times or []:
         late = max((settle_s(station, ch) for ch in channels), default=0.0)
         if tc <= t0 + 1e-9 and t0 - tc < late - 1e-9:
-            reasons.append(f"החלון מתחיל {t0 - tc:g} שניות אחרי שינוי. חכו שהערכים יתייצבו")
+            reasons.append(f"החלון מתחיל {t0 - tc:.1f} שניות אחרי שינוי. חכו שהערכים יתייצבו")
             break
         if t0 < tc <= t1:
             reasons.append("יש שינוי בתוך החלון")
@@ -201,7 +201,7 @@ def table(station: dict, rows: list[Window | Snapshot], channels: list[str]) -> 
             cells.append({"channel": ch, "value": v, "text": fmt(station, ch, v) if isinstance(v, (int, float)) else (v if v is not None else "—"),
                           "sd": sd, "diff": diff, "diff_text": fmt(station, ch, diff, signed=True) if diff is not None else ""})
         label = r.role if isinstance(r, Window) else r.label
-        when = f"{r.t0:g}–{r.t1:g}" if isinstance(r, Window) else f"{r.t:g}"
+        when = f"{round(r.t0, 1):g}–{round(r.t1, 1):g}" if isinstance(r, Window) else f"{round(r.t, 1):g}"
         out.append({"label": label, "when": when, "cells": cells})
     return out
 
@@ -223,7 +223,7 @@ def match(station: dict, a: dict, b: dict, sync_tol: float = 1.0) -> list[str]:
     if (ma.get("value_kind") or "") != (mb.get("value_kind") or ""):
         out.append("סוג הערך שונה (אפקטיבי מול שיא)")
     if abs(float(a["t"]) - float(b["t"])) > sync_tol + 1e-9:
-        out.append(f"הקריאות מרגעים שונים: שנייה {a['t']:g} ושנייה {b['t']:g}")
+        out.append(f"הקריאות מרגעים שונים: שנייה {round(a['t'], 1):g} ושנייה {round(b['t'], 1):g}")
     return out
 
 

@@ -135,6 +135,10 @@ export function Workbench({ id }: { id: string }) {
                   <button type="button" className="s2-go sm" disabled={busy} onClick={() => act("capture", { t0: sel.t0, t1: sel.t1 })}>שמרו מדידה: {v.capture?.label ?? ""}</button>
                 )}
                 {canPick && !sel && <span className="muted sm">👆 גררו על הגרף כדי לבחור חלון של {v.exercise.window_s} שניות</span>}
+                {canPick && !sel && v.scaffolds.window_hint && v.stable?.stable && (
+                  <button type="button" className="s2-ghost sm" onClick={() => setSel({ t0: Math.floor(v.now) - v.exercise.window_s, t1: Math.floor(v.now) })}>
+                    💡 עזרה: חלון יציב עכשיו, שניות {Math.floor(v.now) - v.exercise.window_s}–{Math.floor(v.now)}</button>
+                )}
                 <button type="button" className="s2-ghost sm" onClick={() => setFrozen(frozen === null ? v.now : null)}>
                   {frozen === null ? "⏸ הקפאת התצוגה" : `▶ חזרה לזמן אמת (מוקפא בשנייה ${Math.floor(frozen)})`}</button>
               </div>
@@ -145,7 +149,10 @@ export function Workbench({ id }: { id: string }) {
 
         <aside className="wb-side" aria-label="המנטור">
           <div className="wb-side-k">המנטור</div>
+          {v.chat.length > 0 && <div className="wb-chat">{v.chat.slice(0, -1).map((c, i) => <p key={i} className="s2-chat-old"><b>{c.q}</b><br />{c.a}</p>)}
+            <p className="s2-chat-q">{v.chat[v.chat.length - 1].q}</p></div>}
           {v.mentor && <Mentor m={v.mentor} />}
+          {!v.ended && <AskBox v={v} act={act} busy={busy} />}
           <HelpButtons v={v} act={act} />
           <details className="wb-log" open={v.events.length > 0}>
             <summary>יומן אירועים ({v.events.length})</summary>
@@ -180,6 +187,21 @@ function Mentor({ m }: { m: NonNullable<FlowView["mentor"]> }) {
       <ReadAloud text={m.text} />
       {m.why && <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>למה המנטור שואל את זה?</button>}
       {open && <p className="s2-why-text">{m.why}</p>}
+    </div>
+  );
+}
+
+/** A hint (the archetype's, in order: quota and a 45 s gap) and a free question to the mentor. */
+function AskBox({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
+  const [q, setQ] = useState("");
+  return (
+    <div className="wb-ask">
+      <button type="button" className="s2-ghost" disabled={busy || v.hints.left <= 0 || v.hints.wait > 0} onClick={() => act("hint")}>
+        רמז · {v.hints.left <= 0 ? "אין רמזים נוספים" : v.hints.wait > 0 ? `הרמז הבא בעוד ${v.hints.wait} שניות` : `נשארו ${v.hints.left}`}</button>
+      <form className="s2-pair" onSubmit={async (e) => { e.preventDefault(); if (q.trim() && await act("ask", { text: q })) setQ(""); }}>
+        <input className="wb-ask-in" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="שאלה למנטור" aria-label="שאלה למנטור" />
+        <button type="submit" className="s2-ghost" disabled={busy || !q.trim()}>שאלו</button>
+      </form>
     </div>
   );
 }
@@ -307,11 +329,21 @@ function HypothesesPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolea
   return (
     <section className="wb-step-panel">
       <h2>הסברים אפשריים</h2>
+      {v.scaffolds.data.hypothesis_bank && (
+        <div className="wb-bank"><span className="muted sm">💡 בנק רעיונות (אפשר להוסיף, לא חייבים):</span>
+          {v.scaffolds.data.hypothesis_bank.map((b) => (
+            <button key={b} type="button" className="s2-cite sm" onClick={() => setItems((xs) => {
+              const i = xs.findIndex((h) => !h.text.trim()); return i < 0 ? [...xs, { text: b, expect: "" }] : xs.map((h, j) => (j === i ? { ...h, text: b } : h));
+            })}>{b}</button>))}
+        </div>
+      )}
       <div className="wb-hyps">
         {items.map((h, i) => (
           <fieldset key={i} className={`wb-hyp ${leading === i ? "lead" : ""}`}>
             <legend>הסבר {i + 1}</legend>
             <textarea rows={2} aria-label={`הסבר ${i + 1}`} value={h.text} onChange={(e) => set(i, "text", e.target.value)} placeholder="ייתכן ש…" />
+            {v.scaffolds.data.starters?.hypothesize && !h.expect && (
+              <button type="button" className="s2-link sm" onClick={() => set(i, "expect", v.scaffolds.data.starters!.hypothesize[1])}>💡 פתיח: {v.scaffolds.data.starters.hypothesize[1]}</button>)}
             <label className="sm">אם זה נכון, נצפה למצוא:
               <textarea rows={2} value={h.expect} onChange={(e) => set(i, "expect", e.target.value)} placeholder="בגרף של … נראה ש…" /></label>
             <label className="wb-radio"><input type="radio" name="leading" checked={leading === i} onChange={() => setLeading(i)} /> זה ההסבר המוביל שלנו</label>
@@ -346,7 +378,8 @@ function PlanPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
   const [role, setRole] = useState<string>(numeric[0]?.role ?? "");
   const [expect, setExpect] = useState<"baseline" | "change" | "value">("baseline");
   const [target, setTarget] = useState("");
-  const [half, setHalf] = useState("");
+  const prefill = v.scaffolds.data.prefill_range;
+  const [half, setHalf] = useState(prefill && numeric[0] ? String(prefill[numeric[0].role] ?? "") : "");
   const [mind, setMind] = useState("");
   const a = v.actions.tests.find((t) => t.ref === ref);
   if (pending && !edit) {
@@ -443,6 +476,10 @@ function ConcludePanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean 
   return (
     <section className="wb-step-panel">
       <h2>מסקנה</h2>
+      {v.scaffolds.data.starters?.conclude && (
+        <div className="wb-bank"><span className="muted sm">💡 פתיחי משפט:</span>{v.scaffolds.data.starters.conclude.map((st) => (
+          <button key={st} type="button" className="s2-cite sm" onClick={() => setText((t) => `${t}${t ? " " : ""}${st}`)}>{st}</button>))}</div>
+      )}
       <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="ב… הערך עלה מ… ל… כש… . כשהחזרנו … הוא חזר ל… . לכן …" />
       <div className="sm">על אילו שורות בטבלה המסקנה נשענת?</div>
       <div className="s2-chips">{v.records.table.map((r) => (

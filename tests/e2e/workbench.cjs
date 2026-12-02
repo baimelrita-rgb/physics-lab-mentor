@@ -4,13 +4,14 @@
 const { chromium, devices } = require('playwright');
 const B = process.argv[2], D = process.argv[3], DEV = process.argv[4] || 'iPad Pro 11 landscape';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let page = null;
 (async () => {
   const br = await chromium.launch();
   const t = await (await br.newContext()).newPage();
   await t.request.post(B + '/api/auth/login', { data: { username: 'rita', password: 'demo-password' } });
   const live = await (await t.request.post(B + '/api/teacher/lessons', { data: { exercise_id: 'EXP-1', setup_ack: true, safety_briefing: false } })).json();
   const ctx = await br.newContext({ ...devices[DEV], deviceScaleFactor: 1 });
-  const p = await ctx.newPage();
+  const p = await ctx.newPage(); page = p;
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
   await p.goto(B + '/join?code=' + live.lesson.code);
   await p.fill('#label', 'קבוצה ט');
@@ -23,14 +24,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.getByRole('button', { name: 'התחילו את הניסוי' }).click();
   const now = async () => Number((await p.locator('.wb-run').innerText()).match(/שנייה (\d+)/)[1]);
   const pick = async (t1) => {
-    await p.locator('.wb-graph-stack').scrollIntoViewIfNeeded();
-    const box = await p.locator('.wb-graph-stack').boundingBox();
+    const g = p.locator('.wb-graph-stack svg').last();       // a graph that is on screen, whatever the panel heights
+    await g.scrollIntoViewIfNeeded();
+    const box = await g.boundingBox();
     const n = await now(); const xmax = Math.max(30, Math.ceil((n + 8) / 10) * 10);
     const fx = (6 + (t1 / xmax) * 688) / 700;
-    await p.mouse.click(box.x + fx * box.width, box.y + 30);
+    await p.mouse.click(box.x + fx * box.width, box.y + box.height / 2);
   };
   while (await now() < 14) await sleep(400);
   await p.screenshot({ path: D + '/2-baseline-live.png' });
+  await p.getByRole('button', { name: /^רמז · נשארו/ }).click(); await sleep(500);
+  if (!(await p.getByRole('button', { name: /הרמז הבא בעוד/ }).count())) throw new Error('no hint gap');
+  await p.fill('.wb-ask-in', 'מה זה חלון יציב?'); await p.getByRole('button', { name: 'שאלו', exact: true }).click(); await sleep(600);
+  if (!(await p.locator('.wb-chat').count())) throw new Error('no chat');
+  await p.screenshot({ path: D + '/2b-hint-ask.png' });
   await pick(13); await sleep(200);
   await p.getByRole('button', { name: /שמרו מדידה/ }).first().click(); await sleep(700);
   await p.fill('.wb-step-panel textarea', 'אם דרגת העומס תעלה, אנחנו מצפים שהזרם יעלה והתדר יישאר');
@@ -75,4 +82,4 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.screenshot({ path: D + '/8-done.png' });
   console.log('errors:', errs.length ? errs : 'none', 'ended:', await p.locator('.wb-ended h2').innerText().catch(() => 'NO'));
   await br.close();
-})().catch((e) => { console.error('FAIL', e.message); process.exit(1); });
+})().catch(async (e) => { console.error('FAIL', e.message); if (page) await page.screenshot({ path: D + '/FAIL.png' }).catch(() => {}); process.exit(1); });

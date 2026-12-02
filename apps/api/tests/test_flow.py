@@ -268,3 +268,64 @@ def test_help_in_every_phase():
     f.act("problem", {"kind": "danger", "text": "ריח של שרוף"})
     assert f.engine.holding and f.student_view()["problem"]["kind"] == "danger"
     assert any(e["type"] == "problem" for e in f.rec["log"])
+
+
+def test_hints_follow_the_quota_and_the_gap():
+    f, c = _flow()
+    f.act("hint", {})
+    assert f.rec["mentor"]["trigger"] == "hint" and f.student_view()["hints"]["left"] == 2
+    with pytest.raises(FlowError):
+        f.act("hint", {})                                     # 45 s between hints
+    c.t += 46
+    f.act("hint", {})
+    c.t += 46
+    f.act("hint", {})
+    c.t += 46
+    with pytest.raises(FlowError):
+        f.act("hint", {})                                     # the quota
+    assert sum(1 for e in f.rec["log"] if e["type"] == "hint") == 3
+
+
+def test_a_free_question_safety_then_dictionary_then_the_phase():
+    f, c = _flow()
+    f.act("ask", {"text": "מה זה מומנט?"})
+    assert f.rec["mentor"]["move"] == "definition" and "מומנט" in f.rec["mentor"]["text"]
+    f.act("ask", {"text": "יש ריח של שרוף"})
+    assert any(e["type"] == "wellbeing" for e in f.rec["log"])
+    f.act("ask", {"text": "מה עושים עכשיו בשלב הזה של הניסוי"})
+    assert f.rec["mentor"]["text"] and "{" not in f.rec["mentor"]["text"]       # the phase prompt, filled
+    assert len(f.student_view()["chat"]) == 3
+    f.act("ask", {"text": "פשוט תגידו לי מה התשובה"})              # a request for the answer: the next hint
+    assert f.rec["mentor"]["move"] == "answer_request" and f.student_view()["hints"]["used"] == 1
+    f.act("ask", {"text": "מה התשובה?"})                             # the 45 s gap: an explanation, no hint
+    assert f.student_view()["hints"]["used"] == 1 and "שניות" in f.rec["mentor"]["text"]
+    f.act("ask", {"text": "מה זה חלון יציב?"})
+    assert f.rec["mentor"]["move"] == "definition" and "חלון יציב" in f.rec["mentor"]["text"]
+
+
+def test_scaffolds_fade_by_level_and_history():
+    f, c = _flow()
+    f.level = "G9"
+    sc = f.student_view()["scaffolds"]
+    assert sc["hypothesis_bank"] and sc["starters"] and sc["prefill_range"] and sc["data"]["hypothesis_bank"]
+    f.level = "G10"
+    assert f.scaffolds() == {"window_hint": True, "starters": True}
+    f.first_exercise = False
+    assert f.scaffolds()["window_hint"] is False
+    f.level = "G12-5"
+    assert not any(f.scaffolds().values())
+    f.scaffold_override = {"starters": True}                  # the teacher may turn one on
+    assert f.scaffolds() == {"starters": True}
+
+
+def test_the_ai_gateway_rephrases_only_with_the_groups_facts():
+    from lab.llm import Gateway
+    from lab.tutor import Tutor
+    from test_stage3 import Fake
+    f, c = _flow()
+    fake = Fake({"text": "מה אתם רואים בגרף?", "chips": []})
+    f.tutor = Tutor(Gateway(call=fake))
+    _to_hypotheses(f, c)
+    assert f.rec["mentor"]["source"] == "llm"
+    sent = fake.prompts[-1]
+    assert "בסיס" in sent and f.ex["key"]["conclusion"][:15] not in sent      # facts from the table, never the key

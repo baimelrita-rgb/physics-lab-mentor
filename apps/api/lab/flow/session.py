@@ -17,6 +17,7 @@ import time
 import uuid
 from typing import Callable
 
+from ..ai_provider import ANSWER_REQUEST
 from .. import brains, measure, tests_plan, wellbeing
 from ..expr import evaluate  # noqa: F401  (templates use plain slots; expressions stay in the model)
 from ..hypotheses import normalize
@@ -46,10 +47,13 @@ class FlowSession:
     def __init__(self, exercise_id: str, *, label: str = "עמדה", lesson_id: str | None = None,
                  clock: Callable[[], float] = time.time, recordings: dict | None = None, speed: float = 1.0,
                  level: str = "", simple: bool = False, modules: list[str] | None = None,
-                 docs: dict | None = None):
+                 docs: dict | None = None, hint_quota: int = 3, first_exercise: bool = True,
+                 scaffold_override: dict | None = None):
         """docs: in-memory content {exercise, archetype?, scenario?, station?}, for a proposal of the
         generator and the simulated student; a session of a lesson always reads the content files."""
         self._docs = docs or {}
+        self.hint_quota, self.first_exercise = hint_quota, first_exercise
+        self.scaffold_override = dict(scaffold_override or {})
         self.id = uuid.uuid4().hex[:12]
         self.exercise_id, self.label, self.lesson_id = exercise_id, label, lesson_id
         self.clock, self.level, self.simple, self.modules = clock, level, simple, list(modules or [])
@@ -128,17 +132,45 @@ class FlowSession:
         """The mentor's message: a trigger text of the archetype, or the phase prompt. Templates are
         filled from the run and the exercise ({window_s}, …)."""
         t = (self.archetype.get("triggers") or {}).get(trigger or "", {})
-        raw = text or t.get("text") or self.phase_cfg(self.phase).get("prompt", "")
-        values = {"window_s": f"{self.window_s:g}", **{k: str(v) for k, v in slots.items()}}
-        msg = re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), raw)
+        msg = self._fill(text or t.get("text") or self.phase_cfg(self.phase).get("prompt", ""), **slots)
         if trigger:
             self._action_said = msg        # a trigger's question stays when the same action enters a new phase
         elif getattr(self, "_action_said", None) and msg:
             msg = f"{self._action_said} {msg}"
             self._action_said = None
+        msg, source = self._phrase(t.get("move", "probe"), msg)
         self.rec["mentor"] = {"text": msg, "trigger": trigger, "move": t.get("move", "probe"),
-                              **brains.explain(t.get("move", "probe"))}
-        self._log("mentor.said", by="mentor", origin="mentor", trigger=trigger, text=msg)
+                              **brains.explain(t.get("move", "probe"), source, getattr(getattr(self, "tutor", None), "gw", None)
+                                               and self.tutor.gw.provider_name or "")}
+        self._log("mentor.said", by="mentor", origin="mentor", trigger=trigger, text=msg, source=source)
+
+    def _fill(self, raw: str, **slots) -> str:
+        values = {"window_s": f"{self.window_s:g}", **{k: str(v) for k, v in slots.items()}}
+        return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), raw)
+
+    def _facts(self) -> list[str]:
+        """What the model may use: the group's own saved measurements, nothing else (docs/21, section 10.2)."""
+        out = []
+        for w in self.rec["windows"]:
+            for ch, stat in (w.get("channels") or {}).items():
+                if isinstance(stat.get("mean"), (int, float)):
+                    out.append(f"{self.row_label(w['role'])}: {measure.channel_meta(self.station, ch)['name']} = "
+                               f"{measure.fmt(self.station, ch, stat['mean'])}")
+        return out
+
+    def _phrase(self, move: str, approved: str) -> tuple[str, str]:
+        """With an AI key, the gateway rephrases the approved text for the lesson's level; the validator of
+        the gateway checks numbers and leak words, and any failure keeps the approved text."""
+        tutor = getattr(self, "tutor", None)
+        if not approved or tutor is None or not tutor.live:
+            return approved, "static"
+        pack = brains.for_level(self.level, [])
+        leaks = list(brains.knowledge()["hypotheses"].get((self.ex.get("key") or {}).get("cause", ""), {}).get("leak_terms", []))
+        out, _fails = tutor.gw.phrase(move=move, state=self.phase, approved=approved, facts=self._facts(), student_text="",
+                                      forbidden=leaks, misconceptions=[], max_sentences=int(pack["style"].get("max_sentences", 2)),
+                                      audience={"level": pack["level"]["label"], **pack["style"]},
+                                      station=brains.describe_station(self.station["id"]))
+        return (out["text"].strip(), "llm") if out else (approved, "static")
 
     # ---------------------------------------------------------------- phases
     def _enter(self, key: str):
@@ -178,7 +210,8 @@ class FlowSession:
         fn = {"task": self.do_task, "capture": self.do_capture, "predict": self.do_predict,
               "hypotheses": self.do_hypotheses, "plan": self.do_plan, "confirm": self.do_confirm,
               "conclude": self.do_conclude, "transfer": self.do_transfer, "loop": self.do_loop,
-              "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem}.get(name)
+              "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem,
+              "hint": self.do_hint, "ask": self.do_ask}.get(name)
         if fn is None:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
         self._action_said = None
@@ -423,6 +456,85 @@ class FlowSession:
             self.engine.hold()
         self._log("problem", kind=kind, text=text)
 
+    # ---------------------------------------------------------------- mentor: hints, questions, scaffolds
+    HINT_GAP_S = 45
+
+    def hints_used(self) -> int:
+        return sum(1 for e in self.rec["log"] if e["type"] == "hint")
+
+    def hint_wait(self) -> int:
+        last = max((e["at"] for e in self.rec["log"] if e["type"] == "hint"), default=None)
+        return 0 if last is None else max(0, int(self.HINT_GAP_S - (self.clock() - last)))
+
+    def do_hint(self, d: dict):
+        """The archetype's hints, in order (docs/21, section 10.2): the quota and the 45 s gap of round 3."""
+        hints = list(self.archetype.get("hints") or [])
+        n = self.hints_used()
+        if n >= min(self.hint_quota, len(hints)):
+            raise FlowError(["נגמרו הרמזים. אפשר לקרוא למורה"])
+        if self.hint_wait():
+            raise FlowError([f"הרמז הבא בעוד {self.hint_wait()} שניות. נסו בינתיים בעצמכם"])
+        text = self._fill(hints[n])
+        self._log("hint", by="mentor", origin="mentor", level=n + 1, text=text)
+        self.rec["mentor"] = {"text": text, "trigger": "hint", "move": "hint", **brains.explain("hint")}
+
+    def _dict_state(self) -> str:
+        return {"baseline": "EVIDENCE", "change": "EVIDENCE", "verify": "EVIDENCE", "hypothesize": "REASON",
+                "test": "REASON"}.get(self.phase, "PREDICT")
+
+    def do_ask(self, d: dict):
+        """A free question. Safety first, then the dictionary layer, then the phase's approved prompt.
+        (With an AI key the gateway may rephrase the approved text; the answer never comes from it.)"""
+        from .. import dictionary
+        text = " ".join(str(d.get("text", "")).split())[:300]
+        if not text:
+            raise FlowError(["כתבו שאלה"])
+        kind = wellbeing.scan(text, self.station["id"])
+        leaks = list(brains.knowledge()["hypotheses"].get((self.ex.get("key") or {}).get("cause", ""), {}).get("leak_terms", []))
+        if kind:
+            self._log("wellbeing", kind=kind, text=text)
+            answer, move = wellbeing.reply(kind), kind
+        elif any(w in text.lower() for w in ANSWER_REQUEST):
+            # a request for the answer gets the next hint (quota and gap as on the button), never the answer
+            try:
+                self.do_hint({})
+                answer = self.rec["mentor"]["text"]
+            except FlowError as e:
+                answer = f"{brains.explain('answer_request')['why']} {e.reasons[0]}"
+            move = "answer_request"
+        else:
+            r = dictionary.reply(text, self._dict_state(), leaks)
+            answer, move = (r["text"], r["intent"]) if r else (self._fill(self.phase_cfg(self.phase).get("prompt", "")), "probe")
+        self.rec.setdefault("chat", []).append({"q": text, "a": answer, "move": move, "t_run": self.engine.now()})
+        self.rec["chat"] = self.rec["chat"][-6:]
+        self._log("ask", text=text, move=move)
+        self._log("mentor.said", by="mentor", origin="mentor", trigger="ask", text=answer)
+        self.rec["mentor"] = {"text": answer, "trigger": "ask", "move": move, **brains.explain(move if move in ("definition", "confusion", "answer_request") else "probe")}
+
+    def scaffolds(self) -> dict:
+        """Faded scaffolding (docs/24, choice 1): by the lesson's level from the archetype, then by history
+        ("first_exercise": only while the group has not yet finished an exercise), then the teacher's override."""
+        prof = dict(((self.archetype.get("scaffolds") or {}).get(self.level or brains.level(None)["id"]) or {}))
+        out = {}
+        for k, v in prof.items():
+            out[k] = bool(self.first_exercise) if v == "first_exercise" else bool(v)
+        out.update({k: bool(v) for k, v in self.scaffold_override.items()})
+        return out
+
+    def scaffold_data(self) -> dict:
+        """What the active scaffolds show: a stable window, an idea bank, sentence starters, a prefilled range."""
+        sc, data = self.scaffolds(), {}
+        if sc.get("hypothesis_bank"):
+            hyps = brains.knowledge()["hypotheses"]
+            data["hypothesis_bank"] = [hyps[c]["label"] for c in (self.ex.get("hypotheses") or {}).get("codes", []) if c in hyps]
+        if sc.get("starters"):
+            data["starters"] = {"hypothesize": ["ייתכן ש…", "אם זה נכון, בגרף של … נראה ש…"],
+                                "conclude": ["כש… השתנה מ… ל…, …", "כשהחזרנו את …, …", "לכן …"]}
+        if sc.get("prefill_range"):
+            data["prefill_range"] = {r: float(measure.sensor(self.station, chs[0]).get("stable_band") or 0) * 2
+                                     for r, chs in self.station.get("roles", {}).items() if chs}
+        return data
+
     # ---------------------------------------------------------------- views
     def role_name(self, role: str) -> str:
         return (self.station.get("role_names") or {}).get(role, role)
@@ -510,6 +622,10 @@ class FlowSession:
             "needs": self.needs(), "mentor": self.rec["mentor"],
             "now": round(now, 3), "holding": self.engine.holding,
             "hand": self.rec.get("hand"), "problem": self.rec.get("problem"),
+            "hints": {"used": self.hints_used(), "left": max(0, min(self.hint_quota, len(self.archetype.get("hints") or [])) - self.hints_used()),
+                      "wait": self.hint_wait()},
+            "chat": self.rec.get("chat", [])[-3:],
+            "scaffolds": {**self.scaffolds(), "data": self.scaffold_data()},
             "stable": measure.stable_now(self.station, pts, self.capture_channels(), now, self.window_s, self.change_times()) if self.rec["signals"] else None,
             "signals": {"available": self._channels_view(), "chosen": self.rec["signals"]},
             "series": series, "events": self.engine.events("student"),
@@ -543,7 +659,8 @@ class FlowSession:
         return {"kind": "flow", "id": self.id, "exercise_id": self.exercise_id, "label": self.label,
                 "lesson_id": self.lesson_id, "token": self.token, "tenant_id": self.tenant_id, "members": self.members,
                 "level": self.level, "simple": self.simple, "modules": self.modules, "created": self.created,
-                "alias": self.alias, "phase": self.phase, "rec": self.rec, "engine": self.engine.state()}
+                "alias": self.alias, "phase": self.phase, "rec": self.rec, "engine": self.engine.state(),
+                "hint_quota": self.hint_quota, "first_exercise": self.first_exercise, "scaffold_override": self.scaffold_override}
 
     @classmethod
     def from_doc(cls, d: dict, recordings: dict, clock: Callable[[], float] = time.time) -> "FlowSession":
@@ -552,6 +669,9 @@ class FlowSession:
         for k in ("id", "exercise_id", "label", "lesson_id", "token", "tenant_id", "members", "level", "simple",
                   "modules", "created", "alias", "phase", "rec"):
             setattr(f, k, d.get(k))
+        f._docs = {}
+        f.hint_quota, f.first_exercise = d.get("hint_quota", 3), d.get("first_exercise", True)
+        f.scaffold_override = d.get("scaffold_override") or {}
         f.ex = loader.exercise(f.exercise_id)
         f.archetype = loader.archetype(f.ex["archetype"])
         f.station = brains.station(f.ex["station"])

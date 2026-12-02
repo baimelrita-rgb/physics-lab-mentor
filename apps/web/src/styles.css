@@ -1115,3 +1115,6 @@ a.secondary.link-btn { color: var(--text); }
 .gen2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .gen2-grid p { margin: 4px 0; }
 .gen2-report { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; } .gen2-report .ok { color: var(--ok); } .gen2-report .bad { color: var(--stop); font-weight: 600; }
 @media (max-width: 900px) { .gen2-grid { grid-template-columns: 1fr; } }
+.wb-ask { display: flex; flex-direction: column; gap: 6px; } .wb-ask-in { flex: 1; font-size: 15px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.wb-chat { display: flex; flex-direction: column; gap: 4px; font-size: 14px; } .wb-chat p { margin: 0; }
+.wb-bank { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }

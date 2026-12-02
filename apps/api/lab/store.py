@@ -106,6 +106,7 @@ class Store:
                     f = FlowSession.from_doc(d, recordings)
                 except (KeyError, ValueError):
                     continue                        # its exercise left the content: keep the row, skip the run
+                f.tutor = tutor
                 self.flows[f.id] = f
                 continue
             rec = resolve(recordings, d.pop("recording_name"))
