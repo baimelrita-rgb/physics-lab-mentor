@@ -257,3 +257,14 @@ def test_lesson_join_and_actions_through_the_api():
     tv = t.get(f"/api/teacher/flows/{fid}").json()
     assert tv["key"]["cause"] and tv["abilities"] and any(e["type"] == "task.signals" for e in tv["log"])
     assert t.post(f"/api/teacher/flows/{fid}/trigger", json={"event_id": "EV-NONE"}).status_code == 409
+
+
+def test_help_in_every_phase():
+    f, c = _flow()
+    f.act("hand", {"raised": True, "reason": "לא מבינים מה לבחור"})
+    assert f.student_view()["hand"]["raised"] and f.phase == "task"
+    f.act("task", {"signals": ["output_frequency", "line_current"], "reason": "x"})
+    c.t += 5
+    f.act("problem", {"kind": "danger", "text": "ריח של שרוף"})
+    assert f.engine.holding and f.student_view()["problem"]["kind"] == "danger"
+    assert any(e["type"] == "problem" for e in f.rec["log"])

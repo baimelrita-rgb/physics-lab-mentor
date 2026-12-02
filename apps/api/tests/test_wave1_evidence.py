@@ -99,7 +99,7 @@ def test_wrong_hypothesis_is_not_a_closed_loop(recs):
     msgs = [_reason(s, "המהירות ירדה כי התדר ירד", ids)["message"] for _ in range(3)]
     assert "שנו השערה" not in msgs[0]
     assert "שנו השערה" in msgs[1] and "בשניות" not in msgs[1]
-    assert "שנו השערה" in msgs[2] and "תדר יציאה בשניות 0–10" in msgs[2]
+    assert "שנו השערה" in msgs[2] and "תדר בפועל בשניות 0–10" in msgs[2]
     for m in msgs:
         assert not any(t in m for t in s.key["leak_terms"])
 

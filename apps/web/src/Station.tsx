@@ -127,7 +127,7 @@ function ScreenFrame({ kicker, title, lead, children, items, go, goLabel, error,
 
 /** Reads a text aloud with the browser's Hebrew voice (simple display). Nothing is sent anywhere. */
 /** Round 3 (docs/18): read-aloud on every screen, with a playing state and a stop button. */
-function ReadAloud({ text }: { text: string }) {
+export function ReadAloud({ text }: { text: string }) {
   const [on, setOn] = useState(false);
   useEffect(() => () => { if (on) window.speechSynthesis?.cancel(); }, [on]);
   if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return null;

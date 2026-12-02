@@ -94,6 +94,14 @@ class FlowSession:
     def step_config(self, step_type: str, key: str | None = None) -> dict:
         return next((s.get("config") or {} for s in self.phase_cfg(key or self.phase).get("steps", []) if s["type"] == step_type), {})
 
+    def row_label(self, role: str) -> str:
+        """How a saved measurement is called on the tablet (the capture step's label in the archetype)."""
+        for p in PHASES:
+            for st in self.phase_cfg(p).get("steps", []):
+                if st["type"] == "capture" and (st.get("config") or {}).get("role") == role:
+                    return (st.get("config") or {}).get("label") or self.phase_cfg(p).get("title", role)
+        return role
+
     def required_signals(self) -> list[str]:
         return list((self.ex.get("signals") or {}).get("required", []))
 
@@ -119,6 +127,11 @@ class FlowSession:
         raw = text or t.get("text") or self.phase_cfg(self.phase).get("prompt", "")
         values = {"window_s": f"{self.window_s:g}", **{k: str(v) for k, v in slots.items()}}
         msg = re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), raw)
+        if trigger:
+            self._action_said = msg        # a trigger's question stays when the same action enters a new phase
+        elif getattr(self, "_action_said", None) and msg:
+            msg = f"{self._action_said} {msg}"
+            self._action_said = None
         self.rec["mentor"] = {"text": msg, "trigger": trigger, "move": t.get("move", "probe"),
                               **brains.explain(t.get("move", "probe"))}
         self._log("mentor.said", by="mentor", origin="mentor", trigger=trigger, text=msg)
@@ -161,11 +174,13 @@ class FlowSession:
         fn = {"task": self.do_task, "capture": self.do_capture, "predict": self.do_predict,
               "hypotheses": self.do_hypotheses, "plan": self.do_plan, "confirm": self.do_confirm,
               "conclude": self.do_conclude, "transfer": self.do_transfer, "loop": self.do_loop,
-              "end_open": self.do_end_open}.get(name)
+              "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem}.get(name)
         if fn is None:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
+        self._action_said = None
         fn(data or {})
         self._advance()
+        self._action_said = None
 
     def do_task(self, d: dict):
         self._require("choose_signals")
@@ -365,6 +380,24 @@ class FlowSession:
         self.engine.hold()
         self._log("flow.ended_open", missing=missing)
 
+    def do_hand(self, d: dict):
+        """'We need the teacher' (any phase). The teacher screen shows it until the teacher answers."""
+        raised = bool(d.get("raised", True))
+        reason = " ".join(str(d.get("reason", "")).split())[:200]
+        self._scan(reason)
+        self.rec["hand"] = {"raised": raised, "reason": reason, "at": self.clock()} if raised else None
+        self._log("hand", raised=raised, reason=reason)
+
+    def do_problem(self, d: dict):
+        """'A problem at the station' (any phase). Danger holds the run until the teacher releases it."""
+        kind = d.get("kind") if d.get("kind") in ("danger", "tablet", "other") else "other"
+        text = " ".join(str(d.get("text", "")).split())[:300]
+        self._scan(text)
+        self.rec["problem"] = {"kind": kind, "text": text, "at": self.clock()}
+        if kind == "danger":
+            self.engine.hold()
+        self._log("problem", kind=kind, text=text)
+
     # ---------------------------------------------------------------- views
     def role_name(self, role: str) -> str:
         return (self.station.get("role_names") or {}).get(role, role)
@@ -433,6 +466,10 @@ class FlowSession:
             else:
                 objs.append(Snapshot(r["t"], r["values"], r.get("label", "")))
         table_channels = [c for c in shown if measure.channel_meta(self.station, c).get("kind") == "continuous"]
+        table = measure.table(self.station, objs, table_channels) if objs else []
+        for row, obj in zip(table, rows):
+            row["role"] = obj.get("role") or obj.get("label", "")
+            row["label"] = self.row_label(row["role"])
         plan = self.rec["plans"][-1] if self.rec["plans"] else None
         phases = self.active_phases()
         return {
@@ -444,14 +481,19 @@ class FlowSession:
                         "state": "done" if (self.rec["ended"] or phases.index(p) < phases.index(self.phase)) else "current" if p == self.phase else "todo"}
                        for p in phases],
             "phase": self.phase, "steps": self.step_types(), "ended": self.rec["ended"],
+            "capture": self.step_config("capture") if "capture" in self.step_types() else None,
             "needs": self.needs(), "mentor": self.rec["mentor"],
             "now": round(now, 3), "holding": self.engine.holding,
+            "hand": self.rec.get("hand"), "problem": self.rec.get("problem"),
             "stable": measure.stable_now(self.station, pts, self.capture_channels(), now, self.window_s, self.change_times()) if self.rec["signals"] else None,
             "signals": {"available": self._channels_view(), "chosen": self.rec["signals"]},
             "series": series, "events": self.engine.events("student"),
             "records": {
-                "table": measure.table(self.station, objs, table_channels) if objs else [],
+                "table": table,
+                "table_channels": [{"key": c, "name": measure.channel_meta(self.station, c)["name"],
+                                    "unit": measure.channel_meta(self.station, c)["unit"]} for c in table_channels],
                 "refused": [{"role": r["role"], "t0": r["t0"], "t1": r["t1"], "reasons": r["reasons"]} for r in self.rec["refused"][-3:]],
+                "windows": [{"role": w["role"], "label": self.row_label(w["role"]), "t0": w["t0"], "t1": w["t1"]} for w in self.rec["windows"]],
                 "predictions": self.rec["predictions"],
                 "hypotheses": self.rec["hypotheses"][-1] if self.rec["hypotheses"] else None,
                 "plan": None if not plan else {k: plan[k] for k in ("action", "changes", "hold", "prediction", "change_mind", "card", "confirmed")},

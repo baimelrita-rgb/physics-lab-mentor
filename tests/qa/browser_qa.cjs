@@ -140,7 +140,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
     await toObserve(s);
     const stop = (await sessionOf(s)).visible_t;
     await pickHypothesis(s, 'מומנט העומס השתנה');
-    await openChannel(s, 'תדר יציאה', 'לא ישתנה');
+    await openChannel(s, 'תדר בפועל', 'לא ישתנה');
     await s.tap('.s2-save-btn.before'); await s.waitForTimeout(250); await s.tap('.s2-save-btn.after'); await s.waitForTimeout(250);
     await openChannel(s, 'מומנט', 'יעלה');
     await s.tap('.s2-save-btn.after'); await s.waitForTimeout(250);
@@ -229,7 +229,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 
   await step('N-02', 'נימוק נשלח כשהרשת נופלת', async () => {
     if (await g.locator('.s2-hyps').count()) await pickHypothesis(g, 'מומנט העומס השתנה');
-    await openChannel(g, 'תדר יציאה', 'לא ישתנה');
+    await openChannel(g, 'תדר בפועל', 'לא ישתנה');
     await g.tap('.s2-save-btn.before'); await g.waitForTimeout(250); await g.tap('.s2-save-btn.after'); await g.waitForTimeout(250);
     await g.screenshot({ path: `${SHOTS}/${TAG}-n02.png` });
     await g.click('.s2-go');

@@ -28,7 +28,7 @@ def with_tutor(recs, *outs, hyp="H-LOAD"):
 
 
 # ---------- validator ----------
-ALLOWED = "קריאה ששמרתם: תדר יציאה בשנייה 20 = 50 Hz"
+ALLOWED = "קריאה ששמרתם: תדר בפועל בשנייה 20 = 50 Hz"
 
 
 def test_validator_accepts_good_text():

@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type ExerciseItem } from "./api";
 import { Station } from "./Station";
+import { Workbench } from "./workbench/Workbench";
 import { Monitor, MonitorList } from "./Monitor";
 import { TeacherHeader, TeacherHome, TeacherLive, TeacherLogin } from "./Teacher";
 import { LessonPrep } from "./Prep";
@@ -18,10 +19,16 @@ import "./styles.css";
 //   /teacher            open a lesson        /teacher/<lesson id>  live lesson
 //   /join               station join screen (S0)
 //   /station/<id>       student screen       /demo  exercise picker without a lesson
+/** A recording exercise opens the station screen; an inquiry exercise opens the workbench (docs/22). */
+function stationPath(s: { id: string; kind?: string }): string {
+  return s.kind === "flow" ? `/flow/${s.id}` : `/station/${s.id}`;
+}
+
 function App() {
   const path = location.pathname;
   let m;
   if ((m = path.match(/^\/station\/(\w+)/))) return <Station id={m[1]} />;
+  if ((m = path.match(/^\/flow\/(\w+)/))) return <Workbench id={m[1]} />;      // inquiry exercises (docs/22)
   if (path.startsWith("/teacher/login")) return <TeacherLogin />;
   if (path.startsWith("/teacher/prep")) return <LessonPrep />;
   if (path.startsWith("/teacher/class")) return <ClassView />;
@@ -75,7 +82,7 @@ function Join() {
     : !label.trim() ? "כתבו שם לקבוצה."
     : roster.length > 0 && !members.length ? "סמנו לפחות שם אחד של מי שבקבוצה." : null;
   const go = async (resume = false) => {
-    try { const s = await api.join(code, label, members, resume); location.href = `/station/${s.id}`; }
+    try { const s = await api.join(code, label, members, resume); location.href = stationPath(s); }
     catch (e) {
       if (e instanceof ApiError && e.detail?.code === "GROUP_EXISTS") { setAgain({ label: e.detail.label, stage: e.detail.stage }); return; }
       setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה."
@@ -109,7 +116,7 @@ function Join() {
           )}
           <button className="primary big" disabled={!!missing} onClick={() => go()}>הצטרפו</button>
           {missing && <div className="muted sm join-missing" role="status">{missing}</div>}
-          {last && <a className="secondary auto join-back" href={`/station/${last}`}>← חזרה לעמדה שלי</a>}
+          {last && <a className="secondary auto join-back" href={last.startsWith("/") ? last : `/station/${last}`}>← חזרה לעמדה שלי</a>}
           {again && (
             <div className="note warn rejoin" role="alert">
               <b>נראה שכבר התחלתם.</b>
@@ -132,7 +139,7 @@ function Picker() {
   useEffect(() => { api.exercises().then(setItems); }, []);
   const [err, setErr] = useState<string | null>(null);
   const start = async (id: string) => {
-    try { const s = await api.create(id); location.href = `/station/${s.id}`; }
+    try { const s = await api.create(id); location.href = stationPath(s); }
     catch { setErr("תרגול בלי שיעור פתוח רק למורה מחוברת או במצב הדגמה. תלמידים מצטרפים עם קוד שיעור."); }
   };
   return (

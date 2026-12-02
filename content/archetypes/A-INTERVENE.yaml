@@ -20,14 +20,14 @@ phases:
     title: מדידת בסיס
     clock: run
     prompt: "שמרו מדידת בסיס: סמנו בגרף חלון של {window_s} שניות אחרי שמתחת לגרף כתוב ״חלון יציב״. אחר כך כתבו מה אתם מצפים שיקרה."
-    steps: [{type: capture, config: {kind: window, role: baseline}}, {type: predict}]
+    steps: [{type: capture, config: {kind: window, role: baseline, label: בסיס}}, {type: predict}]
     advance_when: {all: [{saved: baseline, stable: true}, {has: prediction}]}
   change:
     active: true
     title: זיהוי שינוי
     clock: run
     prompt: "המשיכו לעקוב אחרי הגרפים וביומן האירועים. כשמשהו משתנה, חכו לחלון יציב ושמרו נקודת השוואה."
-    steps: [{type: await_change}, {type: capture, config: {kind: window, role: change}}]
+    steps: [{type: await_change}, {type: capture, config: {kind: window, role: change, label: אחרי השינוי}}]
     advance_when: {saved: change, stable: true}
   hypothesize:
     active: true
@@ -48,7 +48,7 @@ phases:
     title: אימות
     clock: run
     prompt: "הבדיקה בוצעה. חכו לחלון יציב ושמרו מדידת אימות."
-    steps: [{type: capture, config: {kind: window, role: verify}}, {type: verify}]
+    steps: [{type: capture, config: {kind: window, role: verify, label: אימות}}, {type: verify}]
     advance_when: {verdict: matches}
   conclude:
     active: true

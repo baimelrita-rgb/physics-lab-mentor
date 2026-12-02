@@ -87,6 +87,7 @@ def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, member
     """An inquiry session on the flow skeleton (docs/21, section 6)."""
     from .flow import FlowSession
     f = FlowSession(exercise_id, label=label, lesson_id=lesson.id if lesson else None, recordings=RECORDINGS,
+                    speed=float(os.environ.get("FLOW_SPEED", "1")),      # 1 in class; faster only for demos and tests
                     level=getattr(lesson, "level", "") if lesson else "", simple=bool(lesson and lesson.simple_view))
     f.token = new_token()
     f.tenant_id = lesson.tenant_id if lesson else content.current_tenant()
@@ -664,7 +665,20 @@ def teacher_exercises(user: str = Depends(require_teacher)):
              "status": v["status"], "available": resolve(RECORDINGS, v["recording"]) is not None,
              "goal": v["goal"], **{f"meta_{m}": (v.get("meta") or {}).get(m, "") for m in ("minutes", "grades", "prior")},
              "levels_ok": brains.levels_for_cards(v.get("cards", []))}
-            for k, v in exs.items()]
+            for k, v in exs.items()] + _inquiry_exercises()
+
+
+def _inquiry_exercises() -> list[dict]:
+    """Exercises of the flow skeleton (docs/21), listed with the recording exercises in the lesson wizard."""
+    from .flow import archetype, exercises as flow_exercises
+    out = []
+    for k, x in flow_exercises().items():
+        a = archetype(x["archetype"])
+        out.append({"id": k, "number": x["title"].split("·")[0].strip(), "title": x["title"], "subtitle": a["title"],
+                    "status": x.get("status", "draft"), "available": True, "goal": (x.get("texts") or {}).get("task", ""),
+                    "meta_minutes": 55, "meta_grades": "", "meta_prior": "", "levels_ok": brains.level_ids(),
+                    "kind": "inquiry", "source": x["source"]["kind"]})
+    return out
 
 
 @app.get("/api/teacher/levels")
