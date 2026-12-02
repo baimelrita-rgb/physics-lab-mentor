@@ -8,3 +8,6 @@ tools/tutorial/out/
 deploy/.env
 deploy/backups/
 tests/qa/out/
+
+# exercise generator v2: proposals before a teacher adds them to the library
+content/proposals/

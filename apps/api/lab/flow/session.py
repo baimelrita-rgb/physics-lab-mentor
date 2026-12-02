@@ -45,15 +45,19 @@ class FlowSession:
 
     def __init__(self, exercise_id: str, *, label: str = "עמדה", lesson_id: str | None = None,
                  clock: Callable[[], float] = time.time, recordings: dict | None = None, speed: float = 1.0,
-                 level: str = "", simple: bool = False, modules: list[str] | None = None):
+                 level: str = "", simple: bool = False, modules: list[str] | None = None,
+                 docs: dict | None = None):
+        """docs: in-memory content {exercise, archetype?, scenario?, station?}, for a proposal of the
+        generator and the simulated student; a session of a lesson always reads the content files."""
+        self._docs = docs or {}
         self.id = uuid.uuid4().hex[:12]
         self.exercise_id, self.label, self.lesson_id = exercise_id, label, lesson_id
         self.clock, self.level, self.simple, self.modules = clock, level, simple, list(modules or [])
         self.token, self.tenant_id, self.members = "", "default", []
         self.created = clock()
-        self.ex = loader.exercise(exercise_id)
-        self.archetype = loader.archetype(self.ex["archetype"])
-        self.station = brains.station(self.ex["station"])
+        self.ex = self._docs.get("exercise") or loader.exercise(exercise_id)
+        self.archetype = self._docs.get("archetype") or loader.archetype(self.ex["archetype"])
+        self.station = self._docs.get("station") or brains.station(self.ex["station"])
         self.window_s = float(self.archetype.get("window_s", 5))
         self.alias = f"הרצה {random.choice('אבגדהזחטכלמנסעפקרשת')}־{random.randint(1, 9)}"
         self.rec: dict = {"signals": [], "task_reason": "", "predictions": [], "windows": [], "snapshots": [],
@@ -69,7 +73,7 @@ class FlowSession:
     def _build_engine(self, speed: float) -> RunEngine:
         src = self.ex["source"]
         if src["kind"] == "sim":
-            source = SimSource(self.station, load_scenario(src["scenario"]))
+            source = SimSource(self.station, getattr(self, "_docs", {}).get("scenario") or load_scenario(src["scenario"]))
         elif src["kind"] == "recording":
             from ..ingest import resolve
             rec = resolve(self._recordings, src["run"])
@@ -228,6 +232,9 @@ class FlowSession:
             if t1 > now + 1e-6:
                 raise FlowError(["אי אפשר לסמן חלון בעתיד של ההרצה"])
             w = measure.window(self.station, pts, self.capture_channels(), t0, t1, self.change_times(), self.window_s, role)
+            if "await_change" in self.step_types() and not self._differs_from_baseline(w):
+                w.reasons.append("עוד לא רואים שינוי לעומת מדידת הבסיס. המשיכו לעקוב")
+                w.stable = False
             if role == "verify" and self.rec["runs"] and t0 < self.rec["runs"][-1]["t_run"] - 1e-6:
                 w.reasons.append("החלון מתחיל לפני שהבדיקה בוצעה")
                 w.stable = False
@@ -250,6 +257,24 @@ class FlowSession:
                 raise FlowError(["אין עדיין נתונים בשנייה הזו"])
             self.rec["snapshots"].append({**s.to_dict(), "id": f"s{len(self.rec['snapshots']) + 1}"})
             self._log("capture.saved", role=role, t=s.t, origin="measurement")
+
+    def _differs_from_baseline(self, w) -> bool:
+        """A comparison point must show a change: a level or state that differs, or a value that moved more
+        than twice its stable band (brain 2). Without a baseline there is nothing to compare."""
+        base = self.window_by_role("baseline")
+        if not base:
+            return True
+        for ch, stat in w.channels.items():
+            b = (base["channels"].get(ch) or {}).get("mean")
+            v = stat.mean
+            if isinstance(v, str) or isinstance(b, str):
+                if v != b:
+                    return True
+            elif isinstance(v, (int, float)) and isinstance(b, (int, float)):
+                band = float(measure.sensor(self.station, ch).get("stable_band") or 0.0)
+                if abs(v - b) > 2 * band:
+                    return True
+        return False
 
     def do_hypotheses(self, d: dict):
         self._require("hypothesize")

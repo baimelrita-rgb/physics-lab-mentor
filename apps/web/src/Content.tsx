@@ -1,3 +1,4 @@
+import { InquiryGenerator } from "./workbench/InquiryGenerator";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, authApi, teacherApi, type ContentDoc, type ContentField, type ContentItem, type GeneratorHome, type Me, type Proposal } from "./api";
 import { TeacherHeader } from "./Teacher";
@@ -22,7 +23,8 @@ function ReviewSetting() {
 export function ContentTab() {
   const [list, setList] = useState<ContentItem[]>([]);
   const [cur, setCur] = useState<string | null>(new URLSearchParams(location.search).get("ex"));
-  const [view, setView] = useState<"edit" | "generate">(new URLSearchParams(location.search).get("view") === "generate" ? "generate" : "edit");
+  const initialView = new URLSearchParams(location.search).get("view");
+  const [view, setView] = useState<"edit" | "generate" | "inquiry">(initialView === "generate" ? "generate" : initialView === "inquiry" ? "inquiry" : "edit");
   const loadList = useCallback(() => teacherApi.contentList().then((l) => { setList(l); setCur((c) => c ?? l[0]?.id ?? null); }), []);
   useEffect(() => { loadList(); }, [loadList]);
   return (
@@ -32,9 +34,10 @@ export function ContentTab() {
         <div className="cn-tabs" role="tablist">
           <a role="tab" className={view === "edit" ? "cur" : ""} href="?view=edit" onClick={(e) => { e.preventDefault(); setView("edit"); }}>עריכת תרגילים</a>
           <a role="tab" className={view === "generate" ? "cur" : ""} href="?view=generate" onClick={(e) => { e.preventDefault(); setView("generate"); }}>מחולל תרגילים מהקלטות</a>
+          <a role="tab" className={view === "inquiry" ? "cur" : ""} href="?view=inquiry" onClick={(e) => { e.preventDefault(); setView("inquiry"); }}>מחולל ניסויי חקר</a>
         </div>
       </div>
-      {view === "generate" ? <Generator onAdded={(eid) => { loadList(); setCur(eid); setView("edit"); }} /> :
+      {view === "inquiry" ? <InquiryGenerator /> : view === "generate" ? <Generator onAdded={(eid) => { loadList(); setCur(eid); setView("edit"); }} /> :
       <div className="t-wrap ct-layout">
         <nav className="panel t-section ct-list" aria-label="תרגילים">
           <div className="t-h">תרגילים</div>

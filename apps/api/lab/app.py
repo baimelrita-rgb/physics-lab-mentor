@@ -894,7 +894,7 @@ def generator_add(pid: str, user: str = Depends(require_teacher)):
 
 
 @app.delete("/api/teacher/generator/proposals/{pid}")
-def generator_drop(pid: str, user: str = Depends(require_teacher)):
+def generator2_drop(pid: str, user: str = Depends(require_teacher)):
     _not_substitute(user)
     authoring.drop_proposal(pid)
     return {"ok": True}
@@ -1630,6 +1630,62 @@ def extension_answer(sid: str, body: Extension):
 @app.post("/api/sessions/{sid}/exit")
 def exit_answer(sid: str, body: Text):
     return _run(sid, lambda s: s.submit_exit(body.text))
+
+
+# ---------------------------------------------------------------- exercise generator v2 (docs/23, stage 6)
+
+class GenerateBody(BaseModel):
+    archetype: str
+    station: str
+    control: str | None = None
+    level: str | None = None
+
+
+@app.get("/api/teacher/generator2/options")
+def generator2_options(user: str = Depends(require_teacher)):
+    """What can be generated: archetypes, stations with their controls (brain 2), levels."""
+    from .flow import archetypes
+    return {"archetypes": [{"id": k, "title": a["title"], "question": a["question"]} for k, a in archetypes().items()],
+            "stations": [{"id": k, "title": st["title"], "role_names": st.get("role_names", {}), "controls": [{"key": c, "label": v.get("label", c)}
+                          for c, v in (st.get("controls") or {}).items() if v.get("cause")]} for k, st in brains.stations().items()],
+            "levels": [{"id": l["id"], "label": l["label"]} for l in brains.levels()]}
+
+
+@app.post("/api/teacher/generator2")
+def generator2_new(body: GenerateBody, user: str = Depends(require_teacher)):
+    _not_substitute(user)
+    from . import generator2
+    try:
+        prop = generator2.generate(body.archetype, body.station, body.control, body.level)
+    except (generator2.GeneratorError, KeyError) as e:
+        raise HTTPException(422, str(e))
+    generator2.save(prop)
+    return prop
+
+
+@app.get("/api/teacher/generator2/proposals")
+def generator2_list(user: str = Depends(require_teacher)):
+    from . import generator2
+    return generator2.proposals()
+
+
+@app.post("/api/teacher/generator2/{pid}/accept")
+def generator2_accept(pid: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
+    from . import generator2
+    try:
+        xid = generator2.accept(pid)
+    except generator2.GeneratorError as e:
+        raise HTTPException(409, str(e))
+    return {"exercise_id": xid}
+
+
+@app.delete("/api/teacher/generator2/{pid}")
+def generator2_drop(pid: str, user: str = Depends(require_teacher)):
+    _not_substitute(user)
+    from . import generator2
+    generator2.drop(pid)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- teacher side of inquiry flows (stage 4; full in stage 8)

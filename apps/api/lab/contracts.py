@@ -68,7 +68,7 @@ def station_schema() -> dict:
                                "kind": {"enum": ["continuous", "step", "categorical"]},
                                "instance": _STR, "value_kind": {"enum": ["rms", "peak", "mean", "instant"]}}}},
             "controls": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel"], "properties": {
-                "channel": _STR, "label": _STR, "unit": {"type": "string"}, "kind": {"enum": ["continuous", "level"]},
+                "channel": _STR, "label": _STR, "unit": {"type": "string"}, "kind": {"enum": ["continuous", "level"]}, "cause": _STR, "gender": {"enum": ["m", "f", "mpl", "fpl"]},
                 "range": {"type": "array", "items": _NUM, "minItems": 2, "maxItems": 2}, "step": _NUM, "values": _STRS}}},
             "states": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel", "values"]}},
             "model": {"type": "object", "required": ["kind"], "properties": {
@@ -118,6 +118,7 @@ def archetype_schema() -> dict:
             "hints": {"type": "array", "items": _STR, "maxItems": 3},
             "transfer": {"type": "object", "properties": {"question": _STR, "concepts": _STRS}},
             "scaffolds": {"type": "object", "additionalProperties": {"type": "object"}},
+            "generator": {"type": "object", "properties": {"title": _STR, "task": _STR, "conclusion": _STR}},
             "loops": {"type": "object"},
         },
     }
@@ -184,8 +185,13 @@ def _load_dir(kind: str) -> dict[str, tuple[Path, dict]]:
 
 def check_content() -> list[str]:
     """Schema and cross-reference checks of all structured content. Empty list = consistent."""
+    return check_docs({k: _load_dir(k) for k in DIRS})
+
+
+def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
+    """The same checks on content given in memory ({kind: {id: (path, doc)}}): the generator checks a
+    proposal together with everything that is already in the library."""
     out: list[str] = []
-    loaded = {k: _load_dir(k) for k in DIRS}
     for kind, items in loaded.items():
         for i, (p, doc) in items.items():
             out += [f"{kind} {i} ({p.name}): {m}" for m in validate(kind, doc)]

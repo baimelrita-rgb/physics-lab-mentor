@@ -117,10 +117,11 @@ extra_channels:
   - {key: ref_i_w_rms_a, name: מודד עצמאי · זרם קו W, unit: A, source: reference, kind: continuous, instance: W, value_kind: rms}
 
 # What a test may change (action set_control), within the envelope (content/envelope.yaml).
+# cause: the hypothesis of brain 1 that a change of this control is (the generator and the simulated group).
 # Load levels are the brake settings calibrated from the station's recordings (model.table).
 controls:
-  frequency: {channel: f_set_hz, label: התדר המבוקש, unit: Hz, kind: continuous, range: [10, 50], step: 0.5}
-  load: {channel: load_cmd, label: דרגת העומס, kind: level, values: [L1, L2]}
+  frequency: {channel: f_set_hz, label: התדר המבוקש, unit: Hz, kind: continuous, range: [10, 50], step: 0.5, cause: H-CMD}
+  load: {channel: load_cmd, label: דרגת העומס, kind: level, values: [L1, L2], cause: H-LOAD, gender: f}
 
 # Discrete states, and what entering a state does to roles.
 states:

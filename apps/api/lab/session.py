@@ -47,7 +47,16 @@ PHASE_OF_STATE = {"THEORY": 1, "PREDICT": 2, "OBSERVE": 2, "HYPOTHESIZE": 2, "EV
 
 
 def exercise_number(exercise_id: str) -> str:
-    return f"תרגיל {int(exercise_id.split('-')[-1])}"
+    """How an exercise is named in lists: "תרגיל 3" for the numbered recording exercises; for any other
+    exercise (an inquiry exercise, a generated one) the first part of its title."""
+    tail = exercise_id.split("-")[-1]
+    if tail.isdigit():
+        return f"תרגיל {int(tail)}"
+    try:
+        from .flow import exercise
+        return exercise(exercise_id)["title"].split("·")[0].strip()
+    except KeyError:
+        return exercise_id
 
 
 def _sketch_direction(pts: list, stop_s: float) -> str:

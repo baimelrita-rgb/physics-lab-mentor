@@ -14,7 +14,8 @@ SCENARIOS = Path(__file__).resolve().parents[4] / "content" / "brains" / "scenar
 
 
 def scenario(scenario_id: str) -> dict:
-    p = SCENARIOS / f"{scenario_id}.yaml"
+    from .. import contracts
+    p = contracts.DIRS["scenario"] / f"{scenario_id}.yaml"          # the one place content lives
     if not p.exists():
         raise KeyError(scenario_id)
     return yaml.safe_load(p.read_text(encoding="utf-8"))

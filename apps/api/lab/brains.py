@@ -322,11 +322,32 @@ def check_label(rid: str, label: dict, recordings: dict) -> list[str]:
     return out
 
 
+def solvability(recordings: dict | None = None) -> list[str]:
+    """A simulated group must finish every inquiry exercise; with a control as the cause, a group that tests
+    the wrong explanation must not get a match (the test discriminates). Recording exercises need their file."""
+    from .flow import exercises as flow_exercises
+    from .flow.student_sim import solve
+    out = []
+    for xid, ex in flow_exercises().items():
+        if ex["source"]["kind"] == "recording" and not recordings:
+            continue
+        r = solve(ex, recordings=recordings)
+        if r["ended"] != "done":
+            out.append(f"exercise {xid}: a simulated group does not finish ({r['phase']}: {'; '.join(r['reasons'][:2])})")
+        if (ex.get("key") or {}).get("control"):
+            w = solve(ex, recordings=recordings, wrong=True)
+            if w["verdict"] == "matches":
+                out.append(f"exercise {xid}: testing the wrong explanation also matches (the test does not discriminate)")
+    return out
+
+
 def problems(recordings: dict | None = None) -> list[str]:
     """Cross-checks of the three brains. Empty list = all consistent."""
     k, out = knowledge(), []
     from .contracts import check_content          # docs/23, stage 1: schemas and cross references
     out += check_content()
+    if not out:                                   # docs/23, stage 6: every inquiry exercise is solved by a simulated group
+        out += solvability(recordings)
     cards, concepts, hyps, mis = k.get("cards", {}), k.get("concepts", {}), k.get("hypotheses", {}), k.get("misconceptions", {})
     for cid, c in concepts.items():
         if c.get("card") not in cards:

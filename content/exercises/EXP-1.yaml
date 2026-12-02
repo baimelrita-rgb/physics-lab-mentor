@@ -16,4 +16,5 @@ texts:
   task: "הזרם במנוע עשוי להשתנות במהלך המשימה. המטרה: לזהות מה מסביר את השינוי, ולבדוק את ההסבר בפעולה אחת שאפשר לחזור עליה."
 key:
   cause: H-LOAD
+  control: load          # the control whose change is the cause (simulated student, generator)
   conclusion: "בתדר של 35 הרץ הזרם עלה כשדרגת העומס עלתה. החזרת העומס לדרגה ההתחלתית, באותו תדר, החזירה את הזרם לקרבת הבסיס."

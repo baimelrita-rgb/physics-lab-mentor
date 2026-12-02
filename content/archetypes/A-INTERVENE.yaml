@@ -77,3 +77,12 @@ transfer:
 scaffolds:
   G9: {window_hint: true, hypothesis_bank: true, starters: true, prefill_range: true}
   G10: {window_hint: first_exercise, starters: true}
+
+# The generator's templates for an exercise of this archetype (docs/21, section 2.5). Slots come from
+# brain 2 and the generated scenario; the title and the task never name the cause.
+# {changed} / {symptom_changed}: "השתנה/השתנתה" by the gender of the control (controls.gender) and of the symptom.
+# {may_change}: "עשוי/עשויה/עשויות להשתנות" by the grammatical gender of the symptom's channel (channels.yaml).
+generator:
+  title: "ניסוי · {symptom}"
+  task: "{symptom} {may_change} במהלך המשימה. המטרה: לזהות מה מסביר את השינוי, ולבדוק את ההסבר בפעולה אחת שאפשר לחזור עליה."
+  conclusion: "כש{control} {changed} מ־{from} ל־{to}, {symptom} {symptom_changed}, והחזרת {control} לערך ההתחלתי החזירה את {symptom} לקרבת הבסיס."
