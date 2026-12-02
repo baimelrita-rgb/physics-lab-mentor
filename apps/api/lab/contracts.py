@@ -57,6 +57,7 @@ def station_schema() -> dict:
                 "components": _STRS}}},
             "path": {"type": "array", "items": {"type": "object", "required": ["id", "name"]}},
             "roles": {"type": "object", "additionalProperties": _STRS},
+            "role_names": {"type": "object", "additionalProperties": _STR},
             "symptom_roles": _STRS, "guard_roles": _STRS, "decisive_roles": _STRS,
             "safety": {"type": "object"}, "station_check": {"type": "array"},
             "channel_attrs": {"type": "object", "additionalProperties": {"type": "object", "properties": {
@@ -99,14 +100,16 @@ PHASES = ["prep", "task", "baseline", "change", "hypothesize", "test", "verify",
 
 def archetype_schema() -> dict:
     step = {"type": "object", "required": ["type"], "properties": {"type": _enum("step"), "config": {"type": "object"}}}
-    phase = {"type": "object", "required": ["on"], "properties": {
-        "on": {"type": "boolean"}, "title": _STR, "steps": {"type": "array", "items": step},
+    # "active", not "on": YAML reads a bare `on:` key as the boolean true.
+    phase = {"type": "object", "required": ["active"], "properties": {
+        "active": {"type": "boolean"}, "title": _STR, "prompt": _STR, "steps": {"type": "array", "items": step},
+        "clock": {"enum": ["run", "hold"]},       # does run time move in this phase (docs/21, section 6)
         "advance_when": {"$ref": "#/$defs/p"}}}
     return {
         **_predicate(),
         "type": "object", "required": ["id", "title", "question", "phases", "tests_allowed", "abilities"],
         "properties": {
-            "id": _STR, "title": _STR, "question": _STR,
+            "id": _STR, "title": _STR, "question": _STR, "window_s": _NUM,
             "phases": {"type": "object", "required": PHASES, "properties": {p: phase for p in PHASES}, "additionalProperties": False},
             "tests_allowed": {"type": "array", "items": _enum("action"), "minItems": 1},
             "abilities": {"type": "array", "items": _enum("ability_rule"), "minItems": 4, "maxItems": 4},
@@ -203,6 +206,8 @@ def check_content() -> list[str]:
                 out.append(f"station {sid}: unknown file format {f}")
         for role, keys in st.get("roles", {}).items():
             out += [f"station {sid}: role {role} channel {k} is not a channel" for k in keys if k not in chs]
+            if st.get("role_names") is not None and role not in st["role_names"]:
+                out.append(f"station {sid}: role {role} has no name for the tablet (role_names)")
         for name, c in st.get("controls", {}).items():
             if c["channel"] not in chs:
                 out.append(f"station {sid}: control {name} channel {c['channel']} is not a channel")

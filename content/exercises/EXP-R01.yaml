@@ -1,0 +1,19 @@
+# The recording exercise EX-01 on the same skeleton (docs/23, stage 4): the same archetype, a recorded
+# run instead of a simulation. With no recorded branch, the test is to wait and check the continuation.
+id: EXP-R01
+archetype: A-INTERVENE
+station: ST-MOT-VFD
+status: draft
+source: {kind: recording, run: E03}
+concepts: [C-LOAD-TORQUE, C-FREQ-SPEED]
+title: תרגיל 1 · האטה בציר
+signals: {required: [output_frequency, shaft_speed], suggested: [shaft_torque, line_current, frequency_command]}
+change: {by: scripted}
+actions: {allow: ["wait"]}
+acceptance: {hold: [output_frequency], tolerance: {shaft_speed: 10, shaft_torque: 0.1, line_current: 0.05}}
+hypotheses: {codes: [H-LOAD, H-FREQ, H-CMD, H-SUPPLY, H-INSUFFICIENT], min_count: 2}
+texts:
+  task: "מהירות הציר עשויה להשתנות במהלך ההקלטה. המטרה: לזהות מה מסביר את השינוי, ולבדוק את ההסבר בהמשך ההקלטה."
+key:
+  cause: H-LOAD
+  conclusion: "התדר נשאר 50 הרץ והמומנט עלה, ולכן ההאטה נובעת מהעומס. בהמשך ההקלטה המצב נשמר."

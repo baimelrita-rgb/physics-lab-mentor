@@ -27,11 +27,46 @@ class RunEngine:
         self.t_start = clock()
         self.marks: dict[str, float] = {}
         self.actions: list[dict] = []        # what was applied, by whom, when (replay = seed + this list)
+        self.triggers: list[dict] = []       # teacher-started events
+        self.paused_at: float | None = None  # wall clock of the current hold, if any
+        self.held_s = 0.0                    # wall seconds spent on holds so far
 
     # ---------------------------------------------------------------- time gate
     def now(self) -> float:
-        t = (self.clock() - self.t_start) * self.speed
-        return max(0.0, min(t, self.source.duration))
+        """Run time: wall time since the start, minus holds, times the speed, never past the source."""
+        wall = (self.paused_at if self.paused_at is not None else self.clock()) - self.t_start - self.held_s
+        return max(0.0, min(wall * self.speed, self.source.duration))
+
+    def hold(self):
+        """Run time stops (a phase of thinking: the group studies what was recorded so far)."""
+        if self.paused_at is None:
+            self.paused_at = self.clock()
+
+    def resume(self):
+        if self.paused_at is not None:
+            self.held_s += self.clock() - self.paused_at
+            self.paused_at = None
+
+    @property
+    def holding(self) -> bool:
+        return self.paused_at is not None
+
+    def state(self) -> dict:
+        """Everything needed to rebuild this run after a restart (with the source's seed)."""
+        return {"t_start": self.t_start, "speed": self.speed, "marks": dict(self.marks), "actions": list(self.actions),
+                "triggers": list(self.triggers), "paused_at": self.paused_at, "held_s": self.held_s}
+
+    def restore(self, st: dict):
+        """Replays marks, actions and teacher events at their recorded run times: deterministic."""
+        self.t_start, self.speed = st["t_start"], st.get("speed", 1.0)
+        self.paused_at, self.held_s = st.get("paused_at"), st.get("held_s", 0.0)
+        for name, t in st.get("marks", {}).items():
+            self._mark_at(name, t)
+        for tr in st.get("triggers", []):
+            self._trigger_at(tr["event_id"], tr["t"])
+        for a in st.get("actions", []):
+            self.source.schedule(Change(a["t"], "set", dict(a["set"]), a.get("log"), "student", a.get("by", "student")))
+            self.actions.append(a)
 
     def samples(self, since: float = -1.0):
         """Points after `since` and up to now. Reference instruments are not in them."""
@@ -51,9 +86,10 @@ class RunEngine:
 
     def mark(self, name: str):
         """A moment of the flow (baseline_saved, …). Events that wait for it are scheduled now."""
-        if name in self.marks:
-            return
-        t = self.now()
+        if name not in self.marks:
+            self._mark_at(name, self.now())
+
+    def _mark_at(self, name: str, t: float):
         self.marks[name] = t
         for ev in self._scenario_events():
             if ev["when"].get("after") == name:
@@ -61,10 +97,14 @@ class RunEngine:
 
     def trigger(self, event_id: str):
         """A scripted event the teacher starts from the teacher screen."""
+        self._trigger_at(event_id, self.now())
+        self.triggers.append({"event_id": event_id, "t": self.now()})
+
+    def _trigger_at(self, event_id: str, t: float):
         ev = next((e for e in self._scenario_events() if e["id"] == event_id and e["when"].get("teacher_trigger")), None)
         if ev is None:
             raise ActionError([f"אין אירוע מורה בשם {event_id}"])
-        self.source.schedule_event(ev, self.now(), origin="teacher")
+        self.source.schedule_event(ev, t, origin="teacher")
 
     def teacher_events(self) -> list[dict]:
         return [{"id": e["id"], "log": e.get("log", "")} for e in self._scenario_events() if e["when"].get("teacher_trigger")]
@@ -117,7 +157,7 @@ class RunEngine:
             raise ActionError(reasons)
         t = self.now()
         self.source.schedule(Change(t, "set", dict(changes), log, "student", by))
-        self.actions.append({"t": t, "set": dict(changes), "by": by})
+        self.actions.append({"t": t, "set": dict(changes), "by": by, "log": log})
         return t
 
     # ---------------------------------------------------------------- reference instruments

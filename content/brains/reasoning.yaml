@@ -52,3 +52,14 @@ messages:
   direction: "כתבו מה קרה בערוץ שבחרתם: עלה, ירד או נשאר."
   wrong_direction: "בדקו שוב בגרף: מה שכתבתם על {channel} לא מתאים לקריאות שלכם."
   number: "המספר {number} לא מופיע בקריאות שלכם. בדקו שוב בגרף."
+
+# v2 (docs/21, section 9): unit words a conclusion may use, per unit symbol of a channel.
+unit_words:
+  A: [אמפר, A]
+  Hz: [הרץ, Hz]
+  rpm: [סל״ד, סל"ד, rpm, סיבובים לדקה]
+  "N·m": [ניוטון־מטר, ניוטון מטר, N·m, Nm]
+  V: [וולט, V]
+  W: [וואט, W]
+  "°C": [מעלות, °C]
+  "mm/s": [mm/s]

@@ -28,6 +28,24 @@ path:
   - {id: shaft, name: ציר, sub: מהירות · מומנט, groups: [shaft]}
   - {id: load, name: בלם, sub: העומס המכני, groups: []}
 
+# What a role is called on the tablet (the signal picker of the inquiry flow lists roles, not channels).
+role_names:
+  supply_voltage: מתח רשת
+  supply_current: זרם רשת
+  supply_frequency: תדר רשת
+  supply_power: הספק רשת
+  frequency_command: תדר מבוקש
+  output_frequency: תדר בפועל
+  line_current: זרם מנוע
+  line_voltage: מתח קו
+  shaft_speed: מהירות ציר
+  shaft_torque: מומנט
+  case_temperature: טמפרטורת מעטפת
+  vibration: רעידות
+  load_command: דרגת עומס
+  drive_state: מצב הווסת
+  line_current_reference: מודד זרם עצמאי
+
 # role -> channel keys of this station. Exercises, archetypes and the generator speak in roles only.
 roles:
   load_command: [load_cmd]

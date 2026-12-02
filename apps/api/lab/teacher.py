@@ -323,7 +323,11 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
     for s in ss:
         for m in misconceptions_of(s):
             counts.setdefault(m, set()).add(s.id)
-    ex = content.exercises()["exercises"][lesson.exercise_id]
+    ex = content.exercises()["exercises"].get(lesson.exercise_id)
+    if ex is None:                                  # an inquiry exercise (flow skeleton, docs/21): its own fields
+        from .flow import exercise as flow_exercise
+        fx = flow_exercise(lesson.exercise_id)
+        ex = {"title": fx["title"], "subtitle": fx.get("subtitle", ""), "status": fx.get("status", "draft"), "stop_s": 0}
     return {
         "pace_limit": lesson.pace_limit, "snapshots": lesson.snapshots, "rubric_help": RUBRIC_HELP,
         "working": sum(1 for x in (sessions.get(i) for i in lesson.session_ids) if x and x.state != "CLOSED"),

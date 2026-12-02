@@ -1,0 +1,25 @@
+# The abilities a rubric can be made of (docs/21, section 11; docs/24, choice 2). Each archetype picks four;
+# each ability is 0–2, so a rubric is out of 8 as before. `levels`: what 0, 1 and 2 mean, for the teacher.
+# How an ability is computed is a registered rule (lab/abilities.py); its words are here.
+abilities:
+  valid_measurements:
+    title: מדידות תקפות
+    levels: ["לא נשמרה מדידה תקפה", "נשמרו מדידות תקפות אחרי תיקון", "כל המדידות נשמרו בחלונות יציבים מהניסיון הראשון"]
+  one_variable:
+    title: משתנה אחד
+    levels: ["לא הוצעה בדיקה", "בדיקה של משתנה אחד אחרי תיקון", "בדיקה של משתנה אחד מההצעה הראשונה"]
+  prediction_first:
+    title: תחזית לפני בדיקה
+    levels: ["אין תחזית לפני הבדיקה", "תחזית לפני הבדיקה בלבד", "תחזית אחרי הבסיס וגם לפני הבדיקה"]
+  conclusion_with_units:
+    title: מסקנה עם נתונים ויחידות
+    levels: ["אין מסקנה מבוססת", "מסקנה עם מספר אחד או שורה אחת", "מסקנה עם מספרים, יחידות ושתי שורות לפחות"]
+  event_order: {title: סדר אירועים, levels: ["", "", ""]}
+  matched_comparison: {title: השוואה מותאמת, levels: ["", "", ""]}
+  independent_check: {title: אימות עצמאי, levels: ["", "", ""]}
+  recheck_other_time: {title: בדיקה חוזרת בזמן אחר, levels: ["", "", ""]}
+  scope_of_conclusion: {title: היקף מסקנה, levels: ["", "", ""]}
+  reference_choice: {title: בחירת ייחוס, levels: ["", "", ""]}
+  parallel_comparison: {title: השוואה מקבילה, levels: ["", "", ""]}
+  quantitative_conclusion: {title: מסקנה כמותית, levels: ["", "", ""]}
+  shape_prediction: {title: תחזית צורה, levels: ["", "", ""]}

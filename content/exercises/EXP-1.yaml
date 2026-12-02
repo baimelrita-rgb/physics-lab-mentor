@@ -1,0 +1,19 @@
+# Exercise · an instance of an archetype (docs/21, section 7). Requirement document 1 (load at a constant
+# frequency), on the simulated motor station. Only what is particular to it is here.
+id: EXP-1
+archetype: A-INTERVENE
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-LOAD-35}
+concepts: [C-LOAD-TORQUE]
+title: ניסוי ראשון · הזרם במנוע
+signals: {required: [output_frequency, line_current], suggested: [frequency_command, load_command, shaft_speed]}
+change: {by: scripted, event: EV-LOAD-UP}
+actions: {allow: ["set_control:load", "set_control:frequency"]}
+acceptance: {hold: [output_frequency], tolerance: {line_current: 0.05, shaft_speed: 8}}
+hypotheses: {codes: [H-LOAD, H-FREQ, H-CMD, H-MOTOR-FAULT, H-SUPPLY], min_count: 2}
+texts:
+  task: "הזרם במנוע עשוי להשתנות במהלך המשימה. המטרה: לזהות מה מסביר את השינוי, ולבדוק את ההסבר בפעולה אחת שאפשר לחזור עליה."
+key:
+  cause: H-LOAD
+  conclusion: "בתדר של 35 הרץ הזרם עלה כשדרגת העומס עלתה. החזרת העומס לדרגה ההתחלתית, באותו תדר, החזירה את הזרם לקרבת הבסיס."

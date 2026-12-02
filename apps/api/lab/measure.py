@@ -43,11 +43,11 @@ def sensor(station: dict, channel: str) -> dict:
 
 
 def settle_s(station: dict, channel: str) -> float:
-    """How long a channel needs after a change before a window there counts as settled: three time
-    constants of its role (95 % of the way), from the station's dynamics."""
+    """How long a channel needs after a change before a window there counts as settled: two time
+    constants of its role (86 % of the way; the band and slope checks catch the rest), from brain 2."""
     dyn = ((station.get("model") or {}).get("dynamics") or {})
     role = channel_meta(station, channel).get("role") or ""
-    return 3.0 * float((dyn.get("by_role") or {}).get(role, dyn.get("default_tau_s", 1.0)))
+    return 2.0 * float((dyn.get("by_role") or {}).get(role, dyn.get("default_tau_s", 1.0)))
 
 
 def decimals(station: dict, channel: str) -> int:

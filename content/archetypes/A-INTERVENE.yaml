@@ -1,0 +1,79 @@
+# Archetype · intervention (docs/21, section 6.1). A kind of exercise, not an exercise: any station
+# with a control the group can change. The phases, the advance rules, the mentor's texts and the rubric
+# are here; an exercise adds only its station, source, signals and texts (content/exercises).
+# Texts are plural (a group), and templates: {window_s} and other slots are filled by the flow.
+id: A-INTERVENE
+title: התערבות
+question: מה גרם לשינוי, ואיך בודקים את ההסבר בפעולה אחת שאפשר לחזור עליה?
+window_s: 5
+phases:
+  prep: {active: false}
+  task:
+    active: true
+    title: תחזית
+    clock: hold
+    prompt: "באילו אותות תשתמשו כדי להבחין בין ההסברים האפשריים לשינוי? בחרו אותות וכתבו למה."
+    steps: [{type: choose_signals}]
+    advance_when: {all: [{has: required_signals}, {has: task_reason}]}
+  baseline:
+    active: true
+    title: מדידת בסיס
+    clock: run
+    prompt: "שמרו מדידת בסיס: סמנו בגרף חלון של {window_s} שניות אחרי שמתחת לגרף כתוב ״חלון יציב״. אחר כך כתבו מה אתם מצפים שיקרה."
+    steps: [{type: capture, config: {kind: window, role: baseline}}, {type: predict}]
+    advance_when: {all: [{saved: baseline, stable: true}, {has: prediction}]}
+  change:
+    active: true
+    title: זיהוי שינוי
+    clock: run
+    prompt: "המשיכו לעקוב אחרי הגרפים וביומן האירועים. כשמשהו משתנה, חכו לחלון יציב ושמרו נקודת השוואה."
+    steps: [{type: await_change}, {type: capture, config: {kind: window, role: change}}]
+    advance_when: {saved: change, stable: true}
+  hypothesize:
+    active: true
+    title: השערה
+    clock: hold
+    prompt: "כתבו לפחות שני הסברים אפשריים למה שראיתם. לכל הסבר: מה הייתם מצפים למצוא אם הוא נכון? ובחרו הסבר מוביל."
+    steps: [{type: hypothesize}]
+    advance_when: {all: [{count: hypotheses, gte: 2}, {has: expectation, for: each_hypothesis}, {has: leading}]}
+  test:
+    active: true
+    title: בדיקה
+    clock: hold
+    prompt: "איך תבדקו את ההסבר המוביל? בחרו פעולה אחת, כתבו מה נשאר קבוע, מה אתם מצפים לראות ומה ישנה את דעתכם."
+    steps: [{type: plan_test}, {type: run_test}]
+    advance_when: {has: test_run}
+  verify:
+    active: true
+    title: אימות
+    clock: run
+    prompt: "הבדיקה בוצעה. חכו לחלון יציב ושמרו מדידת אימות."
+    steps: [{type: capture, config: {kind: window, role: verify}}, {type: verify}]
+    advance_when: {verdict: matches}
+  conclude:
+    active: true
+    title: מסקנה
+    clock: hold
+    prompt: "נסחו מסקנה עם מספרים ויחידות, והצביעו על השורות בטבלה שעליהן היא נשענת."
+    steps: [{type: conclude}, {type: transfer}]
+    advance_when: {all: [{has: conclusion}, {has: transfer}]}
+loops: {not_yet: [verify, test, hypothesize]}
+tests_allowed: [set_control, wait, show_channel]
+abilities: [valid_measurements, one_variable, prediction_first, conclusion_with_units]
+triggers:
+  transition_point: {move: redirect_window, text: "סימנתם חלון מיד אחרי שינוי. בחרו חלון של {window_s} שניות אחרי שהתצוגה תסמן שהערכים יציבים."}
+  two_variables: {move: one_variable, text: "בחרו שינוי אחד, וכתבו מה נשאר קבוע. כך תדעו מה גרם לתוצאה."}
+  test_without_prediction: {move: ask_prediction, text: "לפני הבדיקה: מה אתם מצפים לראות, ומה יגרום לכם לשנות את דעתכם?"}
+  result_arrived: {move: back_to_prediction, text: "מה ההפרש בין מדידת האימות לבסיס? האם הוא בתוך הטווח שקבעתם?"}
+  guess_without_evidence: {move: ask_evidence, text: "איזו ראיה תומכת בהסבר הזה? מה הייתם מצפים לראות אם הוא נכון?"}
+  missing_info: {move: name_missing, text: "אילו ערוצים או קריאות חסרים כדי להכריע? אפשר לסיים בממצא ולהעביר למורה."}
+hints:
+  - "מה קרה ביומן האירועים רגע לפני השינוי בגרף?"
+  - "השוו את שני החלונות ששמרתם: מה השתנה ביניהם, ומה נשאר כמו שהיה?"
+  - "איזה דבר אחד אפשר לשנות כדי לבדוק את ההסבר, בזמן שכל השאר נשאר קבוע?"
+transfer:
+  question: "בהרצה חדשה השתנו שני דברים יחד, והערכים השתנו. איך תבודדו את ההשפעה של כל אחד מהם?"
+  concepts: [אחד, קבוע, בסיס, יציב, חלון, משתנה, בנפרד, לבד]
+scaffolds:
+  G9: {window_hint: true, hypothesis_bank: true, starters: true, prefill_range: true}
+  G10: {window_hint: first_exercise, starters: true}

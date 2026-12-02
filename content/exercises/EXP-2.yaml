@@ -1,0 +1,18 @@
+# Requirement document 2 (frequency at a constant load), on the simulated motor station.
+id: EXP-2
+archetype: A-INTERVENE
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-FREQ-35-45}
+concepts: [C-FREQ-SPEED]
+title: ניסוי שני · מהירות הציר
+signals: {required: [output_frequency, shaft_speed], suggested: [frequency_command, load_command, line_current]}
+change: {by: scripted, event: EV-FREQ-UP}
+actions: {allow: ["set_control:frequency", "set_control:load"]}
+acceptance: {hold: [load_command], tolerance: {shaft_speed: 10, line_current: 0.05}}
+hypotheses: {codes: [H-CMD, H-FREQ, H-LOAD, H-MOTOR-FAULT, H-SUPPLY], min_count: 2}
+texts:
+  task: "מהירות הציר עשויה להשתנות במהלך המשימה. המטרה: לזהות מה מסביר את השינוי, ולבדוק את ההסבר בפעולה אחת שאפשר לחזור עליה."
+key:
+  cause: H-CMD
+  conclusion: "כשפקודת התדר עלתה מ־35 ל־45 הרץ, תדר היציאה והמהירות עלו בעומס קבוע. החזרת הפקודה ל־35 הרץ החזירה את המהירות לקרבת הבסיס."

@@ -65,7 +65,9 @@ class Store:
 
     # ---------- writes ----------
     @staticmethod
-    def session_doc(s: Session) -> dict:
+    def session_doc(s) -> dict:
+        if getattr(s, "kind", "") == "flow":        # an inquiry session of the flow skeleton (docs/21)
+            return s.to_doc()
         n = next(s._ids)
         s._ids = itertools.count(n)          # peek without consuming
         data = {f.name: getattr(s, f.name) for f in fields(s) if f.name not in SKIP}
@@ -95,8 +97,17 @@ class Store:
 
     def load(self, recordings: dict, *, log_path: Path | None, replay_speed: float, tutor) -> tuple[dict, dict]:
         sessions, lessons = {}, {}
+        self.flows: dict = {}
         for (raw,) in self.db.execute("SELECT data FROM sessions ORDER BY updated"):
             d = json.loads(raw)
+            if d.get("kind") == "flow":
+                from .flow import FlowSession
+                try:
+                    f = FlowSession.from_doc(d, recordings)
+                except (KeyError, ValueError):
+                    continue                        # its exercise left the content: keep the row, skip the run
+                self.flows[f.id] = f
+                continue
             rec = resolve(recordings, d.pop("recording_name"))
             if rec is None:
                 continue

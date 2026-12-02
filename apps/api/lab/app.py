@@ -36,6 +36,7 @@ SPEED = float(os.environ.get("REPLAY_SPEED", "1"))
 STORE = Store(Path(os.environ.get("STATE_DIR", content.ROOT / "var" / "state")))
 # Sessions and lessons survive a server restart.
 SESSIONS, LESSONS = STORE.load(RECORDINGS, log_path=LOG, replay_speed=SPEED, tutor=TUTOR)
+FLOWS = STORE.flows                 # inquiry sessions of the flow skeleton (docs/21); teacher screens join in stage 8
 for _s in SESSIONS.values():                      # sessions saved before round 2 learn their lesson's hint policy
     if _s.lesson_id in LESSONS:
         _s.hint_policy = LESSONS[_s.lesson_id].deduction
@@ -71,6 +72,31 @@ def session_lock(sid: str):
 JOIN_FAILS = RateLimiter(20, 600)        # wrong lesson codes per IP per 10 minutes
 LOGIN_FAILS = RateLimiter(20, 600)       # wrong passwords per IP per 10 minutes
 ANON_SESSIONS = RateLimiter(30, 3600)    # practice sessions without a lesson, per IP per hour
+
+
+FLOW_COOKIE = "lab_flow"
+
+
+def _set_flow_cookie(resp, f):
+    resp.set_cookie(FLOW_COOKIE, f.token, path=f"/api/flows/{f.id}", httponly=True, samesite="lax",
+                    secure=cookie_secure(), max_age=12 * 3600)
+    return resp
+
+
+def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, members: list[str] | None = None):
+    """An inquiry session on the flow skeleton (docs/21, section 6)."""
+    from .flow import FlowSession
+    f = FlowSession(exercise_id, label=label, lesson_id=lesson.id if lesson else None, recordings=RECORDINGS,
+                    level=getattr(lesson, "level", "") if lesson else "", simple=bool(lesson and lesson.simple_view))
+    f.token = new_token()
+    f.tenant_id = lesson.tenant_id if lesson else content.current_tenant()
+    f.members = list(members or [])
+    FLOWS[f.id] = f
+    STORE.save_session(f)
+    if lesson:
+        lesson.session_ids.append(f.id)
+        STORE.save_lesson(lesson)
+    return f
 
 
 def _set_group_cookie(resp, s: Session):
@@ -111,12 +137,20 @@ def _request_tenant(request: Request) -> str:
         s = SESSIONS.get(path.split("/")[3])
         if s is not None:
             return s.tenant_id
+    if path.startswith("/api/flows/"):
+        f = FLOWS.get(path.split("/")[3])
+        if f is not None:
+            return f.tenant_id
     user = AUTH.user_from_cookie(request.cookies.get(COOKIE)) if path.startswith(("/api/teacher/", "/api/auth/", "/api/sessions")) else None
     return AUTH.tenant(user) if user else content.DEFAULT_TENANT
 
 
 async def _guarded(request: Request, call_next, path: str):
     # A group's session answers only to the tablet that holds its token (QA finding F-05).
+    if path.startswith("/api/flows/") and len(path.split("/")) > 3:
+        f = FLOWS.get(path.split("/")[3])
+        if f is not None and f.token and request.cookies.get(FLOW_COOKIE) != f.token:
+            return JSONResponse({"detail": "this station belongs to another device"}, status_code=403)
     if path.startswith("/api/sessions/"):
         sid = path.split("/")[3]
         s = SESSIONS.get(sid)
@@ -276,6 +310,10 @@ def create_session(body: NewSession, request: Request):
     if ANON_SESSIONS.blocked(ip):
         raise HTTPException(429, "too many practice sessions")
     ANON_SESSIONS.hit(ip)
+    from .flow import is_inquiry
+    if is_inquiry(body.exercise_id):
+        f = _new_flow(body.exercise_id, body.label)
+        return _set_flow_cookie(JSONResponse(f.student_view()), f)
     s = _new_session(body.exercise_id, body.label)
     return _set_group_cookie(JSONResponse(s.student_view()), s)
 
@@ -302,8 +340,44 @@ def join(body: Join, request: Request):
             existing._log("student.resumed")
             STORE.save_session(existing)
         return _set_group_cookie(JSONResponse(existing.student_view()), existing)
+    from .flow import is_inquiry
+    if is_inquiry(lesson.exercise_id):
+        f = _new_flow(lesson.exercise_id, body.label, lesson, members)
+        return _set_flow_cookie(JSONResponse(f.student_view()), f)
     s = _new_session(lesson.exercise_id, body.label, lesson, members)
     return _set_group_cookie(JSONResponse(s.student_view()), s)
+
+
+# ---------------------------------------------------------------- inquiry flows (docs/21, docs/23 stage 4)
+
+def _flow(fid: str):
+    f = FLOWS.get(fid)
+    if f is None:
+        raise HTTPException(404, "session not found")
+    return f
+
+
+@app.get("/api/flows/{fid}")
+def flow_view(fid: str, since: float = -1.0):
+    return _flow(fid).student_view(since)
+
+
+@app.post("/api/flows/{fid}/{action}")
+def flow_act(fid: str, action: str, body: dict | None = None):
+    """One action of the group in the current phase: task, capture, predict, hypotheses, plan, confirm,
+    conclude, transfer, loop, end_open. A refused action answers 409 with the reasons, the mentor's
+    trigger and the fresh view (the refusal itself is part of the record)."""
+    from .flow import FlowError
+    f = _flow(fid)
+    with session_lock(fid):
+        try:
+            f.act(action, body or {})
+        except FlowError as e:
+            STORE.save_session(f)
+            return JSONResponse({"detail": {"code": "FLOW_REFUSED", "detail": "; ".join(e.reasons), "reasons": e.reasons,
+                                            "trigger": e.trigger}, "view": f.student_view()}, status_code=409)
+        STORE.save_session(f)
+    return f.student_view()
 
 
 def _same_name(a: str, b: str) -> bool:
@@ -563,7 +637,8 @@ def me(request: Request):
 
 @app.post("/api/teacher/lessons")
 def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
-    if body.exercise_id not in content.exercises()["exercises"]:
+    from .flow import is_inquiry
+    if body.exercise_id not in content.exercises()["exercises"] and not is_inquiry(body.exercise_id):
         raise HTTPException(404, "exercise not found")
     if not 0 <= body.hint_quota <= 3 or body.deduction not in ("none", "per_hint") or not 1 <= body.stations <= 40:
         raise HTTPException(422, "invalid lesson settings")
@@ -1541,6 +1616,37 @@ def extension_answer(sid: str, body: Extension):
 @app.post("/api/sessions/{sid}/exit")
 def exit_answer(sid: str, body: Text):
     return _run(sid, lambda s: s.submit_exit(body.text))
+
+
+# ---------------------------------------------------------------- teacher side of inquiry flows (stage 4; full in stage 8)
+
+@app.get("/api/teacher/flows/{fid}")
+def teacher_flow(fid: str, user: str = Depends(require_teacher)):
+    f = _flow(fid)
+    if f.lesson_id and f.lesson_id in LESSONS:
+        _lesson(f.lesson_id, user)                    # the teacher of that lesson only
+    return f.teacher_view()
+
+
+class TriggerBody(BaseModel):
+    event_id: str
+
+
+@app.post("/api/teacher/flows/{fid}/trigger")
+def teacher_flow_trigger(fid: str, body: TriggerBody, user: str = Depends(require_teacher)):
+    """A scripted event the teacher starts (requirement document 3: the teacher triggers the fault)."""
+    from .run import ActionError
+    f = _flow(fid)
+    if f.lesson_id and f.lesson_id in LESSONS:
+        _lesson(f.lesson_id, user)
+    with session_lock(fid):
+        try:
+            f.engine.trigger(body.event_id)
+        except ActionError as e:
+            raise HTTPException(409, {"code": "TRIGGER_REFUSED", "detail": "; ".join(e.reasons)})
+        f._log("teacher.trigger", by="teacher", origin="teacher", event_id=body.event_id)
+        STORE.save_session(f)
+    return f.teacher_view()
 
 
 # Built front end (apps/web/dist). Any non-API path serves the single-page app.
