@@ -82,8 +82,21 @@ class ClaudeProvider(Provider):
 
 # ---------------------------------------------------------------- simulated
 ANSWER_REQUEST = ["מה התשובה", "תגיד לי", "תגלה", "תגלי", "מה הסיבה", "פשוט תגיד", "answer", "תן תשובה", "תני תשובה"]
-PHYSICS = ["תדר", "מהירות", "מומנט", "זרם", "מנוע", "עומס", "ערוץ", "גרף", "קריאה", "שנייה", "ווסת", "וסת", "בלם",
-           "רשת", "מתח", "הספק", "השערה", "ראיה", "ציר", "החלקה", "חסר", "ישן", "סל״ד", "hz", "rpm", "למה", "איך"]
+# Words that make a question "about the exercise": general lab words here; the domain words come from the
+# brains (glossary terms, channel names and units, the station's energy path), so a new station needs no code.
+GENERAL = ["ערוץ", "גרף", "קריאה", "שנייה", "השערה", "ראיה", "מדידה", "חסר", "ישן", "למה", "איך", "ניסוי", "עמדה"]
+
+
+def physics_words() -> list[str]:
+    from . import brains, content
+    words = list(GENERAL)
+    for g in content.glossary_full():
+        words += [g["term"], *g.get("aka", [])]
+    for c in content.channel_index().values():
+        words += [*c["name"].split(), c.get("unit", "")]
+    for st in brains.stations().values():
+        words += [n["name"] for n in st.get("path", [])]
+    return sorted({w.lower() for w in words if w and len(w) > 1})
 OPENERS = {"probe": ["בואו נבדוק את זה בנתונים.", "כיוון טוב לבדיקה."],
            "redirect": ["הנתונים יכריעו כאן."],
            "confirm": ["יפה."]}
@@ -138,7 +151,7 @@ class SimulatedProvider(Provider):
         intent, code, mis = "question", "none", "none"
         if any(w in low for w in ANSWER_REQUEST):
             intent = "answer_request"
-        elif len(text) > 3 and not any(w in low for w in PHYSICS):
+        elif len(text) > 3 and not any(w in low for w in physics_words()):
             intent = "off_topic"
         else:
             for c, label in codes.items():

@@ -97,20 +97,48 @@ def _theory_suggest(s: Session) -> str:
     return f"כדאי לעבור איתם על כרטיס {n}" + (f" (״{title}״)" if title else "") + " לפני שהם מתקדמים עם ההשערה."
 
 
+def _station_suggest(s: Session, kind: str) -> str:
+    """What the teacher's safety alert suggests, from the station brain (brain 2)."""
+    sug = ((_brains.station(_brains.station_type_of(s.ex)).get("safety") or {}).get("teacher_suggest") or {})
+    return sug.get(kind) or "גשו לעמדה ובדקו שהיא בטוחה לפני שממשיכים."
+
+
+def _role_cited(s: Session, role: str) -> bool:
+    return any(_cited_channel(s, ch) for ch in _brains.role_channels(_brains.station_type_of(s.ex), role))
+
+
+def _role_open(s: Session, role: str) -> bool:
+    return any(ch in s.open_channels for ch in _brains.role_channels(_brains.station_type_of(s.ex), role))
+
+
+def _rule_holds(s: Session, rule: dict) -> bool:
+    """A misconception rule from brain 1 (detect_if / ignore_if). Every key must hold."""
+    checks = {
+        "hypothesis": lambda v: s.hypothesis == v,
+        "hypothesis_not": lambda v: s.hypothesis != v,
+        "role_cited": lambda v: _role_cited(s, v),
+        "role_not_open": lambda v: not _role_open(s, v),
+    }
+    return bool(rule) and all(checks[k](v) for k, v in rule.items())
+
+
 def misconceptions_of(s: Session) -> list[str]:
+    """Misconceptions for the teacher. The rules that refine them live in brain 1 (detect_if, ignore_if),
+    in roles, so no hypothesis, misconception or channel is named here (docs/23, stage 1)."""
+    rules = _brains.knowledge()["misconceptions"]
     out = [a["misconception"] for a in s.attempts if a.get("misconception")]
     # Misconceptions the classifier found in the student's own words (teacher information only).
     for item in [a.get("classification") for a in s.attempts] + [q.get("classification") for q in s.asks]:
         m = (item or {}).get("misconception")
         if m and m != "none" and (item or {}).get("intent") != "unclear" and m not in out:
-            # Improvement plan L2: the group's own work outweighs a word match. A group that cited a
-            # steady output frequency and holds another hypothesis does not believe the frequency fell.
-            if m == "M-01" and s.hypothesis != "H-FREQ" and _cited_channel(s, "f_drive_hz"):
+            # Improvement plan L2: the group's own work outweighs a word match.
+            if _rule_holds(s, (rules.get(m) or {}).get("ignore_if") or {}):
                 continue
             out.append(m)
-    # Brain 1: M-01 is also detected when H-FREQ is chosen without an output-frequency channel open.
-    if s.hypothesis == "H-FREQ" and "f_drive_hz" not in s.open_channels and "M-01" not in out:
-        out.append("M-01")
+    # Detected from the work itself (brain 1: detect_if).
+    for m, v in rules.items():
+        if m not in out and _rule_holds(s, v.get("detect_if") or {}):
+            out.append(m)
     return out
 
 
@@ -144,13 +172,12 @@ def alerts(s: Session) -> list[dict]:
                     "title": f"בטיחות: {e['title']}" + ("" if e["level"] == "stop" else " · התקרבות לסף"),
                     "text": f"{s.label}: {CHANNEL_NAME(e['channel'])} {e['value']:g} {unit} {verb} {e['limit']:g} {unit}"
                             f" ({where}, שנייה {e['t']})." + ("" if e.get("status") == "approved" else " ערך הסף עוד לא אושר סופית."),
-                    "suggest": ("בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. "
-                                "בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית.")})
+                    "suggest": _station_suggest(s, "limit")})
     if s.hold:
         said = f"כתבו: ״{s.hold['text']}״" if s.hold["text"] else "לחצו על ״בעיה בעמדה״"
         out.append({"kind": "hazard", "title": "סכנה בעמדה",
                     "text": f"{s.label} {said}. העבודה בעמדה נעצרה.",
-                    "suggest": "גשו לעמדה עכשיו. ודאו שהמנוע עצור ושאיש לא נוגע בציר. רק אחרי בדיקה לחצו ״בדקתי, אפשר להמשיך״."})
+                    "suggest": _station_suggest(s, "hazard")})
     if s.concern:
         if s.concern["kind"] == "distress":
             out.append({"kind": "distress", "title": "פנייה רגישה",

@@ -59,7 +59,7 @@ def _sketch_direction(pts: list, stop_s: float) -> str:
 
 def _briefing(ex: dict) -> list[dict]:
     from .wellbeing import briefing
-    return briefing(ex.get("station_type", "ST-MOT-VFD"))
+    return briefing(brains.station_type_of(ex))
 
 
 def _explain(code: str) -> str:
@@ -71,7 +71,7 @@ def _explain(code: str) -> str:
 def _station_view(ex: dict) -> dict:
     """Brain 2: the screens draw the station type of this exercise (title, energy path)."""
     from . import brains
-    return brains.station_view(ex.get("station_type", "ST-MOT-VFD"))
+    return brains.station_view(brains.station_type_of(ex))
 
 
 class GuardError(Exception):
@@ -339,7 +339,7 @@ class Session:
 
     def check_items(self) -> list[dict]:
         from .setup import station_check
-        return station_check(self.exercise_id, self.ex.get("station_type", "ST-MOT-VFD"))
+        return station_check(self.exercise_id, brains.station_type_of(self.ex))
 
     def station_checked(self) -> bool:
         items = self.check_items()
@@ -479,7 +479,7 @@ class Session:
         """QA A-09: words of distress or offensive language in free text reach the teacher at once,
         whatever the AI provider. Returns the kind found, or None."""
         from .wellbeing import scan
-        kind = scan(text, self.ex.get("station_type", "ST-MOT-VFD"))
+        kind = scan(text, brains.station_type_of(self.ex))
         if kind == "hazard":
             self.report_problem(text)
             return kind
@@ -558,12 +558,12 @@ class Session:
         from .grading import is_reason
         if len(text.strip()) < 3:                       # QA I-04: the teacher should read a reason, not blanks
             raise GuardError("write a short reason")
-        if not is_reason(text) and self.hypothesis != "H-INSUFFICIENT":
+        if not is_reason(text) and not brains.is_open_answer(self.hypothesis):
             raise GuardError("write a reason in words")  # improvement plan L1: "חחח" is not a reason
         if self._check_wellbeing(text, "reason") == "hazard":
             raise GuardError("station on hold")
         cited = [r for r in self.readings if r["id"] in cited_ids]
-        if len(cited) < MIN_READINGS and self.hypothesis != "H-INSUFFICIENT":
+        if len(cited) < MIN_READINGS and not brains.is_open_answer(self.hypothesis):
             raise GuardError(f"cite at least {MIN_READINGS} readings")
         res = diagnosis.evaluate(self.key, self.redirects, self.hypothesis, cited, text)
         text = text.strip()[:300]
@@ -586,7 +586,7 @@ class Session:
         # that alternates between outcomes still gets a clearer message each time.
         level = 1 + sum(1 for a in self.attempts if not a.get("passed"))
         items = [i for i in self.key["evidence"] if i["label"] in res.teacher.get("missing_evidence", [])]
-        station, leaks = self.ex.get("station_type", "ST-MOT-VFD"), list(self.key.get("leak_terms", []))
+        station, leaks = brains.station_type_of(self.ex), list(self.key.get("leak_terms", []))
         if res.outcome == "misconception" and res.misconception:
             approved = guidance.redirect(res.misconception, approved, self.open_channels)
             approved = guidance.after_redirect(approved, level, items, station, leaks)
@@ -711,7 +711,7 @@ class Session:
             self._go("EVIDENCE")
         elif s == "EVIDENCE":
             self._require("EVIDENCE")
-            if len(self.readings) < MIN_READINGS and self.hypothesis != "H-INSUFFICIENT":
+            if len(self.readings) < MIN_READINGS and not brains.is_open_answer(self.hypothesis):
                 raise GuardError(f"save at least {MIN_READINGS} readings")
             self._go("REASON")            # the last feedback stays: the group writes the next reason with it in view
         elif s == "RECHECK":
@@ -853,7 +853,7 @@ class Session:
                                               (self.theory_answer or {}).get("correct") else None},
                          "predict_channels": [{"key": k, "name": idx[k]["name"], "gender": idx[k].get("gender", "m")}
                                               for k in ex["predict"]["channels"]],
-                         "hypotheses": [{"code": h, "label": hyp_names[h], "explain": _explain(h)} for h in ex["hypothesis_options"]]},
+                         "hypotheses": [{"code": h, "label": hyp_names[h], "explain": _explain(h), "kind": brains.hypothesis_kind(h)} for h in ex["hypothesis_options"]]},
             "recording": {"alias": self.alias, "origin": self.recording.data_origin,
                           "runs": [{"from": i * 40, "label": f"הרצה {'אבגד'[i]}"}
                                    for i in range(len(self.recording.run_id.split("+")))]},
@@ -881,7 +881,7 @@ class Session:
             "hold": bool(self.hold),
             "contradiction": {"text": self.contradiction["text"], "channel": self.contradiction["channel"]}
                              if self.contradiction and self.state in ("EVIDENCE", "REASON") else None,
-            "min_readings": 0 if self.hypothesis == "H-INSUFFICIENT" else MIN_READINGS,
+            "min_readings": 0 if brains.is_open_answer(self.hypothesis) else MIN_READINGS,
             "safety": {"required": self.require_safety_ack, "acked": self.safety_ack,
                        "briefing": _briefing(ex)},
             "station_check": {"required": self.require_station_check, "done": self.station_checked(),

@@ -27,7 +27,7 @@ def html(exercise_id: str, recording) -> str:
     meta = ex.get("meta") or {}
     prep = key.get("prep") or {}
     st = setup.teacher_setup(exercise_id, recording)
-    station = brains.station(ex.get("station_type", "ST-MOT-VFD"))
+    station = brains.station(brains.station_type_of(ex))
     safety = [b["text"] for b in (station.get("safety") or {}).get("briefing", [])]
     mis = brains.knowledge().get("misconceptions", {})
     common = [mis[m]["short"] for m in dict.fromkeys((key.get("misconceptions") or {}).values()) if m in mis]

@@ -33,7 +33,7 @@ export type View = {
     cards: { id: string; title: string; body: string; formula?: string; formula_note?: string; formula_mode?: "card" | "tip" }[];
     check: { question: string; choices: string[]; highlight_card: string; explain?: string | null };
     predict_channels: { key: string; name: string; gender: "m" | "f" | "fpl" }[];
-    hypotheses: { code: string; label: string; explain: string }[];
+    hypotheses: { code: string; label: string; explain: string; kind?: "change" | "fault" | "none" }[];
   };
   recording: { alias: string; origin: string; runs: { from: number; label: string }[] };
   visible_t: number;

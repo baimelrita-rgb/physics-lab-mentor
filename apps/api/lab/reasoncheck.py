@@ -19,7 +19,7 @@ from functools import lru_cache
 
 import yaml
 
-from . import content
+from . import brains, content
 
 PREFIX = "והשבלכמ"
 TOKEN = re.compile(r"[א-ת״\"']+|[A-Za-z·]+|\d+(?:[.,]\d+)*|[,.;:!?]")
@@ -144,7 +144,7 @@ def check(text: str, *, key: dict, hypothesis: str | None, readings: list[dict],
 
     tokens = _tokens(text)
     dirs = directions_in(tokens)
-    insufficient = hypothesis == "H-INSUFFICIENT"
+    insufficient = brains.is_open_answer(hypothesis)
     if not dirs and not insufficient:
         problems.append({"code": "list", "message": msg["list"]})
 

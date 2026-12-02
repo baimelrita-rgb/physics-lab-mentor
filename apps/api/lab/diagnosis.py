@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import content
+from . import brains, content
 
 MSG = {
     "supported": "הנימוק שלכם נשען על ראיות. עכשיו בדקו אם הוא מחזיק גם בהמשך ההקלטה.",
@@ -59,11 +59,11 @@ def evaluate(key: dict, redirects: dict, hypothesis: str | None, cited: list[dic
               "cited": [r["id"] for r in cited], "bad_quality_cited": [r["id"] for r in bad_quality]}
 
     # A conclusion drawn from a stale or missing reading (M-03 / M-02), unless that is the point.
-    if bad_quality and hypothesis not in ("H-STALE", "H-MISSING", "H-INSUFFICIENT"):
-        mid = "M-03" if any(r["quality"] == "stale" for r in bad_quality) else "M-02"
+    if bad_quality and not brains.is_fault_story(hypothesis):
+        mid = brains.quality_misconception("stale" if any(r["quality"] == "stale" for r in bad_quality) else "missing")
         return Result("misconception", redirects[mid], False, mid, detail)
 
-    if hypothesis == "H-INSUFFICIENT":
+    if brains.is_open_answer(hypothesis):
         # Improvement plan L1: valid only when the group cites the very faulty reading of this exercise
         # and says in words that it is missing or old (not any bad reading with any text).
         fault_items = [i for i in key["evidence"] if i.get("quality")]

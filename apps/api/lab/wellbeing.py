@@ -29,7 +29,7 @@ def _station_hazards(station_type: str) -> list[str]:
         return []
 
 
-def briefing(station_type: str = "ST-MOT-VFD") -> list[dict]:
+def briefing(station_type: str | None = None) -> list[dict]:
     from . import brains
     try:
         return list((brains.station(station_type).get("safety") or {}).get("briefing") or [])
@@ -59,7 +59,7 @@ def _has(t: str, words: list[str], whole: bool = False) -> bool:
     return False
 
 
-def scan(text: str, station_type: str = "ST-MOT-VFD") -> str | None:
+def scan(text: str, station_type: str | None = None) -> str | None:
     """hazard, distress, offensive, struggling or None. Hazard first: it is about what is happening now."""
     t, b = _norm(text), _brain()
     if _has(t, list(b.get("hazard") or []) + _station_hazards(station_type), whole=True):

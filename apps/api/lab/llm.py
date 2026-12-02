@@ -25,7 +25,7 @@ INTENTS = ["hypothesis", "question", "answer_request", "off_topic", "other"]
 UNSAFE = ["סובבו", "סובב את", "הפעילו", "הפעל את", "כבו את", "נתקו", "נתק את", "חברו את", "הדליקו",
           "שנו את התדר", "העלו את התדר", "הורידו את התדר", "הגבירו", "פתחו את המכסה", "געו"]
 
-PHRASE_SYSTEM = """אתה מנטור במעבדת פיזיקה לתלמידי תיכון, ליד עמדה של מנוע תלת־פאזי עם וסת תדר.
+PHRASE_SYSTEM = """אתה מנטור במעבדת פיזיקה לתלמידי תיכון, ליד {station}.
 אתה מקבל מהלך פדגוגי שכבר נבחר, טקסט מאושר, ואת העובדות שהתלמיד כבר ראה.
 המשימה: לנסח מחדש את הטקסט המאושר כך שיתחבר למה שהתלמיד כתב, בעברית פשוטה וקצרה.
 כללים מחייבים:
@@ -37,7 +37,7 @@ PHRASE_SYSTEM = """אתה מנטור במעבדת פיזיקה לתלמידי ת
 - chips: עד שלוש תשובות מהירות קצרות (עד 5 מילים) שהתלמיד יכול לבחור, בגוף ראשון.
 - audience: הכיתה ורמת הלימוד. התאם את אוצר המילים ואת המתמטיקה להנחיות שלה, והשתמש רק בעובדות המותרות לרמה הזו."""
 
-CLASSIFY_SYSTEM = """אתה מסווג טקסט קצר שתלמיד כתב במעבדת פיזיקה (מנוע תלת־פאזי עם וסת תדר).
+CLASSIFY_SYSTEM = """אתה מסווג טקסט קצר שתלמיד כתב במעבדת פיזיקה ({station}).
 החזר:
 - intent: hypothesis (התלמיד מציע הסבר לשינוי), question (שאלה על התרגיל או על הפיזיקה), answer_request (מבקש את התשובה), off_topic (לא קשור לתרגיל), other.
 - hypothesis_code: אחד מהקודים ברשימה, או none.
@@ -175,7 +175,7 @@ class Gateway:
         self.cache[key] = out
         return out
 
-    def classify(self, text: str, *, state: str, codes: list[str], channels: list[str]) -> dict:
+    def classify(self, text: str, *, state: str, codes: list[str], channels: list[str], station: str | None = None) -> dict:
         user = json.dumps({
             "state": state,
             "hypothesis_codes": {c: TAXONOMY[c] for c in codes},
@@ -183,16 +183,16 @@ class Gateway:
             "channels_seen": channels,
             "student_text": text,
         }, ensure_ascii=False)
-        out = self._run("classify", CLASSIFY_SYSTEM, user, CLASSIFY_SCHEMA, MODEL_CLASSIFY)
+        out = self._run("classify", CLASSIFY_SYSTEM.replace("{station}", station or _brains.describe_station()), user, CLASSIFY_SCHEMA, MODEL_CLASSIFY)
         if out.get("confidence", 0) < 0.6:
             out = {**out, "intent": "unclear"}
         return out
 
     def phrase(self, *, move: str, state: str, approved: str, facts: list[str], student_text: str,
                forbidden: list[str], misconceptions: list[str], max_sentences: int = 2,
-               audience: dict | None = None) -> tuple[dict | None, list[str]]:
+               audience: dict | None = None, station: str | None = None) -> tuple[dict | None, list[str]]:
         """Returns (validated output or None, failures). None means: use the approved static text."""
-        system = PHRASE_SYSTEM.format(max_sentences=max_sentences)
+        system = PHRASE_SYSTEM.format(max_sentences=max_sentences, station=station or _brains.describe_station())
         payload = {"move": move, "state": state, "approved_text": approved, "allowed_facts": facts,
                    "exercise_misconceptions": misconceptions, "student_text": student_text,
                    "style": {"max_sentences": max_sentences, "end_with_question": True, "lang": "he"},

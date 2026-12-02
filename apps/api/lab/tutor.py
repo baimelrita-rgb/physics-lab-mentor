@@ -40,6 +40,11 @@ def facts_of(session) -> list[str]:
     return out
 
 
+def _station(session) -> str:
+    from . import brains
+    return brains.describe_station(brains.station_type_of(session.ex))
+
+
 def level_pack(session) -> dict:
     from . import brains
     return brains.for_level(getattr(session, "level", ""), list(session.ex.get("cards", [])))
@@ -64,7 +69,8 @@ class Tutor:
                                     facts=facts_of(session) + pack["facts"],
                                     student_text=student_text, forbidden=leak_terms(session),
                                     misconceptions=mis, max_sentences=int(pack["style"].get("max_sentences", 2)),
-                                    audience={"level": pack["level"]["label"], **pack["style"]})
+                                    audience={"level": pack["level"]["label"], **pack["style"]},
+                                    station=_station(session))
         if out is None:
             return {"text": approved, "chips": [], "source": "static", "failures": fails}
         return {"text": out["text"].strip(), "chips": out.get("chips", [])[:3], "source": "llm", "failures": []}
@@ -74,7 +80,8 @@ class Tutor:
             return None
         try:
             return self.gw.classify(text, state=session.state, codes=session.ex["hypothesis_options"],
-                                    channels=[content.channel_index()[k]["name"] for k in session.open_channels])
+                                    channels=[content.channel_index()[k]["name"] for k in session.open_channels],
+                                    station=_station(session))
         except LLMError:
             return None
 

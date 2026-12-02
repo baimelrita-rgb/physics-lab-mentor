@@ -206,15 +206,20 @@ misconceptions:
     concept: C-FREQ-SPEED
     redirect: לפני שמסיקים שהתדר ירד, כדאי לבדוק מה הווסת מדווח. איזה ערוץ מראה את תדר היציאה?
     asks_channel: f_drive_hz   # once this channel is open, the mentor asks what it shows instead (plan L4)
+    # When the teacher screen lists it (improvement plan L2; data since docs/23 stage 1). Roles, not channels.
+    detect_if: {hypothesis: H-FREQ, role_not_open: output_frequency}      # chose it without opening that role
+    ignore_if: {role_cited: output_frequency, hypothesis_not: H-FREQ}     # a word match is outweighed by the work
   M-02:
     short: ערך חסר פירושו אפס
     text: ערך חסר פירושו אפס או פאזה מנותקת
     concept: C-MEAS-QUALITY
+    quality_fault: missing     # a conclusion drawn from a missing reading shows this one (diagnosis, grading)
     redirect: ערוץ ריק הוא מדידה חסרה. מה עשו הערוצים השכנים באותן שניות?
   M-03:
     short: מספר מוצג הוא עדכני
     text: מספר שמוצג הוא עדכני
     concept: C-MEAS-QUALITY
+    quality_fault: stale
     redirect: מתי נמדד הערך שעליו אתם מתבססים? השוו את זמן המקור לשעון ההרצה.
   M-04:
     short: מומנט והספק כשתי ראיות

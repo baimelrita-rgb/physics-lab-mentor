@@ -47,7 +47,7 @@ def _fmt(value: float, unit: str, approx: bool) -> str:
     return f"{'≈ ' if approx else ''}{num} {unit}"
 
 
-def station_check(exercise_id: str, station_type: str = "ST-MOT-VFD") -> list[dict]:
+def station_check(exercise_id: str, station_type: str | None = None) -> list[dict]:
     """What a group compares on the station's displays before the exercise (new tablet design).
     Items come from the station brain; expected values from the exercise's starting operating point.
     Starting state only, so it is safe to show students."""

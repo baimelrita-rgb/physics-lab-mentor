@@ -877,9 +877,11 @@ function ReasonScreen({ v, act, error }: P) {
   const setText = (t: string) => { setTextRaw(t); try { localStorage.setItem(draftKey, t); } catch { /* private mode */ } };
   // Round 3 (docs/18): when the measurement itself is the story (a missing or stale value), that reading is
   // the evidence, so every saved reading starts marked; otherwise the good ones do.
-  const faultStory = ["H-MISSING", "H-STALE", "H-INSUFFICIENT"].includes(v.hypothesis ?? "");
+  // The kind of the hypothesis comes from brain 1 (fault: the measurement is the story; none: "the data do not decide").
+  const hypKind = v.exercise.hypotheses.find((h) => h.code === v.hypothesis)?.kind;
+  const faultStory = hypKind === "fault" || hypKind === "none";
   const [cited, setCited] = useState<string[]>(() => v.readings.filter((r) => faultStory || r.quality === "ok").map((r) => r.id));
-  const insufficient = v.hypothesis === "H-INSUFFICIENT";
+  const insufficient = hypKind === "none";
   const minCited = insufficient ? 0 : 2;
   // Same count as the server: the sentence starters are not the group's words; V, W and numbers are.
   const words = useMemo(() => {

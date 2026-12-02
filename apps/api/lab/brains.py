@@ -188,8 +188,55 @@ def for_level(level_id: str | None, card_ids: list[str] | None = None) -> dict:
     }
 
 
-def station(type_id: str = "ST-MOT-VFD") -> dict:
-    return stations()[type_id]
+def default_station_type() -> str:
+    """The station type of an exercise that names none: the one marked `default: true` in brain 2,
+    or the only one. No station type is named in code (docs/23, stage 1)."""
+    st = stations()
+    marked = [k for k, v in st.items() if v.get("default")]
+    return marked[0] if marked else next(iter(st))
+
+
+def station_type_of(ex: dict | None) -> str:
+    return (ex or {}).get("station_type") or default_station_type()
+
+
+def station(type_id: str | None = None) -> dict:
+    return stations()[type_id or default_station_type()]
+
+
+def describe_station(type_id: str | None = None) -> str:
+    """How the AI gateway names the station in its instructions."""
+    s = station(type_id)
+    return s.get("describe") or s["title"]
+
+
+# ---------------------------------------------------------------- brain 1 · kinds instead of codes
+def hypothesis_kind(code: str | None) -> str | None:
+    """change | fault | none. Code asks for the kind, never for a hypothesis code (docs/23, stage 1)."""
+    return (knowledge().get("hypotheses", {}).get(code) or {}).get("kind") if code else None
+
+
+def is_open_answer(code: str | None) -> bool:
+    """The "the data do not decide" hypothesis (kind: none)."""
+    return hypothesis_kind(code) == "none"
+
+
+def is_fault_story(code: str | None) -> bool:
+    """A hypothesis whose point is the measurement itself (kind: fault), or the open answer."""
+    return hypothesis_kind(code) in ("fault", "none")
+
+
+def open_answer_code() -> str | None:
+    return next((h for h, v in knowledge().get("hypotheses", {}).items() if v.get("kind") == "none"), None)
+
+
+def quality_misconception(quality: str) -> str | None:
+    """The misconception shown by a conclusion drawn from a reading of this quality (missing / stale)."""
+    return next((m for m, v in knowledge().get("misconceptions", {}).items() if v.get("quality_fault") == quality), None)
+
+
+def quality_misconceptions() -> set[str]:
+    return {m for m, v in knowledge().get("misconceptions", {}).items() if v.get("quality_fault")}
 
 
 def role_channels(type_id: str, role: str) -> list[str]:
@@ -200,7 +247,7 @@ def role_of(type_id: str, channel: str) -> str | None:
     return next((r for r, chs in station(type_id)["roles"].items() if channel in chs), None)
 
 
-def station_view(type_id: str = "ST-MOT-VFD") -> dict:
+def station_view(type_id: str | None = None) -> dict:
     """What the screens need to draw a station: title and energy path."""
     s = station(type_id)
     return {"id": s["id"], "title": s["title"], "short": s.get("short", ""), "path": s["path"]}
@@ -278,6 +325,8 @@ def check_label(rid: str, label: dict, recordings: dict) -> list[str]:
 def problems(recordings: dict | None = None) -> list[str]:
     """Cross-checks of the three brains. Empty list = all consistent."""
     k, out = knowledge(), []
+    from .contracts import check_content          # docs/23, stage 1: schemas and cross references
+    out += check_content()
     cards, concepts, hyps, mis = k.get("cards", {}), k.get("concepts", {}), k.get("hypotheses", {}), k.get("misconceptions", {})
     for cid, c in concepts.items():
         if c.get("card") not in cards:
@@ -303,11 +352,11 @@ def problems(recordings: dict | None = None) -> list[str]:
             for g in node.get("groups", []):
                 if g not in groups:
                     out.append(f"station {sid}: path group {g} not in channels.yaml")
-        idx = content.channel_index()
+        idx = set(content.channel_index()) | {c["key"] for c in s.get("extra_channels", [])}
         for role, chs in s.get("roles", {}).items():
             for ch in chs:
                 if ch not in idx:
-                    out.append(f"station {sid}: role {role} channel {ch} not in channels.yaml")
+                    out.append(f"station {sid}: role {role} channel {ch} not in channels.yaml or extra_channels")
     # docs/19: the syllabus layer
     ids = level_ids()
     if syllabus().get("default_level") not in ids:

@@ -253,7 +253,7 @@ def _new_session(exercise_id: str, label: str, lesson: Lesson | None = None, mem
         s.hint_policy = lesson.deduction           # round 2, 3.3: a hint counts once, in the total or in the aspect
         s.share = lesson.share
         from .wellbeing import briefing
-        s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(s.ex.get("station_type", "ST-MOT-VFD")))
+        s.require_safety_ack = bool(getattr(lesson, "safety_briefing", True) and briefing(brains.station_type_of(s.ex)))
         s.require_station_check = bool(getattr(lesson, "station_check", False) and s.check_items())
         s.members = list(members or [])
     s.require_comprehension = True
@@ -964,9 +964,8 @@ def trend_report(year: str | None = None, user: str = Depends(require_teacher)):
 @app.get("/api/teacher/prep/stations")
 def prep_stations(user: str = Depends(require_teacher)):
     """Stations a lesson can run on. MVP: the recorded station; live stations are listed for information."""
-    out = [{"id": "ST-MOT-VFD-1", "name": "עמדה 1 · מנוע השראה עם ווסת תדר", "mode": "recording",
-            "status": "הקלטות בלבד", "components": ["ווסת תדר", "מנוע השראה 370 W", "בלם מגנטי", "מד מומנט ומהירות", "מד רשת"],
-            "usable": True}]
+    # The recorded stations come from brain 2 (each station type lists its instances).
+    out = [{**i, "usable": i.get("mode") == "recording"} for st in brains.stations().values() for i in st.get("instances", [])]
     for k, v in STATIONS.items():
         if not _sees_station(user, k):
             continue

@@ -1,0 +1,263 @@
+"""Content contracts (docs/21, sections 3 and 7; docs/23, stage 1).
+
+JSON Schemas for every kind of content the structure reads: station types (brain 2), recording file
+formats, archetypes, exercises (v2) and scenarios (brain 3). Names of components (steps, actions,
+predicates, model kinds, faults, ability rules, triggers) are enums taken from the registry, so content
+can use only what the structure knows. `check_content()` validates the files and their cross references;
+`brains.problems()` runs it, so the server refuses to start on broken content, and the tests run it too.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+
+from . import registry
+
+CONTENT = Path(__file__).resolve().parents[3] / "content"
+DIRS = {
+    "station": CONTENT / "brains" / "stations",
+    "format": CONTENT / "brains" / "formats",
+    "scenario": CONTENT / "brains" / "scenarios",
+    "archetype": CONTENT / "archetypes",
+    "exercise": CONTENT / "exercises",
+}
+
+_STR = {"type": "string", "minLength": 1}
+_STRS = {"type": "array", "items": _STR}
+_NUM = {"type": "number"}
+
+
+def _enum(kind: str) -> dict:
+    return {"type": "string", "enum": registry.names(kind)}
+
+
+def _predicate() -> dict:
+    """An advance rule: {all: [...]}, {any: [...]}, {not: ...}, or {<registered predicate>: args}."""
+    return {"$defs": {"p": {"type": "object", "minProperties": 1, "maxProperties": 2, "properties": {
+        "all": {"type": "array", "items": {"$ref": "#/$defs/p"}},
+        "any": {"type": "array", "items": {"$ref": "#/$defs/p"}},
+        "not": {"$ref": "#/$defs/p"},
+        **{n: {} for n in registry.names("predicate")},
+        # modifiers that go with a predicate in the same object
+        "gte": _NUM, "lte": _NUM, "stable": {"type": "boolean"}, "for": _STR, "role": _STR, "of": _STR,
+    }, "additionalProperties": False}}}
+
+
+def station_schema() -> dict:
+    return {
+        "type": "object", "required": ["id", "title", "path", "roles"],
+        "properties": {
+            "id": _STR, "title": _STR, "short": {"type": "string"}, "describe": {"type": "string"},
+            "default": {"type": "boolean"}, "setup": {"type": "string"}, "envelope": {"type": "string"},
+            "ingest": _STRS,
+            "instances": {"type": "array", "items": {"type": "object", "required": ["id", "name", "mode"], "properties": {
+                "id": _STR, "name": _STR, "mode": {"enum": ["recording", "sim", "live"]}, "status": {"type": "string"},
+                "components": _STRS}}},
+            "path": {"type": "array", "items": {"type": "object", "required": ["id", "name"]}},
+            "roles": {"type": "object", "additionalProperties": _STRS},
+            "symptom_roles": _STRS, "guard_roles": _STRS, "decisive_roles": _STRS,
+            "safety": {"type": "object"}, "station_check": {"type": "array"},
+            "channel_attrs": {"type": "object", "additionalProperties": {"type": "object", "properties": {
+                "instance": _STR, "value_kind": {"enum": ["rms", "peak", "mean", "instant"]}}}},
+            "extra_channels": {"type": "array", "items": {"type": "object", "required": ["key", "name", "source", "kind"],
+                "properties": {"key": _STR, "name": _STR, "unit": {"type": "string"},
+                               "source": {"enum": ["station", "reference", "command", "state"]},
+                               "kind": {"enum": ["continuous", "step", "categorical"]},
+                               "instance": _STR, "value_kind": {"enum": ["rms", "peak", "mean", "instant"]}}}},
+            "controls": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel"], "properties": {
+                "channel": _STR, "unit": {"type": "string"}, "kind": {"enum": ["continuous", "level"]},
+                "range": {"type": "array", "items": _NUM, "minItems": 2, "maxItems": 2}, "step": _NUM, "values": _STRS}}},
+            "states": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel", "values"]}},
+            "model": {"type": "object", "required": ["kind"], "properties": {
+                "kind": _enum("model"), "params": {"type": "object"}, "table": {"type": "object"},
+                "expr": {"type": "object", "additionalProperties": _STR}, "plugin": _STR,
+                "dynamics": {"type": "object"}}},
+            "sensors": {"type": "object", "properties": {"by_role": {"type": "object", "additionalProperties": {
+                "type": "object", "properties": {"noise": _NUM, "stable_band": _NUM, "stable_slope": _NUM, "resolution": _NUM}}}}},
+            "instruments": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "measures", "channels"],
+                "properties": {"name": _STR, "measures": _STR, "channels": _STRS, "noise": _NUM, "reveal": {"enum": ["gated", "open"]}}}},
+            "faults": {"type": "object", "properties": {"allowed": {"type": "array", "items": _enum("fault")}}},
+        },
+    }
+
+
+def format_schema() -> dict:
+    return {"type": "object", "required": ["id", "fields", "numeric", "run", "time", "timestamp", "station", "origin"],
+            "properties": {"id": _STR, "title": {"type": "string"}, "fields": _STRS, "numeric": _STRS, "text_signal": _STRS,
+                           "run": _STR, "time": _STR, "timestamp": _STR, "station": _STR, "origin": _STR,
+                           "time_step_s": _NUM, "student_hypothesis": _STR, "teacher_prefix": _STR,
+                           "encoding": _STR, "require_bom": {"type": "boolean"}}}
+
+
+PHASES = ["prep", "task", "baseline", "change", "hypothesize", "test", "verify", "conclude"]
+
+
+def archetype_schema() -> dict:
+    step = {"type": "object", "required": ["type"], "properties": {"type": _enum("step"), "config": {"type": "object"}}}
+    phase = {"type": "object", "required": ["on"], "properties": {
+        "on": {"type": "boolean"}, "title": _STR, "steps": {"type": "array", "items": step},
+        "advance_when": {"$ref": "#/$defs/p"}}}
+    return {
+        **_predicate(),
+        "type": "object", "required": ["id", "title", "question", "phases", "tests_allowed", "abilities"],
+        "properties": {
+            "id": _STR, "title": _STR, "question": _STR,
+            "phases": {"type": "object", "required": PHASES, "properties": {p: phase for p in PHASES}, "additionalProperties": False},
+            "tests_allowed": {"type": "array", "items": _enum("action"), "minItems": 1},
+            "abilities": {"type": "array", "items": _enum("ability_rule"), "minItems": 4, "maxItems": 4},
+            "triggers": {"type": "object", "propertyNames": _enum("trigger"),
+                         "additionalProperties": {"type": "object", "required": ["move", "text"], "properties": {"move": _STR, "text": _STR}}},
+            "hints": {"type": "array", "items": _STR, "maxItems": 3},
+            "transfer": {"type": "object", "properties": {"question": _STR, "concepts": _STRS}},
+            "scaffolds": {"type": "object", "additionalProperties": {"type": "object"}},
+            "loops": {"type": "object"},
+        },
+    }
+
+
+def exercise_schema() -> dict:
+    return {
+        "type": "object", "required": ["id", "archetype", "station", "source", "title", "signals"],
+        "properties": {
+            "id": _STR, "archetype": _STR, "station": _STR, "status": {"enum": ["draft", "approved"]},
+            "source": {"type": "object", "required": ["kind"], "properties": {
+                "kind": {"enum": ["sim", "recording", "live"]}, "scenario": _STR, "run": _STR, "branches": {"type": "object"}}},
+            "concepts": _STRS, "level": _STR, "title": _STR,
+            "signals": {"type": "object", "required": ["required"], "properties": {"required": _STRS, "suggested": _STRS}},
+            "change": {"type": "object", "properties": {"by": {"enum": ["scripted", "teacher", "student", "none"]}, "event": _STR}},
+            "actions": {"type": "object", "properties": {"allow": _STRS}},
+            "acceptance": {"type": "object"},
+            "hypotheses": {"type": "object", "properties": {"codes": _STRS, "min_count": {"type": "integer", "minimum": 1}}},
+            "texts": {"type": "object", "additionalProperties": {"type": "string"}},
+            "key": {"type": "object"},
+            "generated_by": {"type": "object"},
+        },
+    }
+
+
+def scenario_schema() -> dict:
+    when = {"type": "object", "minProperties": 1, "properties": {
+        "at_s": _NUM, "after": _STR, "delay_s": _NUM, "teacher_trigger": {"type": "boolean"}}, "additionalProperties": False}
+    inject = {"type": "object", "propertyNames": _enum("fault")}
+    return {
+        "type": "object", "required": ["id", "station", "seed", "duration_s", "initial"],
+        "properties": {
+            "id": _STR, "station": _STR, "seed": {"type": "integer"}, "duration_s": _NUM, "dt": _NUM,
+            "initial": {"type": "object", "additionalProperties": {"type": ["number", "string"]}},
+            "table": {"type": "array", "items": {"type": "object", "required": ["controls", "values"]}},
+            "events": {"type": "array", "items": {"type": "object", "required": ["id", "when"], "properties": {
+                "id": _STR, "when": when, "set": {"type": "object"}, "inject": inject, "then": {"type": "object"},
+                "log": {"type": "string"}, "visible_to": {"enum": ["student", "teacher"]}}}},
+        },
+    }
+
+
+SCHEMAS = {"station": station_schema, "format": format_schema, "archetype": archetype_schema,
+           "exercise": exercise_schema, "scenario": scenario_schema}
+
+
+def validate(kind: str, doc: dict) -> list[str]:
+    v = Draft202012Validator(SCHEMAS[kind]())
+    return [f"{'/'.join(str(p) for p in e.absolute_path) or '(שורש)'}: {e.message}" for e in
+            sorted(v.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))]
+
+
+def _load_dir(kind: str) -> dict[str, tuple[Path, dict]]:
+    d = DIRS[kind]
+    out = {}
+    for p in sorted(d.glob("*.yaml")) if d.exists() else []:
+        doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        out[doc.get("id", p.stem)] = (p, doc)
+    return out
+
+
+def check_content() -> list[str]:
+    """Schema and cross-reference checks of all structured content. Empty list = consistent."""
+    out: list[str] = []
+    loaded = {k: _load_dir(k) for k in DIRS}
+    for kind, items in loaded.items():
+        for i, (p, doc) in items.items():
+            out += [f"{kind} {i} ({p.name}): {m}" for m in validate(kind, doc)]
+    stations = {i: d for i, (_, d) in loaded["station"].items()}
+    formats = set(loaded["format"])
+    archetypes = {i: d for i, (_, d) in loaded["archetype"].items()}
+    scenarios = {i: d for i, (_, d) in loaded["scenario"].items()}
+    from . import content
+    base_channels = set(content.channel_index())
+
+    def channels_of(st: dict) -> set[str]:
+        return base_channels | {c["key"] for c in st.get("extra_channels", [])}
+
+    for sid, st in stations.items():
+        chs = channels_of(st)
+        for f in st.get("ingest", []):
+            if f not in formats:
+                out.append(f"station {sid}: unknown file format {f}")
+        for role, keys in st.get("roles", {}).items():
+            out += [f"station {sid}: role {role} channel {k} is not a channel" for k in keys if k not in chs]
+        for name, c in st.get("controls", {}).items():
+            if c["channel"] not in chs:
+                out.append(f"station {sid}: control {name} channel {c['channel']} is not a channel")
+        for name, c in st.get("states", {}).items():
+            if c["channel"] not in chs:
+                out.append(f"station {sid}: state {name} channel {c['channel']} is not a channel")
+        for name, ins in st.get("instruments", {}).items():
+            out += [f"station {sid}: instrument {name} channel {k} is not a channel" for k in ins["channels"] if k not in chs]
+            if ins["measures"] not in st.get("roles", {}):
+                out.append(f"station {sid}: instrument {name} measures unknown role {ins['measures']}")
+        for k in st.get("channel_attrs", {}):
+            if k not in chs:
+                out.append(f"station {sid}: channel_attrs for unknown channel {k}")
+        for role in st.get("sensors", {}).get("by_role", {}):
+            if role not in st.get("roles", {}):
+                out.append(f"station {sid}: sensors for unknown role {role}")
+    if len([s for s in stations.values() if s.get("default")]) > 1:
+        out.append("stations: more than one station type is marked default")
+
+    for xid, ex in ((i, d) for i, (_, d) in loaded["exercise"].items()):
+        a, st = archetypes.get(ex.get("archetype")), stations.get(ex.get("station"))
+        if a is None:
+            out.append(f"exercise {xid}: unknown archetype {ex.get('archetype')}")
+        if st is None:
+            out.append(f"exercise {xid}: unknown station {ex.get('station')}")
+            continue
+        roles = st.get("roles", {})
+        for r in (ex.get("signals") or {}).get("required", []) + (ex.get("signals") or {}).get("suggested", []):
+            if r not in roles:
+                out.append(f"exercise {xid}: signal role {r} is not a role of station {st['id']}")
+        for act in (ex.get("actions") or {}).get("allow", []):
+            kind, _, param = act.partition(":")
+            if a and kind not in a.get("tests_allowed", []):
+                out.append(f"exercise {xid}: action {kind} is not allowed by archetype {a['id']}")
+            if kind in ("set_control", "step_series") and param and param not in st.get("controls", {}):
+                out.append(f"exercise {xid}: control {param} is not a control of station {st['id']}")
+            if kind == "reveal_source" and param and param not in st.get("instruments", {}):
+                out.append(f"exercise {xid}: instrument {param} is not an instrument of station {st['id']}")
+        src = ex.get("source") or {}
+        if src.get("kind") == "sim":
+            sc = scenarios.get(src.get("scenario"))
+            if sc is None:
+                out.append(f"exercise {xid}: unknown scenario {src.get('scenario')}")
+            elif sc.get("station") != st["id"]:
+                out.append(f"exercise {xid}: scenario {sc['id']} is for station {sc.get('station')}")
+
+    for scid, sc in scenarios.items():
+        st = stations.get(sc.get("station"))
+        if st is None:
+            out.append(f"scenario {scid}: unknown station {sc.get('station')}")
+            continue
+        controls = st.get("controls", {})
+        for k in sc.get("initial", {}):
+            if k not in controls:
+                out.append(f"scenario {scid}: initial value for unknown control {k}")
+        allowed = set((st.get("faults") or {}).get("allowed", []))
+        for ev in sc.get("events", []):
+            for k in (ev.get("set") or {}):
+                if k not in controls and k not in st.get("states", {}):
+                    out.append(f"scenario {scid}: event {ev['id']} sets unknown control or state {k}")
+            for f in (ev.get("inject") or {}):
+                if f not in allowed:
+                    out.append(f"scenario {scid}: event {ev['id']} injects fault {f}, not allowed at station {st['id']}")
+    return out

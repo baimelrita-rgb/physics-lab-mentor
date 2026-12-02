@@ -102,8 +102,8 @@ def derive(rid: str, recordings: dict) -> dict:
         end = lab["hold"][1] if lab.get("hold") else last
         stop = min(b + 6, end - 3)
         windows = {"before": [0, a - 1], "after": [b + 1, stop], "recheck": [stop + 1, last]}
-        guard = by_role(steady, ["output_frequency"])[:1] or steady[:1]
-        moved = by_role(list(effects), ["shaft_torque", "line_current"]) or [c for c in effects if c not in symptom]
+        guard = by_role(steady, st.get("guard_roles", []))[:1] or steady[:1]
+        moved = by_role(list(effects), st.get("decisive_roles", [])) or [c for c in effects if c not in symptom]
         evidence = []
         if guard:
             evidence += [{"any_of": guard, "window": windows["before"], "label": f"{_names(guard)[0]} לפני"},
@@ -114,7 +114,7 @@ def derive(rid: str, recordings: dict) -> dict:
     ev_channels = list(dict.fromkeys(c for e in evidence for c in e["any_of"][:1]))
     predict = list(dict.fromkeys(initial[:1] + ev_channels))[:3]
     openable = [c for chs in st["roles"].values() for c in chs if c not in initial and c in content.channel_index()]
-    options = [h for h in k["hypotheses"] if h == cause or h in hyp.get("confusions", {})] + ["H-INSUFFICIENT"]
+    options = [h for h in k["hypotheses"] if h == cause or h in hyp.get("confusions", {})] + [brains.open_answer_code()]
     options = list(dict.fromkeys(options))
 
     concepts = hyp.get("concepts", [])
@@ -270,7 +270,7 @@ def validate(ex: dict, key: dict, rec) -> list[dict]:
     # "Not enough evidence" citing the faulty reading itself is a valid answer when the measurement
     # is the story (diagnosis: insufficient_valid), so it is not counted against a fault exercise.
     fault = labels[key["cause"]].get("kind") == "fault"
-    wrong = [h for h in ex["hypothesis_options"] if h != key["cause"] and not (fault and h == "H-INSUFFICIENT")]
+    wrong = [h for h in ex["hypothesis_options"] if h != key["cause"] and not (fault and brains.is_open_answer(h))]
     leaks = []
     for h in wrong:
         try:

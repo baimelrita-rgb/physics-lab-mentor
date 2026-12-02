@@ -1,6 +1,7 @@
 """Import synthetic recordings (Brain 3 · import rules).
 
-- UTF-8 with BOM and exactly the 33 known fields; any other schema is rejected.
+- A file must match exactly one format of brain 2 (content/brains/formats), column for column;
+  any other schema is rejected. The format says which columns are values, flags and teacher data.
 - An empty cell is kept as None. Missing values are never filled or interpolated.
 - speed_sample_utc is kept as-is; the age of a reading is computed at read time.
 - teacher_* columns go to the answer key side; student_hypothesis to the test set.
@@ -14,24 +15,23 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-FIELDS = [
-    "station_id", "data_origin", "timestamp_utc", "run_id", "sample_index",
-    "grid_v_rms_v", "grid_i_rms_a", "grid_pf", "grid_p_active_w", "grid_f_hz",
-    "f_set_hz", "f_drive_hz", "u_uv_fund_rms_v", "u_vw_fund_rms_v", "u_wu_fund_rms_v",
-    "i_u_rms_a", "i_v_rms_a", "i_w_rms_a", "i_v_quality", "speed_rpm",
-    "speed_sample_utc", "speed_quality", "torque_nm", "motor_temp_c", "vibration_rms_mm_s",
-    "student_hypothesis", "teacher_domain", "teacher_event_id", "teacher_label",
-    "teacher_student_assessment", "teacher_plant_state", "teacher_data_state",
-    "teacher_learner_state",
-]
-NUMERIC = {
-    "grid_v_rms_v", "grid_i_rms_a", "grid_pf", "grid_p_active_w", "grid_f_hz",
-    "f_set_hz", "f_drive_hz", "u_uv_fund_rms_v", "u_vw_fund_rms_v", "u_wu_fund_rms_v",
-    "i_u_rms_a", "i_v_rms_a", "i_w_rms_a", "speed_rpm", "torque_nm", "motor_temp_c",
-    "vibration_rms_mm_s",
-}
-TEXT_SIGNAL = {"i_v_quality", "speed_quality", "speed_sample_utc"}
-TEACHER = [f for f in FIELDS if f.startswith("teacher_")]
+# The columns of a file come from brain 2 (content/brains/formats/*.yaml), not from code (docs/23, stage 1).
+FORMATS_DIR = Path(__file__).resolve().parents[3] / "content" / "brains" / "formats"
+
+
+def formats() -> dict[str, dict]:
+    import yaml
+    out = {}
+    for p in sorted(FORMATS_DIR.glob("*.yaml")):
+        f = yaml.safe_load(p.read_text(encoding="utf-8"))
+        out[f["id"]] = f
+    return out
+
+
+def format_of(fieldnames: list[str] | None) -> dict | None:
+    """The one format whose columns match the file exactly, in order."""
+    hits = [f for f in formats().values() if f["fields"] == fieldnames]
+    return hits[0] if len(hits) == 1 else None
 
 
 class SchemaError(ValueError):
@@ -74,32 +74,38 @@ def _parse_time(s: str) -> datetime:
 
 def load_csv(path: str | Path) -> Dataset:
     raw = Path(path).read_bytes()
-    if not raw.startswith(b"\xef\xbb\xbf"):
-        raise SchemaError(f"{path}: expected UTF-8 with BOM")
+    has_bom = raw.startswith(b"\xef\xbb\xbf")
     text = raw.decode("utf-8-sig")
     reader = csv.DictReader(text.splitlines())
-    if reader.fieldnames != FIELDS:
+    fmt = format_of(reader.fieldnames)
+    if fmt is None:
         raise SchemaError(f"{path}: unexpected schema {reader.fieldnames}")
+    if fmt.get("require_bom") and not has_bom:
+        raise SchemaError(f"{path}: expected UTF-8 with BOM")
+    numeric, text_signal = fmt["numeric"], fmt.get("text_signal", [])
+    teacher_cols = [c for c in fmt["fields"] if c.startswith(fmt.get("teacher_prefix", "\0"))]
+    c_run, c_time, c_ts = fmt["run"], fmt["time"], fmt["timestamp"]
+    c_hyp = fmt.get("student_hypothesis")
 
     by_run: dict[str, list[dict[str, str]]] = {}
     for row in reader:
-        by_run.setdefault(row["run_id"], []).append(row)
+        by_run.setdefault(row[c_run], []).append(row)
 
     recordings = {}
     for run_id, rows in by_run.items():
-        rows.sort(key=lambda r: int(r["sample_index"]))
+        rows.sort(key=lambda r: int(r[c_time]))
         samples, teacher, hyps = [], [], []
         for r in rows:
-            t = int(r["sample_index"])
-            values = {k: (float(r[k]) if r[k] != "" else None) for k in NUMERIC}
-            flags = {k: (r[k] or None) for k in TEXT_SIGNAL}
-            samples.append(Sample(t, _parse_time(r["timestamp_utc"]), values, flags))
-            teacher.append({"t": t, **{k: (r[k] or None) for k in TEACHER}})
-            if r["student_hypothesis"]:
-                hyps.append((t, r["student_hypothesis"]))
+            t = int(r[c_time])
+            values = {k: (float(r[k]) if r[k] != "" else None) for k in numeric}
+            flags = {k: (r[k] or None) for k in text_signal}
+            samples.append(Sample(t, _parse_time(r[c_ts]), values, flags))
+            teacher.append({"t": t, **{k: (r[k] or None) for k in teacher_cols}})
+            if c_hyp and r[c_hyp]:
+                hyps.append((t, r[c_hyp]))
         first = rows[0]
         recordings[run_id] = Recording(
-            run_id, first["station_id"], first["data_origin"], samples, teacher, hyps
+            run_id, first[fmt["station"]], first[fmt["origin"]], samples, teacher, hyps
         )
     return Dataset(str(path), hashlib.sha256(raw).hexdigest(), recordings)
 

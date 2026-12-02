@@ -3,8 +3,20 @@
 # speak in ROLES, and this file says which channel of this station plays each role.
 # Channel names, units and groups stay in content/channels.yaml (shared with the live agent).
 id: ST-MOT-VFD
+default: true               # the station type of an exercise that names none (one station type is the default)
 title: עמדת מנוע תלת־פאזי
 short: מנוע עם ווסת תדר
+# How the AI gateway names this station in its instructions ("an AI mentor next to …").
+describe: עמדה של מנוע תלת־פאזי עם וסת תדר
+ingest: [tlm-csv-v1]        # recording file formats of this station (content/brains/formats)
+
+# The physical stations of this type a lesson can run on (lesson wizard, step 1).
+instances:
+  - id: ST-MOT-VFD-1
+    name: עמדה 1 · מנוע השראה עם ווסת תדר
+    mode: recording
+    status: הקלטות בלבד
+    components: [ווסת תדר, מנוע השראה 370 W, בלם מגנטי, מד מומנט ומהירות, מד רשת]
 setup: content/setup.yaml
 envelope: content/envelope.yaml
 
@@ -16,8 +28,11 @@ path:
   - {id: shaft, name: ציר, sub: מהירות · מומנט, groups: [shaft]}
   - {id: load, name: בלם, sub: העומס המכני, groups: []}
 
-# role -> channel keys of this station.
+# role -> channel keys of this station. Exercises, archetypes and the generator speak in roles only.
 roles:
+  load_command: [load_cmd]
+  drive_state: [drive_state]
+  line_current_reference: [ref_i_u_rms_a, ref_i_v_rms_a, ref_i_w_rms_a]
   supply_voltage: [grid_v_rms_v]
   supply_current: [grid_i_rms_a]
   supply_frequency: [grid_f_hz]
@@ -43,6 +58,10 @@ safety:
     - {icon: "⏻", text: "מפעילים ועוצרים רק בלחצנים של העמדה. ריח, עשן או רעש חריג: מתרחקים וקוראים למורה.",
        why: "בצד המסך יש כפתור אדום ״בעיה בעמדה״. לחיצה עליו עוצרת את העבודה ושולחת למורה התראה."}
   hazard_words: [המנוע חם מאוד, הבלם חם, רעש חזק מהמנוע, המנוע רועד, הציר נתקע]
+  # What the teacher's alert suggests, for this station (teacher screen).
+  teacher_suggest:
+    limit: "בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית."
+    hazard: "גשו לעמדה עכשיו. ודאו שהמנוע עצור ושאיש לא נוגע בציר. רק אחרי בדיקה לחצו ״בדקתי, אפשר להמשיך״."
 
 # Station check before the exercise (new tablet design, Dec 2026): the teacher sets the station up from
 # the lesson wizard; the group compares these values on the station's own displays with the expected ones.
@@ -60,3 +79,55 @@ station_check:
 
 # What a group usually looks at first when something changes on this station.
 symptom_roles: [shaft_speed]
+# Exercise generator: which steady role guards against the other causes, and which moved roles decide.
+guard_roles: [output_frequency]
+decisive_roles: [shaft_torque, line_current]
+
+# ---------------------------------------------------------------- v2 (docs/21 section 4.2, docs/23 stage 1)
+# Extra attributes of channels of content/channels.yaml (kept there, shared with the live agent).
+channel_attrs:
+  i_u_rms_a: {instance: U, value_kind: rms}
+  i_v_rms_a: {instance: V, value_kind: rms}
+  i_w_rms_a: {instance: W, value_kind: rms}
+
+# Channels a recording file of this station may lack: commands, discrete states, reference instruments.
+extra_channels:
+  - {key: load_cmd, name: דרגת עומס, unit: "", source: command, kind: step}
+  - {key: drive_state, name: מצב הווסת, unit: "", source: state, kind: categorical}
+  - {key: ref_i_u_rms_a, name: מודד עצמאי · זרם קו U, unit: A, source: reference, kind: continuous, instance: U, value_kind: rms}
+  - {key: ref_i_v_rms_a, name: מודד עצמאי · זרם קו V, unit: A, source: reference, kind: continuous, instance: V, value_kind: rms}
+  - {key: ref_i_w_rms_a, name: מודד עצמאי · זרם קו W, unit: A, source: reference, kind: continuous, instance: W, value_kind: rms}
+
+# What a test may change (action set_control), within the envelope (content/envelope.yaml).
+controls:
+  frequency: {channel: f_set_hz, unit: Hz, kind: continuous, range: [10, 50], step: 0.5}
+  load: {channel: load_cmd, kind: level, values: [L0, L1, L2, L3]}
+
+# Discrete states, and what entering a state does to roles.
+states:
+  drive: {channel: drive_state, values: [run, blocked], on_enter: {blocked: {zero: [line_current, output_frequency]}}}
+
+# The truth layer of the simulation. Operating points come from the scenario table; expressions fill
+# the points a table lacks (CEL, the language of the envelope rules).
+model:
+  kind: table+expr
+  params: {poles: 4, rated_power_w: 370, rated_speed_rpm: 1370, rated_torque_nm: 2.58}
+  expr:
+    sync_speed: "120.0 * frequency / poles"
+  dynamics: {default_tau_s: 1.5, by_role: {shaft_speed: 2.5, output_frequency: 1.0, line_current: 0.8}}
+
+# The reported layer: sensor noise, the band and slope of a stable window, display resolution, per role.
+sensors:
+  by_role:
+    line_current: {noise: 0.01, stable_band: 0.05, stable_slope: 0.01, resolution: 0.01}
+    output_frequency: {noise: 0.02, stable_band: 0.2, stable_slope: 0.05, resolution: 0.1}
+    frequency_command: {noise: 0, stable_band: 0.1, stable_slope: 0.01, resolution: 0.1}
+    shaft_speed: {noise: 1.5, stable_band: 5, stable_slope: 1, resolution: 1}
+    shaft_torque: {noise: 0.01, stable_band: 0.05, stable_slope: 0.01, resolution: 0.01}
+
+# The reference layer: independent instruments, shown only after a prediction (reveal: gated).
+instruments:
+  clamp_meter: {name: מודד זרם עצמאי, measures: line_current, channels: [ref_i_u_rms_a, ref_i_v_rms_a, ref_i_w_rms_a], noise: 0.01, reveal: gated}
+
+faults:
+  allowed: [zero, offset, scale, missing, stale, freeze, state, couple]

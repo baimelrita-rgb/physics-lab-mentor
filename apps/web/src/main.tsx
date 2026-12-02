@@ -86,7 +86,7 @@ function Join() {
   };
   return (
     <div className="station">
-      <header className="topbar"><div className="tb-group"><HomeLink /><div className="tb-title">עמדת מנוע תלת־פאזי</div><div className="tb-sub">עמדה 1</div></div></header>
+      <header className="topbar"><div className="tb-group"><HomeLink /><div className="tb-title">מנטור מעבדה</div></div></header>
       <div className="join">
         <div className="panel join-box">
           <div className="lead">הצטרפות לשיעור</div>

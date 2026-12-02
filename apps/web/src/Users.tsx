@@ -84,7 +84,7 @@ function SafetyLimits() {
           {r.status === "approved"
             ? <div className="sm ok-text">✓ אושר בידי {r.approved_by} ב־{r.approved_at}{r.note ? ` · ${r.note}` : ""}</div>
             : <div className="t-msg">
-                <input placeholder="מי בדק ואיך (חובה), למשל: נבדק מול לוחית המנוע עם המהנדס של תלם" value={note[r.id] ?? ""}
+                <input placeholder="מי בדק ואיך (חובה), למשל: נבדק מול לוחית הרכיב עם המהנדס של תלם" value={note[r.id] ?? ""}
                   onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} aria-label={`אישור ${r.title}`} />
                 <button className="secondary auto" disabled={!(note[r.id] ?? "").trim()} onClick={async () => {
                   try { setRows(await teacherApi.approveLimit(r.id, note[r.id])); setErr(null); } catch { setErr("רק רכז/ת יכול/ה לאשר סף."); }

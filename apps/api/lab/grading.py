@@ -24,11 +24,10 @@ from __future__ import annotations
 
 import re
 
-from . import content
+from . import brains, content
 from .session import STEP_OF, Session
 
 ASPECTS = ["השערה ותחזית", "בחירת בדיקה", "איכות ראיה", "מסקנה ובדיקה חוזרת"]
-FAULTS = {"H-MISSING", "H-STALE"}
 
 # Words that do not make a reason (improvement plan L1: "חחח" must not pass).
 FILLER = {"לא", "יודע", "יודעת", "יודעים", "חחח", "חחחח", "אין", "מה", "כן", "סתם", "אולי", "ok", "אוקי",
@@ -80,7 +79,7 @@ def _first(s: Session, type_: str, **match) -> int | None:
 
 
 def is_fault_exercise(s: Session) -> bool:
-    return s.key["cause"] in FAULTS
+    return brains.hypothesis_kind(s.key["cause"]) == "fault"
 
 
 def prediction_ok(s: Session) -> bool | None:
@@ -161,7 +160,7 @@ def _aspect_quality(s: Session) -> tuple[int | None, str]:
     a = _best_attempt(s)
     if not a:
         return None, "עוד לא שלחו נימוק"
-    if a.get("misconception") in ("M-02", "M-03") and not a.get("passed"):
+    if a.get("misconception") in brains.quality_misconceptions() and not a.get("passed"):
         return 0, "הסתמכו על קריאה חסרה או ישנה כאילו היא תקינה"
     total = len(s.key["evidence"])
     missing = (a.get("detail") or {}).get("missing_evidence", [])

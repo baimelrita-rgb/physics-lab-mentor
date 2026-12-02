@@ -61,6 +61,7 @@ def group_facts(s: Session, policy: str = "none", names: list[str] | None = None
     tot = total(scores, s, policy)
     return {
         "exercise": ex["exercises"][s.exercise_id]["title"],
+        "station": brains.describe_station(brains.station_type_of(s.ex)),
         "finished": s.state == "CLOSED",
         "stage": s.state,
         "expected_cause": hyp.get(s.key["cause"], s.key["cause"]),
@@ -217,7 +218,7 @@ _COMMON = """כללים מחייבים:
 - אל תכתוב שמות של אנשים."""
 
 SYSTEMS = {
-    "assess": """אתה עוזר למורה לפיזיקה להעריך עבודה של קבוצת תלמידים בתרגיל מעבדה (מנוע תלת־פאזי עם וסת תדר).
+    "assess": """אתה עוזר למורה לפיזיקה להעריך עבודה של קבוצת תלמידים בתרגיל מעבדה ({station}).
 אתה מקבל עובדות שנאספו אוטומטית: ציון מוצע לפי מחוון של ארבעה היבטים (0 עד 2 לכל היבט) עם הסבר, הנימוקים שהקבוצה כתבה, רמזים ותפיסות שגויות.
 המשימה: לעזור למורה להחליט. אתה לא קובע ציון. אם קריאת הנימוקים מצביעה על ציון אחר בהיבט מסוים, הצע אותו (0, 1 או 2), סמן agree_with_rubric=false והסבר בקצרה.
 - summary: שני משפטים לכל היותר.
@@ -303,7 +304,7 @@ def write(gw: Gateway | None, kind: str, facts: dict, names: list[str] | None = 
     for attempt in range(2):
         user = payload + ("\n\nהניסוח הקודם נפסל בבדיקה: " + ", ".join(fails) + ". תקן וכתוב שוב." if fails else "")
         try:
-            out = gw._run(kind, SYSTEMS[kind], user, SCHEMAS[kind], MODEL_PHRASE)
+            out = gw._run(kind, SYSTEMS[kind].replace("{station}", facts.get("station") or brains.describe_station()), user, SCHEMAS[kind], MODEL_PHRASE)
         except LLMError as e:
             return {"report": draft, "source": "draft", "provider": gw.provider_name, "failures": [f"llm:{e}"]}
         fails = validate_report(kind, out, facts, names)
