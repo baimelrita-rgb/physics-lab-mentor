@@ -284,7 +284,9 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
             ref = f"set_control:{control}"
             if ref not in actions:
                 raise FlowError([f"הפעולה {ref} לא מותרת בתרגיל"])
-            init = (f.engine.source.sc.get("initial") or {}).get(control) if hasattr(f.engine.source, "sc") else None
+            from ..tests_plan import branch_values
+            init = (f.engine.source.sc.get("initial") or {}).get(control) if hasattr(f.engine.source, "sc") else \
+                next(iter(branch_values(ex, control) or []), None)      # a recording: the value of its recorded branch
             plan = {"action": ref, "value": init, "expect": "baseline"}
             hold = [r for r in hold if r != actions[ref].get("role")]
         else:

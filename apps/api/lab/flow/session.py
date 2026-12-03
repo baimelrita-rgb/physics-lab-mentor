@@ -83,7 +83,7 @@ class FlowSession:
             rec = resolve(self._recordings, src["run"])
             if rec is None:
                 raise FlowError([f"ההקלטה {src['run']} לא נמצאה"])
-            source = RecordingSource(self.station, rec)
+            source = RecordingSource(self.station, rec, branches=src.get("branches"), recordings=self._recordings)
         else:
             raise FlowError(["עמדה חיה עוד לא נתמכת בשלד"])
         return RunEngine(source, self.clock, speed)

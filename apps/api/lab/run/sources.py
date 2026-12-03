@@ -135,23 +135,79 @@ class SimSource:
 
 class RecordingSource:
     """A recorded run (ingest.Recording) on the same interface. Quality and age come from the channel
-    metadata (quality flag column, source time column), as in the recording exercises of today."""
+    metadata (quality flag column, source time column), as in the recording exercises of today.
+
+    Recorded branches (docs/21, section 4.3): without a model, an action picks a recorded continuation.
+    `branches` maps "control=value" to {run: <run id>, from_s: <second of that run>} (play that run from
+    there, joined at the moment of the action) or {continue: true} (the action changes nothing recorded:
+    the same run goes on). An action with no branch cannot run."""
     kind = "recording"
 
     def __init__(self, station: dict, recording, branches: dict | None = None, recordings: dict | None = None):
         self.st, self.rec = station, recording
         self.dt = 1.0
-        self.duration = float(recording.duration)
         self.branches = branches or {}
         self.recordings = recordings or {}
         self.changes: list[Change] = []
+        self.segments: list[tuple[float, object, float]] = [(0.0, recording, 0.0)]   # (run time, recording, its time there)
+
+    @property
+    def duration(self) -> float:
+        t0, r, b0 = self.segments[-1]
+        return float(t0 + (r.duration - b0))
 
     def channels(self) -> list[str]:
         return [c for c in content.channel_index() if c in self.rec.samples[0].values]
 
-    def _point(self, k: int) -> Point:
+    # ---------------------------------------------------------------- branches
+    def branch_for(self, changes: dict) -> dict | None:
+        """The recorded branch of a change (every control in it must name the same branch)."""
+        found = None
+        for k, v in changes.items():
+            hit = None
+            for key, spec in self.branches.items():
+                c, _, val = key.partition("=")
+                if c != k:
+                    continue
+                try:
+                    same = abs(float(val) - float(v)) < 1e-9
+                except (TypeError, ValueError):
+                    same = str(val) == str(v)
+                if same:
+                    hit = spec
+            if hit is None or (found is not None and hit is not found):
+                return None
+            found = hit
+        return found
+
+    def check(self, changes: dict) -> list[str]:
+        if self.branch_for(changes) is None:
+            return ["אין הקלטה של המשך כזה. בחרו פעולה אחרת מהרשימה"]
+        return []
+
+    def schedule(self, ch: Change):
+        self.changes.append(ch)
+        self.changes.sort(key=lambda c: c.t)
+        b = self.branch_for(ch.payload) if ch.kind == "set" else None
+        if b and b.get("run"):
+            from ..ingest import resolve
+            rec = resolve(self.recordings, b["run"])
+            if rec is not None:
+                self.segments = [s for s in self.segments if s[0] < ch.t] + [(ch.t, rec, float(b.get("from_s", 0.0)))]
+
+    # ---------------------------------------------------------------- reading
+    def _at(self, t: float):
+        """The recorded sample shown at run time t: from the segment in force (a branch starts after its moment)."""
+        seg = self.segments[0]
+        for s in self.segments[1:]:
+            if t > s[0] + 1e-9:
+                seg = s
+        t0, r, b0 = seg
+        k = int(round(b0 + (t - t0))) if seg is not self.segments[0] else int(round(t))
+        return r.samples[k] if 0 <= k < len(r.samples) else None
+
+    def _point(self, s, t: float) -> Point:
         from ..ingest import _parse_time
-        s = self.rec.samples[k]
         values, quality, age = {}, {}, {}
         for c, meta in content.channel_index().items():
             if c not in s.values:
@@ -166,13 +222,19 @@ class RecordingSource:
             elif a > 1 and q == "ok":
                 q = "stale"
             values[c], quality[c], age[c] = v, q, a
-        return Point(float(s.t), values, quality, age)
+        return Point(float(t), values, quality, age)
 
     def samples(self, t0: float, t1: float) -> list[Point]:
-        return [self._point(k) for k in range(len(self.rec.samples)) if t0 - 1e-9 <= self.rec.samples[k].t <= t1 + 1e-9]
+        import math
+        out = []
+        for k in range(max(0, math.ceil(t0 - 1e-9)), int(math.floor(min(t1, self.duration) + 1e-9)) + 1):
+            s = self._at(float(k))
+            if s is not None:
+                out.append(self._point(s, float(k)))
+        return out
 
     def reference(self, channel: str, t: float) -> float | None:
-        return None                                  # a recording file has no instrument columns (stage 9)
+        return None                                  # a recording file has no instrument columns
 
     def events(self, t0: float, t1: float) -> list[Change]:
         return [c for c in self.changes if t0 - 1e-9 <= c.t <= t1 + 1e-9]

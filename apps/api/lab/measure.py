@@ -61,6 +61,8 @@ def fmt(station: dict, channel: str, v: float | None, signed: bool = False) -> s
     if v is None:
         return "—"
     d = decimals(station, channel)
+    if round(v, d) == 0:
+        v = 0.0                                   # no "-0.00" for a difference that rounds to zero
     s = f"{v:+,.{d}f}" if signed else f"{v:,.{d}f}"
     unit = channel_meta(station, channel)["unit"]
     return f"{s} {unit}".strip()

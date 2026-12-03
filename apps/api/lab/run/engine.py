@@ -114,8 +114,8 @@ class RunEngine:
         """Reasons an action may not run: unknown control, a value outside its range or levels, or a
         steady state outside the safety envelope (one envelope for everything, docs/02)."""
         model = getattr(self.source, "model", None)
-        if model is None:
-            return ["אי אפשר לשנות בקרה בהקלטה בלי ענף מוקלט"]
+        if model is None:                    # a recording: an action runs only on a recorded branch
+            return self.source.check(changes) if hasattr(self.source, "check") else ["אי אפשר לשנות בקרה בהקלטה בלי ענף מוקלט"]
         reasons = []
         spec = model.controls_spec
         for k, v in changes.items():

@@ -204,8 +204,8 @@ def test_a_recording_exercise_on_the_same_skeleton():
     f.act("capture", {"t0": 20, "t1": 25})
     assert f.phase == "hypothesize" and f.engine.now() == pytest.approx(25)
     f.act("hypotheses", HYPS)
-    f.act("plan", {"action": "wait", "hold": ["output_frequency"],
-                   "prediction": {"role": "shaft_speed", "expect": "change", "half_width": 8}, "change_mind": "אם המהירות תחזור"})
+    f.act("plan", {"action": "set_control:load", "value": "L1", "hold": ["output_frequency"],
+                   "prediction": {"role": "shaft_speed", "expect": "baseline", "half_width": 8}, "change_mind": "אם המהירות לא תחזור"})
     f.act("confirm", {})
     _verify(f, c, wait=10)
     assert f.rec["verdicts"][-1]["verdict"] == "matches"

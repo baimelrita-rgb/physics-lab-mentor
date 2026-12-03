@@ -1,0 +1,24 @@
+# The recording exercise EX-05 on the skeleton (stage 9d): two recorded runs of the same station. Run A is
+# N01_25HZ; run B is the recorded branch N02_50HZ, joined when the group confirms its prediction
+# (archetype A-COMPARE-RUNS, docs/21 section 4.3).
+id: EXP-R05
+archetype: A-COMPARE-RUNS
+station: ST-MOT-VFD
+status: draft
+source:
+  kind: recording
+  run: N01_25HZ
+  branches:
+    frequency=50: {run: N02_50HZ, from_s: 0}
+concepts: [C-FREQ-SPEED]
+title: תרגיל 5 · שתי הרצות
+signals: {required: [shaft_speed, output_frequency], suggested: [shaft_torque, line_current]}
+change: {by: none}
+actions: {allow: ["compare_runs:B"]}
+runs:
+  B: {label: הרצה ב׳, text: "אותה עמדה ואותו בלם, עם הגדרה אחרת של הווסת", set: {frequency: 50}}
+texts:
+  task: "בהקלטה יש שתי הרצות של אותה עמדה, אחת אחרי השנייה. גלו מה שונה ביניהן ומה נשאר כמו שהיה, ותארו את זה במספרים."
+key:
+  directions: {shaft_speed: up, output_frequency: up, shaft_torque: same, line_current: same}
+  conclusion: "בהרצה ב׳ התדר בפועל עלה מ־25 ל־50 Hz והמהירות מכ־717 לכ־1,467 rpm, והמומנט (0.65 N·m) והזרם (0.73 A) נשארו כמו שהיו."

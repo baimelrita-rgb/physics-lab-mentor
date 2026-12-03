@@ -27,6 +27,14 @@ def role_of_control(station: dict, control: str) -> str | None:
     return next((r for r, chs in station.get("roles", {}).items() if ch in chs), None)
 
 
+def branch_values(ex: dict, control: str) -> list[str] | None:
+    """A recording offers only the values it has a recorded branch for (docs/21, section 4.3)."""
+    src = ex.get("source") or {}
+    if src.get("kind") != "recording":
+        return None
+    return [k.partition("=")[2] for k in (src.get("branches") or {}) if k.partition("=")[0] == control]
+
+
 def actions_for(ex: dict, station: dict) -> list[dict]:
     """The actions the tablet offers, built from the exercise's allowed list and brain 2."""
     out = []
@@ -34,8 +42,10 @@ def actions_for(ex: dict, station: dict) -> list[dict]:
         kind, _, param = ref.partition(":")
         if kind == "set_control":
             c = (station.get("controls") or {}).get(param, {})
+            bv = branch_values(ex, param)
             out.append({"ref": ref, "type": kind, "control": param, "label": f"שינוי {c.get('label', param)}",
-                        "kind": c.get("kind", "continuous"), "values": c.get("values"), "range": c.get("range"),
+                        "kind": "level" if bv is not None else c.get("kind", "continuous"),
+                        "values": bv if bv is not None else c.get("values"), "range": None if bv is not None else c.get("range"),
                         "step": c.get("step"), "unit": c.get("unit", ""), "role": role_of_control(station, param)})
         elif kind == "reveal_source" and param in (station.get("references") or {}):
             doc = station["references"][param]
@@ -162,10 +172,10 @@ def pair_verdict(flow, plan: dict, reading: dict, center: float) -> dict:
     lo, hi, v = center - half, center + half, reading["value"]
     ok = lo - 1e-9 <= v <= hi + 1e-9
     checks = [{"ok": True, "condition": True,
-               "text": f"{reading['station_name']} בעמדה, שנייה {reading['t']:.1f}: {measure.fmt(st, reading['station_channel'], reading['station_value'])}"},
+               "text": f"{reading['station_name']} בעמדה, שנייה {reading['t']:.1f}: {LTR}{measure.fmt(st, reading['station_channel'], reading['station_value'])}{PDI}"},
               {"ok": ok, "condition": False,
-               "text": f"{reading['name']}, שנייה {reading['t']:.1f}: {measure.fmt(st, reading['channel'], v)}"
-                       f" (הטווח שקבעתם: {measure.fmt(st, reading['channel'], lo)} עד {measure.fmt(st, reading['channel'], hi)})"}]
+               "text": f"{reading['name']}, שנייה {reading['t']:.1f}: {LTR}{measure.fmt(st, reading['channel'], v)}{PDI}"
+                       f" (הטווח שקבעתם: {LTR}{measure.fmt(st, reading['channel'], lo)}{PDI} עד {LTR}{measure.fmt(st, reading['channel'], hi)}{PDI})"}]
     if ok:
         return {"verdict": "matches", "checks": checks, "text": "הקריאה העצמאית תואמת את התחזית"}
     return {"verdict": "not_yet", "checks": checks, "text": "הקריאה העצמאית לא בטווח שקבעתם: התחזית טרם אומתה"}
@@ -176,6 +186,10 @@ def _stat(w: dict | None, ch: str):
         return None
     s = (w.get("channels") or {}).get(ch)
     return None if s is None else s.get("mean")
+
+
+def recorded(flow, ch: str | None) -> bool:
+    return bool(ch) and ch in flow.engine.source.channels()
 
 
 def _label(flow, role: str, ch: str) -> str:
@@ -189,6 +203,8 @@ def _hold_items(flow, hold: list[str], base: dict | None) -> list[dict]:
     tol = (flow.ex.get("acceptance") or {}).get("tolerance") or {}
     for r in hold:
         hc = first_channel(st, r)
+        if not recorded(flow, hc):            # a recording without this channel cannot check it
+            continue
         meta = {**measure.channel_meta(st, hc), "name": _label(flow, r, hc)}
         bv = _stat(base, hc)
         if meta.get("kind") != "continuous" or not isinstance(bv, (int, float)):
@@ -494,6 +510,11 @@ def build(flow, data: dict) -> dict:
     changes = {}
     if action["type"] == "set_control":
         value = data.get("value")
+        if (st.get("controls") or {}).get(action["control"], {}).get("kind", "continuous") == "continuous":
+            try:
+                value = float(value)                  # a recorded branch offers a numeric control as a choice
+            except (TypeError, ValueError):
+                pass
         changes = {action["control"]: value}
         reasons = flow.engine.check(changes)
         if reasons:
@@ -523,7 +544,7 @@ def build(flow, data: dict) -> dict:
     label = lambda role, ch: _label(flow, role, ch)   # noqa: E731
 
     card += _hold_items(flow, hold, base)
-    if action["type"] == "set_control" and action.get("role"):
+    if action["type"] == "set_control" and action.get("role") and recorded(flow, first_channel(st, action["role"])):
         rc = first_channel(st, action["role"])
         card.append({"role": action["role"], "channel": rc, "kind": "equals", "value": changes[action["control"]],
                      "text": f"{label(action['role'], rc)}: {changes[action['control']]}"})
@@ -546,7 +567,7 @@ def verdict(flow, plan: dict, window: dict) -> dict:
             ok = v is not None and (item["kind"] == "equals" and v == item["value"] or
                                     item["kind"] == "range" and item["lo"] - 1e-9 <= v <= item["hi"] + 1e-9)
             name = measure.channel_meta(st, item["channel"])["name"]
-            checks.append({"ok": ok, "text": f"{name}: {measure.fmt(st, item['channel'], v) if isinstance(v, (int, float)) else (v if v is not None else 'חסר')}",
+            checks.append({"ok": ok, "text": f"{name}: {LTR + measure.fmt(st, item['channel'], v) + PDI if isinstance(v, (int, float)) else (v if v is not None else 'חסר')}",
                            "condition": True, "missing": v is None})
     missing = [c for c in checks if c["missing"]]
     if missing:
@@ -557,8 +578,8 @@ def verdict(flow, plan: dict, window: dict) -> dict:
     target = next(i for i in plan["card"] if i["kind"] == "target")
     v = _stat(window, target["channel"])
     in_range = v is not None and target["lo"] - 1e-9 <= v <= target["hi"] + 1e-9
-    checks.append({"ok": in_range, "text": f"{measure.channel_meta(st, target['channel'])['name']}: {measure.fmt(st, target['channel'], v)}"
-                   f" (הטווח שקבעתם: {measure.fmt(st, target['channel'], target['lo'])} עד {measure.fmt(st, target['channel'], target['hi'])})",
+    checks.append({"ok": in_range, "text": f"{measure.channel_meta(st, target['channel'])['name']}: {LTR}{measure.fmt(st, target['channel'], v)}{PDI}"
+                   f" (הטווח שקבעתם: {LTR}{measure.fmt(st, target['channel'], target['lo'])}{PDI} עד {LTR}{measure.fmt(st, target['channel'], target['hi'])}{PDI})",
                    "condition": False, "missing": False})
     if bad:
         return {"verdict": "invalid", "checks": checks, "text": f"תנאי הבדיקה לא התקיימו: {bad[0]['text']}"}

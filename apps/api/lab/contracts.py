@@ -293,6 +293,12 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                 out.append(f"exercise {xid}: {param} is neither an instrument nor a reference document of station {st['id']}")
             if kind == "compare_runs" and param not in (ex.get("runs") or {}):
                 out.append(f"exercise {xid}: run {param} is not defined in the exercise's runs")
+        for key, spec in ((ex.get("source") or {}).get("branches") or {}).items():
+            ctl, eq, _ = key.partition("=")
+            if not eq or ctl not in st.get("controls", {}):
+                out.append(f"exercise {xid}: branch {key} is not control=value of station {st['id']}")
+            if not isinstance(spec, dict) or not (spec.get("run") or spec.get("continue")):
+                out.append(f"exercise {xid}: branch {key} needs a run or continue: true")
         for rid, run in (ex.get("runs") or {}).items():
             for k in (run.get("set") or {}):
                 if k not in st.get("controls", {}):

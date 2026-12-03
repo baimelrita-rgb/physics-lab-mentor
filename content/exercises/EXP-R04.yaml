@@ -1,0 +1,18 @@
+# The recording exercise EX-04 on the skeleton (stage 9d): the load rises past the motor's rating in the
+# recording E04. The group compares the torque and the speed with the nameplate (archetype A-REFERENCE).
+id: EXP-R04
+archetype: A-REFERENCE
+station: ST-MOT-VFD
+status: draft
+source: {kind: recording, run: E04}
+concepts: [C-LOAD-TORQUE]
+title: תרגיל 4 · ביחס ללוחית המנוע
+signals: {required: [shaft_torque, shaft_speed], suggested: [line_current, output_frequency]}
+change: {by: scripted}
+actions: {allow: ["reveal_source:nameplate"]}
+texts:
+  task: "משהו בעמדה ישתנה במהלך ההקלטה. מדדו, והשוו את מה שמדדתם לערכים שעל לוחית המנוע: האם המנוע עובד בתוך הערכים שהיצרן כתב?"
+key:
+  compare: {shaft_torque: above, shaft_speed: near}
+  row: change
+  conclusion: "אחרי השינוי המומנט הגיע לכ־2.85 N·m, כ־110% מהמומנט הנקוב (2.58 N·m), והמהירות ירדה לכ־1,357 rpm, קרוב למהירות הנקובה (1,370 rpm). המנוע עבד מעל העומס הנקוב."
