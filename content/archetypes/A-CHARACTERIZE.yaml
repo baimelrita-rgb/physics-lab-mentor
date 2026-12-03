@@ -1,0 +1,73 @@
+# Archetype · characterization (docs/21, section 6.1; docs/22: series table and X–Y graph). What is the
+# relation between a control X and a quantity Y? The group predicts the SHAPE first, plans a series of values
+# for one control while everything else stays, saves a stable window for each value (the next value is set
+# when a window is saved), sees the points on an X–Y graph with the fitted line, and states the relation in
+# numbers. The "complementary experiment" of requirement documents 1–2 is its first exercise (EXP-1b).
+id: A-CHARACTERIZE
+title: אפיון קשר
+question: מה הקשר בין הבקרה לבין הגודל הנמדד, ואיך מתארים אותו במספרים?
+window_s: 5
+phases:
+  prep: {active: false}
+  task:
+    active: true
+    title: מה נמדוד
+    clock: hold
+    prompt: "איזה גודל תשנו, ואיזה גודל תמדדו? בחרו אותות, וכתבו מה עוד צריך להישאר קבוע."
+    steps: [{type: choose_signals}]
+    advance_when: {all: [{has: required_signals}, {has: task_reason}]}
+  baseline:
+    active: true
+    title: נקודה ראשונה
+    clock: run
+    prompt: "שמרו מדידה ראשונה בחלון יציב של {window_s} שניות. אחר כך בחרו איך לדעתכם ייראה הגרף, וכתבו למה."
+    steps: [{type: capture, config: {kind: window, role: baseline, label: נקודה ראשונה}},
+            {type: predict, config: {shape: true}}]
+    advance_when: {all: [{saved: baseline, stable: true}, {has: prediction}]}
+  change: {active: false}
+  hypothesize: {active: false}
+  test:
+    active: true
+    title: תכנון סדרה
+    clock: hold
+    prompt: "תכננו סדרה: בקרה אחת, לפחות שלושה ערכים, מה נשאר קבוע ואיזה גודל תמדדו בכל נקודה. כתבו מה ישנה את דעתכם."
+    steps: [{type: plan_test}, {type: run_test}]
+    advance_when: {has: test_run}
+  verify:
+    active: true
+    title: מדידת הסדרה
+    clock: run
+    prompt: "לכל ערך: חכו לחלון יציב ושמרו מדידה. אחרי כל שמירה הערך הבא נקבע לבד."
+    steps: [{type: capture, config: {kind: window, role: series, label: נקודה}}, {type: verify, config: {kind: series_fit}}]
+    advance_when: {any: [{verdict: matches}, {verdict: not_yet}]}
+  conclude:
+    active: true
+    title: מסקנה
+    clock: hold
+    prompt: "תארו את הקשר במספרים: בכמה משתנה הגודל הנמדד לכל יחידה של הבקרה? הצביעו על השורות בטבלה."
+    steps: [{type: conclude}, {type: transfer}]
+    advance_when: {all: [{has: conclusion}, {has: transfer}]}
+loops: {not_yet: [test]}
+tests_allowed: [step_series]
+abilities: [valid_measurements, one_variable, shape_prediction, quantitative_conclusion]
+# The shapes a group may predict; the series is classified into one of them (linear: R² at least `linear_r2`).
+shapes:
+  linear_r2: 0.98
+  names: {linear_up: עולה בקו ישר, curve_up: עולה ומתעקם, down: יורד, flat: כמעט לא משתנה}
+triggers:
+  transition_point: {move: redirect_window, text: "סימנתם חלון מיד אחרי שינוי. בחרו חלון של {window_s} שניות אחרי שהתצוגה תסמן שהערכים יציבים."}
+  two_variables: {move: one_variable, text: "בסדרה משנים בקרה אחת בלבד, וכל השאר נשאר קבוע. אחרת לא תדעו ממה נובע הקשר."}
+  test_without_prediction: {move: ask_prediction, text: "לפני הסדרה: איזה גודל תמדדו בכל נקודה, ומה ישנה את דעתכם על הצורה שחזיתם?"}
+  result_arrived: {move: back_to_prediction, text: "הסתכלו בגרף: האם הנקודות מסתדרות בצורה שחזיתם? בכמה משתנה הגודל בין שתי נקודות סמוכות?"}
+  guess_without_evidence: {move: ask_evidence, text: "על אילו נקודות בגרף אתם נשענים?"}
+  missing_info: {move: name_missing, text: "אילו נקודות חסרות כדי לתאר את הקשר? אפשר לסיים בממצא ולהעביר למורה."}
+hints:
+  - "מה נשאר קבוע בכל הנקודות? בדקו שזה באמת כך בטבלה."
+  - "חשבו את ההפרש בגודל הנמדד בין שתי נקודות סמוכות. האם הוא דומה בכל הסדרה?"
+  - "אם ההפרש דומה בכל צעד, אפשר לכתוב: לכל … של הבקרה, הגודל משתנה בכ־…"
+transfer:
+  question: "אם תמדדו את אותו קשר כשמשהו אחר בעמדה שונה, מה לדעתכם יקרה לגרף, ואיך תבדקו?"
+  concepts: [קבוע, סדרה, שיפוע, ישר, לכל, נקודות, משתנה, אחד, השוואה, גרף]
+scaffolds:
+  G9: {window_hint: true, starters: true}
+  G10: {window_hint: first_exercise, starters: true}

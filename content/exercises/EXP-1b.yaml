@@ -1,0 +1,19 @@
+# Exercise · "the complementary experiment" of requirement documents 1–2: how the shaft speed depends on the
+# frequency, at a constant load, on the simulated motor station.
+id: EXP-1b
+archetype: A-CHARACTERIZE
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-CHAR-FREQ}
+concepts: [C-FREQ-SPEED]
+title: הניסוי המשלים · מהירות ותדר
+signals: {required: [frequency_command, shaft_speed], suggested: [output_frequency, load_command, line_current]}
+change: {by: student}
+actions: {allow: ["step_series:frequency"]}
+acceptance: {tolerance: {shaft_speed: 8, line_current: 0.05}}
+texts:
+  task: "איך תלויה מהירות הציר בתדר שהווסת שולח למנוע, כשהעומס נשאר קבוע? מדדו כמה נקודות ותארו את הקשר במספרים."
+key:
+  series: {control: frequency, measure: shaft_speed, values: [30, 40, 50]}
+  shape: linear_up
+  conclusion: "בעומס קבוע מהירות הציר עולה בקו ישר עם התדר: בכ־30 סל״ד לכל הרץ, מעט מתחת למהירות הסינכרונית."

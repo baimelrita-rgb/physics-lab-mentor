@@ -168,5 +168,18 @@ sensors:
 instruments:
   clamp_meter: {name: מודד זרם עצמאי, measures: line_current, channels: [ref_i_u_rms_a, ref_i_v_rms_a, ref_i_w_rms_a], noise: 0.01, reveal: gated}
 
+# Reference documents (archetype A-REFERENCE, action reveal_source): what the maker wrote, not a measurement.
+# Each entry says which role it can be compared with (role: null = no channel of this station measures it,
+# and `note` says why). A value comes from the model's params (one truth) or from `value`.
+references:
+  nameplate:
+    name: לוחית המנוע
+    entries:
+      - {id: rated_power, name: הספק נקוב, param: rated_power_w, unit: W, role: null,
+         note: "ההספק שעל הלוחית הוא ההספק המכני שהמנוע מוסר בציר. אף ערוץ בעמדה לא מודד אותו ישירות"}
+      - {id: rated_speed, name: מהירות נקובה, param: rated_speed_rpm, unit: rpm, role: shaft_speed}
+      - {id: rated_torque, name: מומנט נקוב (מחושב מההספק והמהירות שעל הלוחית), param: rated_torque_nm, unit: N·m, role: shaft_torque}
+      - {id: rated_frequency, name: תדר נקוב, param: supply_hz, unit: Hz, role: output_frequency}
+
 faults:
   allowed: [zero, offset, scale, missing, stale, freeze, state, couple]

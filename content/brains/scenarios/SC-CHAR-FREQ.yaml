@@ -1,0 +1,10 @@
+# Brain 3 · a simulation scenario. Teacher only. No scripted event: the group sets every value of its series
+# itself (requirement documents 1–2, "the complementary experiment": speed against frequency at one load).
+id: SC-CHAR-FREQ
+station: ST-MOT-VFD
+title: אפיון מהירות מול תדר בעומס קבוע
+seed: 3511
+duration_s: 300
+dt: 1.0
+initial: {frequency: 20, load: L1}
+events: []

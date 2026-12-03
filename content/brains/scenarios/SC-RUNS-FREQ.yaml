@@ -1,0 +1,10 @@
+# Brain 3 · a simulation scenario. Teacher only. Run A at 25 Hz with load L1; run B (set by the exercise when
+# the group confirms its prediction) at 50 Hz with the same load (archetype A-COMPARE-RUNS, like EX-05).
+id: SC-RUNS-FREQ
+station: ST-MOT-VFD
+title: שתי הרצות בתדרים שונים
+seed: 3531
+duration_s: 240
+dt: 1.0
+initial: {frequency: 25, load: L1}
+events: []

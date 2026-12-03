@@ -13,13 +13,25 @@ export type SignalInfo = { role: string; name: string; channels: ChannelInfo[]; 
 
 export type Cell = { channel: string; value: number | string | null; text: string; sd: number | null; diff: number | null; diff_text: string };
 export type Row = { label: string; role: string; when: string; cells: Cell[] };
-export type CardItem = { kind: "range" | "equals" | "target" | "stable" | "pair" | "station"; text: string; role?: string; channel?: string };
+export type CardItem = { kind: "range" | "equals" | "target" | "stable" | "pair" | "station" | "series" | "measure" | "reference" | "expect" | "run" | "direction";
+  text: string; role?: string; channel?: string };
+export type ReferenceRow = { role: string; name: string; entry: string; doc: string; row: string; measured: string; value: string;
+  percent: number; category: string; expect: string; matches: boolean };
+export type SeriesView = {
+  x: { name: string; unit: string }; y: { name: string; unit: string; decimals: number };
+  values: number[]; index: number; done: boolean;
+  points: { x: number; y: number; role: string; text: string }[];
+  predicted: string | null; shape_names: Record<string, string>;
+  fit: { slope: number; intercept: number } | null;
+};
 export type Instance = { instance: string; channel: string; station_channel: string; name: string; station_name: string };
 export type Reveal = { name: string; station_name: string; t: number; instance: string; text: string; station_text: string; prediction: string; recheck: boolean };
 export type TestAction = {
   ref: string; type: string; label: string; control?: string; kind?: "continuous" | "level";
   values?: string[] | null; range?: [number, number] | null; step?: number | null; unit?: string; role?: string | null;
   instrument?: string; instances?: Instance[];
+  reference?: string; entries?: { id: string; name: string; unit: string }[];   // a reference document (nameplate)
+  run?: string; text?: string;                                                 // the next run of the exercise
 };
 export type Verdict = { verdict: "matches" | "not_yet" | "invalid"; text: string; checks: { ok: boolean; text: string; condition: boolean }[] };
 export type Hypothesis = { text: string; expect: string; code?: string | null };
@@ -51,16 +63,24 @@ export type FlowView = {
     windows: { role: string; label: string; t0: number; t1: number }[];
     moments: { t: number; role: string; label: string }[];
     reveals: Reveal[];
-    predictions: { text: string }[];
+    series: SeriesView | null;
+    references: ReferenceRow[];
+    predictions: { text: string; shape?: string }[];
     hypotheses: { items: Hypothesis[]; leading: number | null } | null;
     plan: { action: TestAction; changes: Record<string, unknown>; hold: string[]; prediction: Record<string, unknown>;
             change_mind: string; card: CardItem[]; confirmed: boolean;
-            reveal?: { instance: string; t: number; row: string } | null } | null;
+            reveal?: { instance: string; t: number; row: string } | null;
+            series?: { values: number[]; index: number } | null;
+            reference?: { row: string; role: string; entry: string } | null;
+            runs?: { run: string; label: string } | null } | null;
     verdict: Verdict | null;
     conclusion: { text: string; rows: string[]; ok: boolean } | null;
     transfer: { text: string; accepted: boolean; good: boolean } | null;
   };
   actions: { tests: TestAction[]; loops: string[]; transfer_question: string };
+  shapes: Record<string, string> | null;      // the shapes of a relation a group may predict (characterization)
+  reference_names: Record<string, string> | null;   // below / near / above a reference value
+  directions: Record<string, string> | null;        // up / down / same between two runs
 };
 
 export class FlowRefused extends Error {

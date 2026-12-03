@@ -66,7 +66,7 @@ class FlowSession:
         self.alias = f"הרצה {random.choice('אבגדהזחטכלמנסעפקרשת')}־{random.randint(1, 9)}"
         self.rec: dict = {"signals": [], "task_reason": "", "predictions": [], "windows": [], "snapshots": [],
                           "refused": [], "hypotheses": [], "plans": [], "runs": [], "verdicts": [],
-                          "reveals": [], "conclusion": None, "transfer": None, "transfer_tries": 0, "ended": None,
+                          "reveals": [], "references": [], "conclusion": None, "transfer": None, "transfer_tries": 0, "ended": None,
                           "mentor": None, "log": [], "teacher_ok": {}}
         self._recordings = recordings or {}
         self.engine = self._build_engine(speed)
@@ -250,9 +250,34 @@ class FlowSession:
         text = " ".join(str(d.get("text", "")).split())[:300]
         if not text:
             raise FlowError(["כתבו מה אתם מצפים שיקרה"])
+        shape = None
+        if self.step_config("predict").get("shape"):         # the shape of a relation, in the archetype's names
+            shape = d.get("shape")
+            if shape not in self.shape_names():
+                raise FlowError(["בחרו איך לדעתכם ייראה הגרף"])
         self._scan(text)
-        self.rec["predictions"].append({"text": text, "t_run": self.engine.now(), "phase": self.phase})
-        self._log("predict", text=text)
+        self.rec["predictions"].append({"text": text, "t_run": self.engine.now(), "phase": self.phase,
+                                        **({"shape": shape} if shape else {})})
+        self._log("predict", text=text, **({"shape": shape} if shape else {}))
+
+    def runs_plan(self) -> dict | None:
+        """The latest confirmed plan of a next run, while it is the current plan."""
+        p = self.rec["plans"][-1] if self.rec["plans"] else None
+        return p if p and p.get("runs") and p["confirmed"] else None
+
+    def reference_names(self) -> dict:
+        return dict((self.archetype.get("reference") or {}).get("names") or {})
+
+    def direction_names(self) -> dict:
+        return dict((self.archetype.get("directions") or {}).get("names") or {})
+
+    def shape_names(self) -> dict:
+        return dict((self.archetype.get("shapes") or {}).get("names") or {})
+
+    def series_plan(self) -> dict | None:
+        """The latest confirmed series plan, while it is the current plan."""
+        p = self.rec["plans"][-1] if self.rec["plans"] else None
+        return p if p and p.get("series") and p["confirmed"] else None
 
     def capture_channels(self) -> list[str]:
         """What a window measures: the chosen signals, the required ones, the roles the acceptance card
@@ -260,7 +285,8 @@ class FlowSession:
         control_roles = [a["role"] for a in tests_plan.actions_for(self.ex, self.station) if a.get("role")]
         roles = list(dict.fromkeys(self.rec["signals"] + self.required_signals() +
                                    list((self.ex.get("acceptance") or {}).get("hold", [])) +
-                                   list(((self.ex.get("acceptance") or {}).get("tolerance") or {}).keys()) + control_roles))
+                                   list(((self.ex.get("acceptance") or {}).get("tolerance") or {}).keys()) + control_roles +
+                                   [r for p in self.rec["plans"][-1:] for r in p.get("hold", []) + [(p.get("prediction") or {}).get("role")] if r]))
         return [c for r in roles for c in self.station.get("roles", {}).get(r, [])
                 if measure.channel_meta(self.station, c).get("source") != "reference" and c in self.engine.source.channels()]
 
@@ -285,7 +311,24 @@ class FlowSession:
             if role == "verify" and self.rec["runs"] and t0 < self.rec["runs"][-1]["t_run"] - 1e-6:
                 w.reasons.append("החלון מתחיל לפני שהבדיקה בוצעה")
                 w.stable = False
+            rp = self.runs_plan() if role == "run_b" else None
+            if role == "run_b":
+                if rp is None:
+                    raise FlowError(["ההרצה הבאה עוד לא התחילה"])
+                if t0 < self.rec["runs"][-1]["t_run"] - 1e-6:
+                    w.reasons.append(f"החלון מתחיל לפני ש{rp['runs']['label']} התחילה")
+                    w.stable = False
+            sp = self.series_plan() if role == "series" else None
+            if role == "series":
+                if sp is None or sp["series"]["index"] >= len(sp["series"]["values"]):
+                    raise FlowError(["אין ערך בסדרה שממתין למדידה"])
+                if t0 < sp["series"]["applied_t"] - 1e-6:
+                    w.reasons.append("החלון מתחיל לפני שהערך הנוכחי של הסדרה נקבע")
+                    w.stable = False
             doc = {**w.to_dict(), "id": f"w{len(self.rec['windows']) + len(self.rec['refused']) + 1}", "by": "student"}
+            if sp is not None:
+                doc.update({"x": sp["series"]["values"][sp["series"]["index"]], "series_index": sp["series"]["index"],
+                            "plan": len(self.rec["plans"]) - 1})
             if not w.stable:
                 self.rec["refused"].append(doc)
                 self._log("capture.refused", role=role, t0=t0, t1=t1, reasons=w.reasons)
@@ -298,6 +341,10 @@ class FlowSession:
                 self.engine.mark("baseline_saved")
             if role == "verify":
                 self._verify(doc)
+            if rp is not None:
+                self._verify_runs(rp, doc)
+            if sp is not None:
+                self._series_next(sp)
         else:
             t = float(d.get("t", now))
             if t > now + 1e-6:
@@ -454,7 +501,9 @@ class FlowSession:
             raise FlowError(e.reasons, e.trigger)
         self._scan(plan["change_mind"], str((plan["prediction"] or {}).get("text", "")))
         self.rec["plans"].append({**plan, "t_run": self.engine.now(), "at": self.clock(), "confirmed": False})
-        self._log("plan.saved", action=plan["action"]["ref"], changes=plan["changes"], reveal=plan.get("reveal"),
+        self._log("plan.saved", action=plan["action"]["ref"], changes=plan["changes"], reveal=plan.get("reveal"), series=(plan.get("series") or {}).get("values") and {"values": plan["series"]["values"]},
+                  reference=plan.get("reference") and {k: plan["reference"][k] for k in ("doc", "role", "entry", "row")},
+                  runs=plan.get("runs") and {"label": plan["runs"]["label"], "directions": plan["prediction"].get("directions")},
                   prediction=(plan["prediction"] or {}).get("text", ""))
         self._say(None, "קראו את כרטיס הקבלה. אם הוא מתאים למה שתכננתם, אשרו את הבדיקה. אפשר גם לערוך את ההצעה.")
 
@@ -472,16 +521,99 @@ class FlowSession:
             self._log("test.run", action=plan["action"]["ref"], changes={}, t_run=self.engine.now())
             self._reveal(plan, target, plan["prediction"]["center"], plan["prediction"].get("text", ""))
             return
+        if plan.get("reference"):            # a reference document: its value shows now, against the saved row
+            plan["confirmed"] = True
+            self.rec["runs"].append({"plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()})
+            self._log("test.run", action=plan["action"]["ref"], changes={}, t_run=self.engine.now())
+            self._compare_reference(plan)
+            return
         self.engine.resume()                 # the test runs on the run clock
         t = self.engine.now()
+        if plan.get("series"):               # a series: its first value now, the next ones as points are saved
+            plan["series"]["index"] = 0
+            self._apply_series(plan)
+            plan["confirmed"] = True
+            self.rec["runs"].append({"plan": len(self.rec["plans"]) - 1, "t_run": plan["series"]["applied_t"]})
+            self._log("test.run", action=plan["action"]["ref"], changes=plan["changes"], t_run=plan["series"]["applied_t"])
+            return
         if plan["changes"]:
+            log = f"{plan['runs']['label']} התחילה" if plan.get("runs") else f"בקשת התלמידים אושרה · {plan['action']['label']}"
             try:
-                t = self.engine.apply(plan["changes"], by="student", log=f"בקשת התלמידים אושרה · {plan['action']['label']}")
+                t = self.engine.apply(plan["changes"], by="exercise" if plan.get("runs") else "student", log=log)
             except ActionError as e:
                 raise FlowError(e.reasons, "two_variables")
         plan["confirmed"] = True
         self.rec["runs"].append({"plan": len(self.rec["plans"]) - 1, "t_run": t})
         self._log("test.run", action=plan["action"]["ref"], changes=plan["changes"], t_run=t)
+
+    def _apply_series(self, plan: dict):
+        s = plan["series"]
+        v = s["values"][s["index"]]
+        try:
+            s["applied_t"] = self.engine.apply({s["control"]: v}, by="student",
+                                               log=f"סדרה · נקודה {s['index'] + 1} מתוך {len(s['values'])}: {tests_plan.LTR}{v:g} {plan['action'].get('unit', '')}".rstrip() + tests_plan.PDI)
+        except ActionError as e:
+            raise FlowError(e.reasons, "two_variables")
+        self._log("series.value", index=s["index"], value=v, t_run=s["applied_t"])
+
+    def _series_next(self, plan: dict):
+        """After a point is saved: set the next value, or judge the whole series."""
+        s = plan["series"]
+        s["index"] += 1
+        if s["index"] < len(s["values"]):
+            self._apply_series(plan)
+            self._say(None, f"נשמרה נקודה {s['index']} מתוך {len(s['values'])}. הערך הבא נקבע: {tests_plan.LTR}"
+                            f"{s['values'][s['index']]:g} {plan['action'].get('unit', '')}".rstrip() + f"{tests_plan.PDI}. חכו לחלון יציב ושמרו.")
+            return
+        v = tests_plan.series_verdict(self, plan)
+        self.rec["verdicts"].append({**v, "window": None, "plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()})
+        self._log("verdict", origin="measurement", verdict=v["verdict"], shape=v.get("shape"))
+        if v["verdict"] == "matches":
+            self._say("result_arrived")
+        elif v["verdict"] == "not_yet":
+            self._say(None, v["text"] + ". זה ממצא, לא טעות: במסקנה כתבו מה הנקודות מראות, ובמה זה שונה ממה שחזיתם.")
+        else:
+            self._say(None, v["text"] + ". אפשר לתכנן סדרה חדשה.")
+        if v["verdict"] != "invalid":
+            self._action_said = self.rec["mentor"]["text"]
+
+    def _compare_reference(self, plan: dict):
+        """The entry's value, the ratio and its verdict at once (A-REFERENCE)."""
+        v = tests_plan.reference_verdict(self, plan)
+        r = plan["reference"]
+        self.rec["references"].append({**{k: v[k] for k in ("role", "entry", "value", "unit", "measured", "ratio", "category")},
+                                       "row": r["row"], "channel": r["channel"], "doc": r["doc"],
+                                       "expect": plan["prediction"]["expect"], "plan": len(self.rec["plans"]) - 1,
+                                       "t_run": self.engine.now()})
+        self._log("reference", origin="measurement", role=v["role"], entry=v["entry"], value=v["value"], measured=v["measured"],
+                  ratio=round(v["ratio"], 4), category=v["category"], expect=plan["prediction"]["expect"])
+        self.rec["verdicts"].append({**v, "window": None, "immediate": True, "plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()})
+        self._log("verdict", origin="measurement", verdict=v["verdict"], kind="reference")
+        need = int((self.archetype.get("reference") or {}).get("min_roles", 1))
+        done = len({x["role"] for x in self.rec["references"]})
+        if v["verdict"] == "matches":
+            self._say("result_arrived")
+        else:
+            self._say(None, v["text"] + ". זה ממצא, לא טעות: במסקנה כתבו מה המדידה הראתה ובמה זה שונה ממה שציפיתם.")
+        if done < need:
+            self._action_said = None
+            left = need - done
+            self.rec["mentor"]["text"] += " עכשיו השוו גודל נוסף ללוחית." if left == 1 else f" השוו עוד {left} גדלים שונים ללוחית."
+        else:
+            self._action_said = self.rec["mentor"]["text"]
+
+    def _verify_runs(self, plan: dict, window: dict):
+        v = tests_plan.runs_verdict(self, plan, window)
+        self.rec["verdicts"].append({**v, "window": window["id"], "plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()})
+        self._log("verdict", origin="measurement", verdict=v["verdict"], kind="runs")
+        if v["verdict"] == "matches":
+            self._say("result_arrived")
+        elif v["verdict"] == "not_yet":
+            self._say(None, v["text"] + ". זה ממצא, לא טעות: במסקנה כתבו מה השתנה בפועל, ובמה זה שונה ממה שחזיתם.")
+        else:
+            self._say(None, v["text"] + ". שמרו חלון יציב חדש בהרצה הזו.")
+        if v["verdict"] != "invalid":
+            self._action_said = self.rec["mentor"]["text"]
 
     def _verify(self, window: dict):
         plan = self.rec["plans"][-1]
@@ -523,7 +655,7 @@ class FlowSession:
         self._require("conclude")
         text = " ".join(str(d.get("text", "")).split())[:600]
         labels = {w["role"] for w in self.rec["windows"]} | {s.get("role") or s.get("label") for s in self.rec["snapshots"]} | \
-            ({"reveal"} if self.rec.get("reveals") else set())
+            ({"reveal"} if self.rec.get("reveals") else set()) | ({"reference"} if self.rec.get("references") else set())
         rows = [r for r in d.get("rows", []) if r in labels]
         self._scan(text)
         n = self._numbers_with_units(text)
@@ -706,6 +838,13 @@ class FlowSession:
             out.append({"ok": len(hs) >= need, "text": f"לפחות {need} הסברים ({len(hs)})"})
             out.append({"ok": bool(hs) and all(h["expect"] for h in hs), "text": "לכל הסבר: מה הייתם מצפים למצוא"})
             out.append({"ok": bool(self.rec["hypotheses"]) and self.rec["hypotheses"][-1]["leading"] is not None, "text": "בחרתם הסבר מוביל"})
+        elif p == "test" and self.reference_names():
+            need = int((self.archetype.get("reference") or {}).get("min_roles", 1))
+            done = {x["role"]: x for x in self.rec["references"]}
+            for i in range(max(need, len(done))):
+                r = list(done.values())[i] if i < len(done) else None
+                out.append({"ok": r is not None, "text": f"השוואה {i + 1} ללוחית" +
+                            (f": {self.role_name(r['role'])}, {r['ratio'] * 100:.0f}% מהערך הנקוב" if r else ": גודל, שורה מהלוחית ותחזית")})
         elif p == "test":
             planned = bool(self.rec["plans"]) and not self.rec["plans"][-1]["confirmed"]
             out.append({"ok": planned or bool(self.rec["runs"]), "text": "הצעת בדיקה: פעולה אחת, תחזית וטווח"})
@@ -715,6 +854,17 @@ class FlowSession:
         elif p == "verify":
             v = self.rec["verdicts"][-1]["verdict"] if self.rec["verdicts"] else None
             reveal = bool(self.rec.get("reveals"))
+            rp = self.runs_plan()
+            if rp:
+                out.append({"ok": bool(self.window_by_role("run_b")), "text": f"חלון יציב ב{rp['runs']['label']}"})
+                return out
+            sp = self.series_plan()
+            if sp:
+                s, unit = sp["series"], sp["action"].get("unit", "")
+                for i, x in enumerate(s["values"]):
+                    out.append({"ok": i < s["index"], "text": f"נקודה {i + 1}: {tests_plan.LTR}{x:g} {unit}".rstrip() + tests_plan.PDI +
+                                (" · עכשיו" if i == s["index"] else "")})
+                return out
             out.append({"ok": v == "matches", "text": "קריאה עצמאית שתואמת את התחזית" if reveal else "מדידת אימות בחלון יציב שתואמת את התחזית"})
             if "recheck" in self.step_types():
                 out.append({"ok": self.reveal_times() >= 2, "text": "בדיקה חוזרת במקור העצמאי, ברגע אחר"})
@@ -750,6 +900,37 @@ class FlowSession:
                         "prediction": r.get("prediction", ""), "recheck": r.get("recheck", False)})
         return out
 
+    def _references_view(self) -> list[dict]:
+        out, names = [], self.reference_names()
+        for r in self.rec.get("references", []):
+            e = tests_plan.reference_entry(self.station, r["doc"], r["entry"]) or {}
+            out.append({"role": r["role"], "name": self.role_name(r["role"]), "entry": e.get("name", r["entry"]),
+                        "doc": e.get("doc_name", r["doc"]), "row": self.row_label(r["row"]),
+                        "measured": measure.fmt(self.station, r["channel"], r["measured"]),
+                        "value": measure.fmt(self.station, r["channel"], r["value"]), "percent": round(r["ratio"] * 100),
+                        "category": names.get(r["category"], r["category"]), "expect": names.get(r["expect"], r["expect"]),
+                        "matches": r["category"] == r["expect"]})
+        return out
+
+    def _series_view(self) -> dict | None:
+        """The X–Y view of a series (docs/22): the points saved so far, the predicted shape, and the fitted
+        line only once the whole series is judged."""
+        plan = next((p for p in reversed(self.rec["plans"]) if p.get("series")), None)
+        if plan is None or not plan["confirmed"]:
+            return None
+        s, st = plan["series"], self.station
+        pts = tests_plan.series_points(self, plan)
+        done = s["index"] >= len(s["values"])
+        cm, mm = measure.channel_meta(st, s["channel"]) if s["channel"] else {}, measure.channel_meta(st, s["measure"])
+        predicted = next((p.get("shape") for p in reversed(self.rec["predictions"]) if p.get("shape")), None)
+        f = tests_plan.fit(pts) if done else None
+        return {"x": {"name": cm.get("name", s["control"]), "unit": plan["action"].get("unit", "")},
+                "y": {"name": mm["name"], "unit": mm["unit"], "decimals": measure.decimals(st, s["measure"])},
+                "values": s["values"], "index": s["index"], "done": done,
+                "points": [{"x": p["x"], "y": p["y"], "role": p["role"], "text": measure.fmt(st, s["measure"], p["y"])} for p in pts],
+                "predicted": predicted, "shape_names": self.shape_names(),
+                "fit": None if not f else {"slope": f["slope"], "intercept": f["intercept"]}}
+
     def student_view(self, since: float = -1.0) -> dict:
         now = self.engine.now()
         shown_roles = self.rec["signals"] or []
@@ -769,6 +950,8 @@ class FlowSession:
         for row, obj in zip(table, rows):
             row["role"] = obj.get("role") or obj.get("label", "")
             row["label"] = self.row_label(row["role"])
+            if obj.get("x") is not None:
+                row["label"] += f" · {obj['x']:g}"
         plan = self.rec["plans"][-1] if self.rec["plans"] else None
         phases = self.active_phases()
         return {
@@ -800,12 +983,17 @@ class FlowSession:
                 "windows": [{"role": w["role"], "label": self.row_label(w["role"]), "t0": w["t0"], "t1": w["t1"]} for w in self.rec["windows"]],
                 "moments": [{"t": m["t"], "role": m["role"], "label": m["label"]} for m in self.moments()],
                 "reveals": self._reveals_view(),
+                "series": self._series_view(),
+                "references": self._references_view(),
                 "predictions": self.rec["predictions"],
                 "hypotheses": self.rec["hypotheses"][-1] if self.rec["hypotheses"] else None,
-                "plan": None if not plan else {k: plan.get(k) for k in ("action", "changes", "hold", "prediction", "change_mind", "card", "confirmed", "reveal")},
+                "plan": None if not plan else {k: plan.get(k) for k in ("action", "changes", "hold", "prediction", "change_mind", "card", "confirmed", "reveal", "series", "runs", "reference")},
                 "verdict": self.rec["verdicts"][-1] if self.rec["verdicts"] else None,
                 "conclusion": self.rec["conclusion"], "transfer": self.rec["transfer"],
             },
+            "shapes": self.shape_names() if self.step_config("predict").get("shape") else None,
+            "reference_names": self.reference_names() or None,
+            "directions": self.direction_names() or None,
             "actions": {"tests": tests_plan.actions_for(self.ex, self.station) if "plan_test" in self.step_types() else [],
                         "loops": (self.archetype.get("loops") or {}).get("not_yet", []) if self.phase == "verify" else [],
                         "transfer_question": (self.archetype.get("transfer") or {}).get("question", "")},

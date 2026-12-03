@@ -1,0 +1,73 @@
+# Archetype · comparison of runs (docs/21, section 6.1). What is different between two runs of the same
+# station? The group saves a stable window in run A, predicts for each quantity it chose whether it will be
+# higher, lower or about the same in run B, starts run B (its setting comes from the exercise), saves a
+# stable window there, and compares the two windows side by side: the same channels, the same length, the
+# conditions that should stay equal checked in both. EX-05 is its recording instance; EXP-6 runs it on the
+# simulated motor station.
+id: A-COMPARE-RUNS
+title: השוואה בין הרצות
+question: מה שונה בין שתי ההרצות, ומה נשאר כמו שהיה?
+window_s: 5
+phases:
+  prep: {active: false}
+  task:
+    active: true
+    title: מה נשווה
+    clock: hold
+    prompt: "אילו גדלים תשוו בין שתי ההרצות? בחרו אותות וכתבו למה."
+    steps: [{type: choose_signals}]
+    advance_when: {all: [{has: required_signals}, {has: task_reason}]}
+  baseline:
+    active: true
+    title: הרצה א׳
+    clock: run
+    prompt: "שמרו חלון יציב של {window_s} שניות בהרצה א׳. אחר כך כתבו מה לדעתכם יהיה שונה בהרצה ב׳."
+    steps: [{type: capture, config: {kind: window, role: baseline, label: הרצה א׳}}, {type: predict}]
+    advance_when: {all: [{saved: baseline, stable: true}, {has: prediction}]}
+  change: {active: false}
+  hypothesize: {active: false}
+  test:
+    active: true
+    title: לפני הרצה ב׳
+    clock: hold
+    prompt: "לפני הרצה ב׳: לכל גודל שבחרתם, מה תצפו לראות לעומת הרצה א׳: עלייה, ירידה או בלי שינוי של ממש? בחרו לפחות שני גדלים, וכתבו מה ישנה את דעתכם."
+    steps: [{type: plan_test}, {type: run_test}]
+    advance_when: {has: test_run}
+  verify:
+    active: true
+    title: הרצה ב׳
+    clock: run
+    prompt: "הרצה ב׳ התחילה. חכו לחלון יציב של {window_s} שניות ושמרו אותו."
+    steps: [{type: capture, config: {kind: window, role: run_b, label: הרצה ב׳}}, {type: verify, config: {kind: runs}}]
+    advance_when: {any: [{verdict: matches}, {verdict: not_yet}]}
+  conclude:
+    active: true
+    title: מסקנה
+    clock: hold
+    prompt: "מה השתנה בין ההרצות ומה נשאר? כתבו מספרים ויחידות משתי השורות, והצביעו עליהן בטבלה."
+    steps: [{type: conclude}, {type: transfer}]
+    advance_when: {all: [{has: conclusion}, {has: transfer}]}
+loops: {}
+tests_allowed: [compare_runs]
+abilities: [valid_measurements, parallel_comparison, prediction_first, conclusion_with_units]
+# The directions a group may predict for a quantity between the runs ("same": within twice its stable band).
+# Nouns, so they agree with any quantity's grammatical gender.
+directions:
+  names: {up: עלייה, down: ירידה, same: בלי שינוי של ממש}
+  min_roles: 2
+triggers:
+  transition_point: {move: redirect_window, text: "סימנתם חלון מיד אחרי שינוי. בחרו חלון של {window_s} שניות אחרי שהתצוגה תסמן שהערכים יציבים."}
+  test_without_prediction: {move: ask_prediction, text: "לפני הרצה ב׳: לכל גודל, עלייה, ירידה או בלי שינוי של ממש? ומה ישנה את דעתכם?"}
+  result_arrived: {move: back_to_prediction, text: "השוו את שתי השורות: מה השתנה, בכמה, ומה נשאר כמו שהיה?"}
+  guess_without_evidence: {move: ask_evidence, text: "על אילו שתי שורות בטבלה אתם נשענים?"}
+  missing_info: {move: name_missing, text: "איזו מדידה חסרה כדי להשוות את ההרצות? אפשר לסיים בממצא ולהעביר למורה."}
+hints:
+  - "מה משותף לשתי ההרצות, ומה שונה ביניהן?"
+  - "השוו כל גודל בשתי השורות: בכמה הוא השתנה? האם השינוי גדול מהרעש של הקריאה?"
+  - "איזה גודל השתנה הכי הרבה, ואיזה כמעט לא השתנה? מה זה אומר על מה שהיה שונה בהרצה ב׳?"
+transfer:
+  question: "אם תהיה הרצה ג׳ עם עוד שינוי באותה הגדרה, מה לדעתכם יקרה לכל גודל, ואיך תבדקו?"
+  concepts: [השוואה, הרצה, אותו, שונה, נשאר, עלייה, ירידה, עולה, יורד, חלון, יציב, קבוע]
+scaffolds:
+  G9: {window_hint: true, starters: true}
+  G10: {window_hint: first_exercise, starters: true}

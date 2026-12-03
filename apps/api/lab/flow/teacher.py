@@ -95,7 +95,9 @@ def _describe(f: FlowSession, e: dict) -> str | None:
     if t == "conclusion.overclaim":
         return "המסקנה רחבה ממה שנמדד: " + ", ".join(g("words") or [])
     if t == "predict":
-        return f"תחזית: {g('text')}"
+        return f"תחזית: {g('text')}" + (f" · צורה: {f.shape_names().get(g('shape'), g('shape'))}" if g("shape") else "")
+    if t == "series.value":
+        return f"סדרה: נקבע ערך {g('index', 0) + 1} ({g('value'):g})"
     if t == "hypotheses.saved":
         items = g("items") or []
         lead = g("leading")
@@ -106,12 +108,33 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         rv = g("reveal")
         return f"הצעת בדיקה: {measure.channel_meta(f.station, rv['channel'])['name']}, שנייה {rv['t']:.1f}" + \
             (f" · תחזית: {g('prediction')}" if g("prediction") else "")
+    if t == "plan.saved" and g("reference"):
+        rf = g("reference")
+        e = tests_plan.reference_entry(f.station, rf.get("doc", ""), rf["entry"]) or {}
+        return f"הצעת השוואה: {f.role_name(rf['role'])} בשורה ״{f.row_label(rf['row'])}״ מול {e.get('name', rf['entry'])}"
+    if t == "plan.saved" and g("runs"):
+        rn, names = g("runs"), f.direction_names()
+        return f"תחזית ל{rn['label']}: " + ", ".join(f"{f.role_name(r)} {names.get(d, d)}" for r, d in (rn.get("directions") or {}).items())
+    if t == "reference":
+        names = f.reference_names()
+        return (f"השוואה ללוחית: {f.role_name(g('role'))} {g('ratio', 0) * 100:.0f}% מהערך הנקוב, {names.get(g('category'), g('category'))}"
+                f" (תחזית: {names.get(g('expect'), g('expect'))})")
+    if t == "plan.saved" and g("series"):
+        sr = g("series")
+        return f"הצעת סדרה: {', '.join(f'{v:g}' for v in sr['values'])}" + (f" · {g('prediction')}" if g("prediction") else "")
     if t == "plan.saved":
         ctl = f.station.get("controls") or {}
         return "הצעת בדיקה: " + ", ".join(f"{(ctl.get(k) or {}).get('label', k)} ← {v}" for k, v in (g("changes") or {}).items()) \
             if g("changes") else "הצעת בדיקה: המתנה ותצפית"
     if t == "test.run":
         return "הבדיקה רצה"
+    if t == "verdict" and g("kind") == "reference":
+        return None                         # the comparison line above says it
+    if t == "verdict" and g("kind") == "runs":
+        return {"matches": "הכיוונים שנחזו אומתו", "not_yet": "חלק מהכיוונים שונים מהתחזית"}.get(g("verdict"), "ההשוואה לא תקפה")
+    if t == "verdict" and g("shape"):
+        return {"matches": "הצורה אומתה", "not_yet": "הנקודות בצורה אחרת מהתחזית"}.get(g("verdict"), "הסדרה לא תקפה") + \
+            f": {f.shape_names().get(g('shape'), g('shape'))}"
     if t == "verdict":
         return {"matches": "התחזית אומתה", "not_yet": "התחזית טרם אומתה", "invalid": "הבדיקה לא תקפה"}.get(g("verdict"), g("verdict"))
     if t == "conclusion":

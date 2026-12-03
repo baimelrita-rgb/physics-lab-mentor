@@ -105,6 +105,80 @@ def _solve_reveal(f: FlowSession, c: Clock, ex: dict, action: dict, wrong: bool,
         f.act("transfer", {"text": "נשווה לקריאה ממקור עצמאי באותו ערוץ ובאותו רגע, ונבדוק שוב ברגע אחר"})
 
 
+def _solve_series(f: FlowSession, c: Clock, ex: dict, action: dict, out: dict):
+    """A series: the key's values, the other controls held, a stable window per value; then the relation as
+    a rate of change, read from its own points."""
+    from .. import tests_plan
+    st, key = f.station, (ex.get("key") or {}).get("series") or {}
+    hold = [a["role"] for a in tests_plan.actions_for(ex, st) if a.get("role") and a["role"] != action["role"]]
+    hold += [r for c_, sp in (st.get("controls") or {}).items() if c_ != action["control"]
+             for r, chs in st.get("roles", {}).items() if sp.get("channel") in chs and r not in hold]
+    f.act("plan", {"action": action["ref"], "values": key.get("values"), "hold": hold,
+                   "prediction": {"role": key.get("measure"), "text": "בכל נקודה נמדוד את הגודל ונראה אם הצורה נשמרת"},
+                   "change_mind": "אם הנקודות לא יסתדרו בצורה שחזינו"})
+    f.act("confirm", {})
+    for _ in key.get("values") or []:
+        if f.phase != "verify":
+            break
+        _capture(f, c, "verify")
+    out["verdict"] = f.rec["verdicts"][-1]["verdict"] if f.rec["verdicts"] else None
+    if out["verdict"] == "matches" and f.phase == "conclude":
+        plan = f.rec["plans"][-1]
+        pts = tests_plan.series_points(f, plan)
+        slope = tests_plan.fit(pts)["slope"]
+        ym, xu = measure.channel_meta(st, plan["series"]["measure"]), action.get("unit", "")
+        f.act("conclude", {"text": f"{ym['name']} עלה מ־{pts[0]['y']:.0f} {ym['unit']} ב־{pts[0]['x']:g} {xu} "
+                                   f"ל־{pts[-1]['y']:.0f} {ym['unit']} ב־{pts[-1]['x']:g} {xu}, בערך {slope:.1f} {ym['unit']} לכל {xu}",
+                           "rows": ["baseline", "series"]})
+        f.act("transfer", {"text": "נשאיר קבוע את כל השאר, נמדוד סדרה של נקודות ונשווה את השיפוע בגרף"})
+
+
+def _solve_reference(f: FlowSession, c: Clock, ex: dict, action: dict, wrong: bool, out: dict):
+    """Compare each quantity of the key with the entry for the same role, from the key's row; the wrong
+    group predicts the opposite category for every comparison."""
+    from .. import tests_plan
+    key = ex.get("key") or {}
+    entries = {e["role"]: e["id"] for e in (f.station.get("references") or {}).get(action["reference"], {}).get("entries", []) if e.get("role")}
+    flip = {"below": "above", "above": "below", "near": "above"}
+    for role, cat in (key.get("compare") or {}).items():
+        if f.phase != "test":
+            break
+        f.act("plan", {"action": action["ref"], "row": key.get("row", "change"), "role": role, "entry": entries.get(role),
+                       "prediction": {"expect": flip[cat] if wrong else cat, "text": "לפי מה שמדדנו נצפה לזה ביחס ללוחית"},
+                       "change_mind": "אם היחס ייצא בקטגוריה אחרת"})
+        f.act("confirm", {})
+    out["verdict"] = "matches" if all(r["category"] == r["expect"] for r in f.rec["references"]) and f.rec["references"] else "not_yet"
+    if out["verdict"] == "matches" and f.phase == "conclude":
+        parts = []
+        for r in f.rec["references"]:
+            e = tests_plan.reference_entry(f.station, r["doc"], r["entry"])
+            parts.append(f"{f.role_name(r['role'])} {r['measured']:.2f} {r['unit']} מול {e['value']:g} {r['unit']} על הלוחית, "
+                         f"כ־{r['ratio'] * 100:.0f} אחוזים")
+        f.act("conclude", {"text": "אחרי השינוי: " + "; ".join(parts), "rows": ["baseline", key.get("row", "change"), "reference"]})
+        f.act("transfer", {"text": "נמדוד את אותו גודל ונשווה לערך הנקוב שעל הלוחית באותן יחידות, ונכתוב את היחס באחוזים"})
+
+
+def _solve_runs(f: FlowSession, c: Clock, ex: dict, action: dict, wrong: bool, out: dict):
+    """Predict the key's directions (the wrong group flips "same" and "up"), start run B, save its window."""
+    dirs = dict((ex.get("key") or {}).get("directions") or {})
+    if wrong:
+        dirs = {r: {"same": "up", "up": "same", "down": "same"}[d] for r, d in dirs.items()}
+    f.act("plan", {"action": action["ref"], "prediction": {"directions": dirs, "text": "כך לדעתנו ישתנו הגדלים"},
+                   "change_mind": "אם גודל ישתנה בכיוון אחר ממה שחזינו"})
+    f.act("confirm", {})
+    _capture(f, c, "verify")
+    out["verdict"] = f.rec["verdicts"][-1]["verdict"] if f.rec["verdicts"] else None
+    if out["verdict"] == "matches" and f.phase == "conclude":
+        a, b = f.window_by_role("baseline"), f.window_by_role("run_b")
+        parts = []
+        for r in dirs:
+            ch = f.station["roles"][r][0]
+            u = measure.channel_meta(f.station, ch)["unit"]
+            parts.append(f"{f.role_name(r)} {_stat(a, ch):.2f} {u} ואחר כך {_stat(b, ch):.2f} {u}")
+        f.act("conclude", {"text": "בין הרצה א׳ להרצה ב׳: " + "; ".join(parts), "rows": ["baseline", "run_b"]})
+        f.act("transfer", {"text": "נשווה חלון יציב בכל הרצה, אותם גדלים ואותו אורך, ונבדוק מה נשאר קבוע"})
+
+
 def _moment_any(f: FlowSession) -> bool:
     """Save a row at the latest sample (the recheck step's capture), if the station runs."""
     now = f.engine.now()
@@ -135,7 +209,12 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
         if "baseline" in f.active_phases():
             _capture(f, c, "baseline")
             if f.phase == "baseline":
-                f.act("predict", {"text": "אנחנו מצפים שהערכים ישתנו אחרי השינוי"})
+                shape = None
+                if f.step_config("predict").get("shape"):
+                    shape = (ex.get("key") or {}).get("shape")
+                    if wrong:
+                        shape = next(n for n in f.shape_names() if n != shape)
+                f.act("predict", {"text": "אנחנו מצפים שהערכים ישתנו אחרי השינוי", **({"shape": shape} if shape else {})})
         change_by = (ex.get("change") or {})
         if change_by.get("by") == "teacher" and change_by.get("event") and f.phase == "change":
             c.t += 2.0 / max(f.engine.speed, 1e-6)
@@ -157,6 +236,18 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
                 items.append({"text": "משהו אחר השתנה", "expect": "נראה שינוי באות אחר"})
             f.act("hypotheses", {"items": items, "leading": 0})
         actions = {a["ref"]: a for a in __import__("lab.tests_plan", fromlist=["x"]).actions_for(ex, st)}
+        series = next((a for a in actions.values() if a["type"] == "step_series"), None)
+        if series and f.phase == "test":
+            _solve_series(f, c, ex, series, out)
+            raise _Done()
+        ref = next((a for a in actions.values() if a["type"] == "reveal_source" and a.get("reference")), None)
+        if ref and f.phase == "test":
+            _solve_reference(f, c, ex, ref, wrong, out)
+            raise _Done()
+        runs = next((a for a in actions.values() if a["type"] == "compare_runs"), None)
+        if runs and f.phase == "test":
+            _solve_runs(f, c, ex, runs, wrong, out)
+            raise _Done()
         reveal = next((a for a in actions.values() if a["type"] == "reveal_source"), None)
         if reveal and f.phase == "test":
             _solve_reveal(f, c, ex, reveal, wrong, out)

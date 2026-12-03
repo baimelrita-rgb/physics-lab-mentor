@@ -1,0 +1,18 @@
+# Exercise · comparison with the nameplate (like EX-04), on the simulated motor station. The load rises; the
+# group compares the torque and the speed with the nameplate and finds both inside the rating.
+id: EXP-5
+archetype: A-REFERENCE
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-REF-LOAD}
+concepts: [C-LOAD-TORQUE]
+title: ניסוי חמישי · ביחס ללוחית המנוע
+signals: {required: [shaft_torque, shaft_speed], suggested: [line_current, output_frequency, load_command]}
+change: {by: scripted, event: EV-REF-LOAD-UP}
+actions: {allow: ["reveal_source:nameplate"]}
+texts:
+  task: "במהלך המשימה משהו בעמדה ישתנה. מדדו, והשוו את מה שמדדתם לערכים שעל לוחית המנוע: האם המנוע עובד בתוך הערכים שהיצרן כתב?"
+key:
+  compare: {shaft_torque: below, shaft_speed: near}
+  row: change
+  conclusion: "אחרי השינוי המומנט עלה לכ־1.55 N·m, כ־60% מהמומנט הנקוב (2.58 N·m), והמהירות הייתה כ־1,422 rpm, כ־104% מהמהירות הנקובה (1,370 rpm). המנוע עבד מתחת לעומס הנקוב."

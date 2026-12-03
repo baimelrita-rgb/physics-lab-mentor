@@ -37,10 +37,23 @@ def actions_for(ex: dict, station: dict) -> list[dict]:
             out.append({"ref": ref, "type": kind, "control": param, "label": f"שינוי {c.get('label', param)}",
                         "kind": c.get("kind", "continuous"), "values": c.get("values"), "range": c.get("range"),
                         "step": c.get("step"), "unit": c.get("unit", ""), "role": role_of_control(station, param)})
+        elif kind == "reveal_source" and param in (station.get("references") or {}):
+            doc = station["references"][param]
+            out.append({"ref": ref, "type": kind, "reference": param, "label": f"השוואה ל{doc.get('name', param)}",
+                        "entries": [{"id": e["id"], "name": e["name"], "unit": e.get("unit", "")} for e in doc.get("entries", [])]})
+        elif kind == "compare_runs":
+            run = (ex.get("runs") or {}).get(param, {})
+            out.append({"ref": ref, "type": kind, "run": param, "label": f"מעבר ל{run.get('label', param)}",
+                        "text": run.get("text", "")})
         elif kind == "reveal_source":
             ins = (station.get("instruments") or {}).get(param, {})
             out.append({"ref": ref, "type": kind, "instrument": param, "label": f"השוואה למקור עצמאי · {ins.get('name', param)}",
                         "role": ins.get("measures"), "instances": instrument_channels(station, param)})
+        elif kind == "step_series":
+            c = (station.get("controls") or {}).get(param, {})
+            out.append({"ref": ref, "type": kind, "control": param, "label": f"סדרה של {c.get('label', param)}",
+                        "kind": c.get("kind", "continuous"), "values": c.get("values"), "range": c.get("range"),
+                        "step": c.get("step"), "unit": c.get("unit", ""), "role": role_of_control(station, param)})
         elif kind == "wait":
             out.append({"ref": ref, "type": kind, "label": "בלי לשנות דבר: להמשיך לעקוב ולבדוק שהמצב נשמר"})
         else:
@@ -165,6 +178,296 @@ def _stat(w: dict | None, ch: str):
     return None if s is None else s.get("mean")
 
 
+def _label(flow, role: str, ch: str) -> str:
+    """A role with one channel is called by its role name on the tablet; an instance by its channel."""
+    return flow.role_name(role) if len(flow.station["roles"].get(role, [])) == 1 else measure.channel_meta(flow.station, ch)["name"]
+
+
+def _hold_items(flow, hold: list[str], base: dict | None) -> list[dict]:
+    """What stays constant, as card items: a level as in the baseline, a value within the exercise's tolerance."""
+    st, out = flow.station, []
+    tol = (flow.ex.get("acceptance") or {}).get("tolerance") or {}
+    for r in hold:
+        hc = first_channel(st, r)
+        meta = {**measure.channel_meta(st, hc), "name": _label(flow, r, hc)}
+        bv = _stat(base, hc)
+        if meta.get("kind") != "continuous" or not isinstance(bv, (int, float)):
+            out.append({"role": r, "channel": hc, "kind": "equals", "value": bv,
+                        "text": f"{meta['name']}: {bv if bv is not None else '—'} (כמו ב{flow.row_label('baseline')})"})
+        else:
+            t = float(tol.get(r) or measure.sensor(st, hc).get("stable_band") or 0.0)
+            out.append({"role": r, "channel": hc, "kind": "range", "lo": bv - t, "hi": bv + t,
+                        "text": f"{meta['name']}: {measure.fmt(st, hc, bv - t)} עד {measure.fmt(st, hc, bv + t)} (נשאר קבוע)"})
+    return out
+
+
+# ---------------------------------------------------------------- a series (characterization)
+LTR, PDI = "\u2066", "\u2069"     # numbers with units stay left to right inside a Hebrew line
+
+
+def _build_series(flow, action: dict, data: dict) -> dict:
+    """A series of values for one control: at least three, each allowed by the station, with what stays
+    constant, which quantity is measured at each point, and what would change the group's mind."""
+    st = flow.station
+    raw = data.get("values") or []
+    try:
+        values = [float(v) for v in raw]
+    except (TypeError, ValueError):
+        raise PlanError("two_variables", ["כתבו את ערכי הסדרה כמספרים"])
+    values = list(dict.fromkeys(round(v, 6) for v in values))
+    if len(values) < 3:
+        raise PlanError("two_variables", ["בסדרה צריך לפחות שלושה ערכים שונים, כדי לראות צורה של קשר"])
+    for v in values:
+        reasons = flow.engine.check({action["control"]: v})
+        if reasons:
+            raise PlanError("two_variables", reasons)
+    hold = [r for r in (data.get("hold") or []) if r in st.get("roles", {})]
+    if action["role"] in hold:
+        raise PlanError("two_variables", ["אי אפשר גם לשנות וגם להשאיר קבוע את אותו דבר"])
+    pred = data.get("prediction") or {}
+    role = pred.get("role")
+    if not role or role not in st.get("roles", {}) or role == action["role"] or not str(data.get("change_mind", "")).strip():
+        raise PlanError("test_without_prediction", ["כתבו איזה גודל תמדדו בכל נקודה, ומה ישנה את דעתכם על הצורה שחזיתם"])
+    ch = first_channel(st, role)
+    base = flow.window_by_role("baseline")
+    cc = first_channel(st, action["role"]) if action.get("role") else None
+    unit = action.get("unit", "")
+    nums = ", ".join(f"{v:g}" for v in values)
+    card = [{"kind": "series", "control": action["control"], "channel": cc, "values": values,
+             "text": f"{action['label'].replace('סדרה של ', '')}: {LTR}{nums} {unit}".rstrip() + PDI}]
+    card += _hold_items(flow, hold, base)
+    card.append({"kind": "measure", "role": role, "channel": ch, "text": f"בכל נקודה: {_label(flow, role, ch)}"})
+    card.append({"kind": "stable", "seconds": flow.window_s, "text": f"בכל נקודה חלון יציב של {flow.window_s:g} שניות"})
+    return {"action": action, "changes": {action["control"]: values[0]}, "hold": hold,
+            "prediction": {"text": str(pred.get("text", "")).strip()[:300], "role": role, "channel": ch},
+            "series": {"control": action["control"], "channel": cc, "values": values, "index": 0, "measure": ch, "role": role},
+            "change_mind": str(data.get("change_mind", "")).strip()[:300], "card": card}
+
+
+def series_points(flow, plan: dict) -> list[dict]:
+    """The points of a series: the baseline (when its control value is not in the series) and a stable
+    window per value, each with x (the control value) and y (the measured quantity)."""
+    s = plan["series"]
+    out = []
+    base = flow.window_by_role("baseline")
+    bx, by = _stat(base, s["channel"]), _stat(base, s["measure"])
+    if isinstance(bx, (int, float)) and isinstance(by, (int, float)) and all(abs(bx - v) > 1e-6 for v in s["values"]):
+        out.append({"x": bx, "y": by, "window": base["id"], "role": "baseline"})
+    for w in flow.rec["windows"]:
+        if w.get("role") == "series" and w.get("plan") == len(flow.rec["plans"]) - 1:
+            y = _stat(w, s["measure"])
+            if isinstance(y, (int, float)):
+                out.append({"x": w["x"], "y": y, "window": w["id"], "role": "series"})
+    return sorted(out, key=lambda p: p["x"])
+
+
+def fit(points: list[dict]) -> dict | None:
+    """A straight line through the points (least squares) and how well it fits (R²)."""
+    if len(points) < 2:
+        return None
+    xs, ys = [p["x"] for p in points], [p["y"] for p in points]
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    icpt = my - slope * mx
+    ss = sum((y - my) ** 2 for y in ys)
+    res = sum((y - (icpt + slope * x)) ** 2 for x, y in zip(xs, ys))
+    return {"slope": slope, "intercept": icpt, "r2": 1.0 if ss == 0 else 1 - res / ss}
+
+
+def shape_of(flow, points: list[dict], channel: str) -> str:
+    """The shape the points show, in the archetype's names: flat (the spread is within twice the stable
+    band), down, a straight rise (R² above the threshold), or a rise that bends."""
+    f = fit(points)
+    ys = [p["y"] for p in points]
+    band = float(measure.sensor(flow.station, channel).get("stable_band") or 0.0)
+    if f is None or max(ys) - min(ys) <= 2 * band:
+        return "flat"
+    if f["slope"] < 0:
+        return "down"
+    return "linear_up" if f["r2"] >= float((flow.archetype.get("shapes") or {}).get("linear_r2", 0.98)) else "curve_up"
+
+
+def series_verdict(flow, plan: dict) -> dict:
+    """The whole series against the shape the group predicted: first the conditions (what stayed constant,
+    in every window), then the shape. It never names a cause."""
+    st, s = flow.station, plan["series"]
+    pts = series_points(flow, plan)
+    names = (flow.archetype.get("shapes") or {}).get("names") or {}
+    checks = []
+    for item in plan["card"]:
+        if item["kind"] not in ("range", "equals"):
+            continue
+        for w in (x for x in flow.rec["windows"] if x.get("role") == "series" and x.get("plan") == len(flow.rec["plans"]) - 1):
+            v = _stat(w, item["channel"])
+            ok = v is not None and (item["kind"] == "equals" and v == item["value"] or
+                                    item["kind"] == "range" and item["lo"] - 1e-9 <= v <= item["hi"] + 1e-9)
+            if not ok:
+                checks.append({"ok": False, "condition": True, "missing": v is None,
+                               "text": f"{measure.channel_meta(st, item['channel'])['name']} בנקודה {w['x']:g}: "
+                                       f"{measure.fmt(st, item['channel'], v) if isinstance(v, (int, float)) else (v if v is not None else 'חסר')}"})
+    for p in pts:
+        checks.append({"ok": True, "condition": False, "missing": False,
+                       "text": f"{LTR}{p['x']:g} {plan['action'].get('unit', '')}: {measure.fmt(st, s['measure'], p['y'])}{PDI}"})
+    if any(c["condition"] for c in checks):
+        bad = next(c for c in checks if c["condition"])
+        return {"verdict": "invalid", "checks": checks, "text": f"תנאי הסדרה לא התקיימו: {bad['text']}", "shape": None}
+    shape = shape_of(flow, pts, s["measure"])
+    predicted = next((p.get("shape") for p in reversed(flow.rec["predictions"]) if p.get("shape")), None)
+    said = names.get(shape, shape)
+    if shape == predicted:
+        return {"verdict": "matches", "checks": checks, "shape": shape, "text": f"הנקודות מסתדרות בצורה שחזיתם: {said}"}
+    return {"verdict": "not_yet", "checks": checks, "shape": shape,
+            "text": f"הנקודות לא מסתדרות בצורה שחזיתם ({names.get(predicted, predicted or '—')}). בגרף: {said}"}
+
+
+# ---------------------------------------------------------------- a reference document (nameplate, datasheet)
+def reference_entry(station: dict, doc: str, entry: str) -> dict | None:
+    """An entry of a reference document, with its value (from the model's params, or its own `value`)."""
+    d = (station.get("references") or {}).get(doc) or {}
+    e = next((x for x in d.get("entries", []) if x["id"] == entry), None)
+    if e is None:
+        return None
+    v = e.get("value", ((station.get("model") or {}).get("params") or {}).get(e.get("param", "")))
+    return {**e, "value": float(v) if isinstance(v, (int, float)) else None, "doc": doc, "doc_name": d.get("name", doc)}
+
+
+def category(flow, ratio: float) -> str:
+    near = float((flow.archetype.get("reference") or {}).get("near", 0.1))
+    return "near" if abs(ratio - 1) <= near + 1e-9 else ("below" if ratio < 1 else "above")
+
+
+def _build_reference(flow, action: dict, data: dict) -> dict:
+    """A measurement against an entry of a reference document: a saved row, a quantity of it, the entry that
+    describes the same quantity in the same unit, and a prediction (below, near, above) before the value shows."""
+    st = flow.station
+    rows = {w["role"]: w for w in flow.rec["windows"] if w.get("stable")}
+    row = data.get("row")
+    if row not in rows:
+        raise PlanError("missing_info", ["בחרו שורה ששמרתם בטבלה"])
+    role = data.get("role")
+    ch = first_channel(st, role) if role in st.get("roles", {}) else None
+    m = _stat(rows[row], ch) if ch else None
+    if not isinstance(m, (int, float)):
+        raise PlanError("missing_info", ["בחרו גודל שמדדתם בשורה הזו"])
+    e = reference_entry(st, action["reference"], str(data.get("entry", "")))
+    if e is None:
+        raise PlanError("wrong_reference", [f"בחרו שורה מ{action['label'].replace('השוואה ל', '')}"])
+    unit = measure.channel_meta(st, ch)["unit"]
+    if e.get("role") != role:
+        why = e.get("note") or (f"היחידות שונות: {LTR}{e.get('unit', '')}{PDI} מול {LTR}{unit}{PDI}" if e.get("unit") != unit
+                                else f"{e['name']} מתאר גודל אחר מ{_label(flow, role, ch)}")
+        raise PlanError("wrong_reference", [f"השורה ״{e['name']}״ לא מתארת את הגודל ״{_label(flow, role, ch)}״. {why}"])
+    names = (flow.archetype.get("reference") or {}).get("names") or {}
+    pred = data.get("prediction") or {}
+    if pred.get("expect") not in names or not str(data.get("change_mind", "")).strip():
+        raise PlanError("test_without_prediction", ["לפני שהערך נחשף: בחרו אם המדידה תהיה מתחת לערך הנקוב, קרובה אליו או מעליו, וכתבו מה ישנה את דעתכם"])
+    name = _label(flow, role, ch)
+    card = [{"kind": "station", "channel": ch, "value": m,
+             "text": f"{name} בשורה ״{flow.row_label(row)}״: {LTR}{measure.fmt(st, ch, m)}{PDI}"},
+            {"kind": "reference", "text": f"מול: {e['doc_name']} · {e['name']}. הערך ייחשף אחרי האישור"},
+            {"kind": "expect", "text": f"התחזית שלכם: {names[pred['expect']]}"}]
+    return {"action": action, "changes": {}, "hold": [],
+            "prediction": {"text": str(pred.get("text", "")).strip()[:300], "expect": pred["expect"], "role": role, "channel": ch},
+            "reference": {"doc": action["reference"], "entry": e["id"], "row": row, "role": role, "channel": ch, "measured": m},
+            "change_mind": str(data.get("change_mind", "")).strip()[:300], "card": card}
+
+
+def reference_verdict(flow, plan: dict) -> dict:
+    """The measured value against the entry, as a ratio, and the category against the prediction."""
+    st, r = flow.station, plan["reference"]
+    e = reference_entry(st, r["doc"], r["entry"])
+    names = (flow.archetype.get("reference") or {}).get("names") or {}
+    ratio = r["measured"] / e["value"] if e["value"] else 0.0
+    cat = category(flow, ratio)
+    unit = e.get("unit", "")
+    checks = [{"ok": True, "condition": True, "text": f"{e['doc_name']} · {e['name']}: {LTR}{measure.fmt(st, r['channel'], e['value'])}{PDI}"},
+              {"ok": True, "condition": True, "text": f"המדידה: {LTR}{measure.fmt(st, r['channel'], r['measured'])}{PDI}"},
+              {"ok": cat == plan["prediction"]["expect"], "condition": False,
+               "text": f"היחס: {LTR}{ratio * 100:.0f}%{PDI} מהערך הנקוב, {names.get(cat, cat)}"}]
+    out = {"checks": checks, "category": cat, "ratio": ratio, "role": r["role"], "entry": e["id"],
+           "value": e["value"], "unit": unit, "measured": r["measured"]}
+    if cat == plan["prediction"]["expect"]:
+        return {**out, "verdict": "matches", "text": f"ההשוואה תואמת את התחזית: {names.get(cat, cat)}"}
+    return {**out, "verdict": "not_yet",
+            "text": f"ההשוואה לא תואמת את התחזית ({names.get(plan['prediction']['expect'])}): {names.get(cat, cat)}"}
+
+
+# ---------------------------------------------------------------- two runs
+def _build_runs(flow, action: dict, data: dict) -> dict:
+    """Run B of the exercise, with a direction (up, down, same) predicted for at least `min_roles` quantities."""
+    st = flow.station
+    cfg = flow.archetype.get("directions") or {}
+    names, need = cfg.get("names") or {}, int(cfg.get("min_roles", 2))
+    dirs = {r: d for r, d in ((data.get("prediction") or {}).get("directions") or {}).items()
+            if r in st.get("roles", {}) and d in names and
+            measure.channel_meta(st, first_channel(st, r)).get("kind") == "continuous"}
+    if len(dirs) < need or not str(data.get("change_mind", "")).strip():
+        raise PlanError("test_without_prediction", [f"לפני הרצה ב׳: בחרו כיוון לפחות ל־{need} גדלים, וכתבו מה ישנה את דעתכם"])
+    run = (flow.ex.get("runs") or {}).get(action["run"]) or {}
+    base = flow.window_by_role("baseline")
+    hold = [r for r in ((flow.ex.get("acceptance") or {}).get("hold") or []) if r in st.get("roles", {})]
+    card = [{"kind": "run", "text": f"{run.get('label', action['run'])}: {run.get('text', '')}".rstrip(": ")}]
+    card += _hold_items(flow, hold, base)
+    for r, d in dirs.items():
+        ch = first_channel(st, r)
+        card.append({"kind": "direction", "role": r, "channel": ch, "direction": d,
+                     "text": f"{_label(flow, r, ch)}: {names[d]} (ב{flow.row_label('baseline')}: {LTR}{measure.fmt(st, ch, _stat(base, ch))}{PDI})"})
+    card.append({"kind": "stable", "seconds": flow.window_s, "text": f"בכל הרצה חלון יציב של {flow.window_s:g} שניות"})
+    return {"action": action, "changes": dict(run.get("set") or {}), "hold": hold,
+            "prediction": {"text": str((data.get("prediction") or {}).get("text", "")).strip()[:300], "directions": dirs},
+            "runs": {"run": action["run"], "label": run.get("label", action["run"])},
+            "change_mind": str(data.get("change_mind", "")).strip()[:300], "card": card}
+
+
+def direction_of(flow, ch: str, a, b) -> str | None:
+    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        return None
+    band = float(measure.sensor(flow.station, ch).get("stable_band") or 0.0)
+    return "same" if abs(b - a) <= 2 * band else ("up" if b > a else "down")
+
+
+def runs_verdict(flow, plan: dict, window: dict) -> dict:
+    """Run B's window beside run A's: first the conditions (what stays equal, the window itself), then each
+    predicted direction. It never names a cause."""
+    st = flow.station
+    base = flow.window_by_role("baseline")
+    names = ((flow.archetype.get("directions") or {}).get("names")) or {}
+    checks = []
+    for item in plan["card"]:
+        if item["kind"] in ("range", "equals"):
+            v = _stat(window, item["channel"])
+            ok = v is not None and (item["kind"] == "equals" and v == item["value"] or
+                                    item["kind"] == "range" and item["lo"] - 1e-9 <= v <= item["hi"] + 1e-9)
+            checks.append({"ok": ok, "condition": True, "missing": v is None,
+                           "text": f"{measure.channel_meta(st, item['channel'])['name']} בשתי ההרצות: "
+                                   f"{measure.fmt(st, item['channel'], _stat(base, item['channel'])) if isinstance(_stat(base, item['channel']), (int, float)) else _stat(base, item['channel'])}"
+                                   f" ← {measure.fmt(st, item['channel'], v) if isinstance(v, (int, float)) else (v if v is not None else 'חסר')}"})
+    bad = [c for c in checks if not c["ok"]]
+    if not window.get("stable"):
+        return {"verdict": "invalid", "checks": checks, "text": "ההשוואה לא תקפה עדיין: " + (window.get("reasons") or ["החלון לא יציב"])[0]}
+    found = {}
+    for item in plan["card"]:
+        if item["kind"] != "direction":
+            continue
+        a, b = _stat(base, item["channel"]), _stat(window, item["channel"])
+        d = direction_of(flow, item["channel"], a, b)
+        found[item["role"]] = d
+        checks.append({"ok": d == item["direction"], "condition": False, "missing": d is None,
+                       "text": f"{_label(flow, item['role'], item['channel'])}: {LTR}{measure.fmt(st, item['channel'], a)}{PDI} ← "
+                               f"{LTR}{measure.fmt(st, item['channel'], b)}{PDI} ({names.get(d, 'חסר')}; התחזית: {names.get(item['direction'])})"})
+    if bad:
+        return {"verdict": "invalid", "checks": checks, "directions": found, "text": f"תנאי ההשוואה לא התקיימו: {bad[0]['text']}"}
+    wrong = [c for c in checks if not c["condition"] and not c["ok"]]
+    if not wrong:
+        return {"verdict": "matches", "checks": checks, "directions": found, "text": "כל הכיוונים שחזיתם תואמים את ההשוואה"}
+    return {"verdict": "not_yet", "checks": checks, "directions": found,
+            "text": f"{len(wrong)} מתוך {len(found)} כיוונים לא תואמים את התחזית"}
+
+
 def build(flow, data: dict) -> dict:
     """Check a plan and return it with its acceptance card, or raise PlanError."""
     st, ex = flow.station, flow.ex
@@ -179,8 +482,14 @@ def build(flow, data: dict) -> dict:
     if len(refs) > 1:
         raise PlanError("two_variables", ["בחרו שינוי אחד בכל פעם. כך תדעו מה גרם לתוצאה"])
     action = chosen[0]
+    if action["type"] == "reveal_source" and action.get("reference"):
+        return _build_reference(flow, action, data)
     if action["type"] == "reveal_source":
         return _build_reveal(flow, action, data)
+    if action["type"] == "step_series":
+        return _build_series(flow, action, data)
+    if action["type"] == "compare_runs":
+        return _build_runs(flow, action, data)
     hold = [r for r in (data.get("hold") or []) if r in st.get("roles", {})]
     changes = {}
     if action["type"] == "set_control":
@@ -211,22 +520,9 @@ def build(flow, data: dict) -> dict:
     if not plaus["ok"]:
         raise PlanError("test_without_prediction", [f"הטווח שקבעתם {plaus['text']}"])
     card = []
-    tol = (ex.get("acceptance") or {}).get("tolerance") or {}
-    def label(role, ch):
-        """A role with one channel is called by its role name on the tablet; an instance by its channel."""
-        return flow.role_name(role) if len(st["roles"].get(role, [])) == 1 else measure.channel_meta(st, ch)["name"]
+    label = lambda role, ch: _label(flow, role, ch)   # noqa: E731
 
-    for r in hold:
-        hc = first_channel(st, r)
-        meta = {**measure.channel_meta(st, hc), "name": label(r, hc)}
-        bv = _stat(base, hc)
-        if meta.get("kind") != "continuous" or not isinstance(bv, (int, float)):
-            card.append({"role": r, "channel": hc, "kind": "equals", "value": bv,
-                         "text": f"{meta['name']}: {bv if bv is not None else '—'} (כמו בבסיס)"})
-        else:
-            t = float(tol.get(r) or measure.sensor(st, hc).get("stable_band") or 0.0)
-            card.append({"role": r, "channel": hc, "kind": "range", "lo": bv - t, "hi": bv + t,
-                         "text": f"{meta['name']}: {measure.fmt(st, hc, bv - t)} עד {measure.fmt(st, hc, bv + t)} (נשאר קבוע)"})
+    card += _hold_items(flow, hold, base)
     if action["type"] == "set_control" and action.get("role"):
         rc = first_channel(st, action["role"])
         card.append({"role": action["role"], "channel": rc, "kind": "equals", "value": changes[action["control"]],

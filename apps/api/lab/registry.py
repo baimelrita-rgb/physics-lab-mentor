@@ -128,6 +128,8 @@ register("capture", "snapshot", 1, "שורת מדידה: כל האותות בא�
 register("verify", "window", 1, "חלון אימות מול טווח הקבלה")
 register("verify", "pair", 1, "זוג קריאות מותאם (אותו מופע, רגע, גודל ויחידה)")
 register("verify", "series_fit", 1, "התאמת קשר בסדרת מדידות")
+register("verify", "reference", 1, "מדידה מול ערך ממסמך ייחוס (לוחית, דף נתונים), כיחס")
+register("verify", "runs", 1, "שתי הרצות זו לצד זו: כיוון השינוי של כל גודל")
 
 # Ability rules: how an ability of the rubric is computed from the flow records (docs/21, section 11).
 for _n, _d in [
@@ -141,6 +143,7 @@ for _n, _d in [
     ("recheck_other_time", "בדיקה חוזרת בזמן אחר"),
     ("scope_of_conclusion", "מסקנה בהיקף שהנתונים מצדיקים"),
     ("reference_choice", "בחירת ערך ייחוס נכון"),
+    ("reference_conclusion", "מסקנה שמשווה לערך הנקוב במספרים"),
     ("parallel_comparison", "השוואה מקבילה בין הרצות"),
     ("quantitative_conclusion", "מסקנה כמותית על קשר"),
     ("shape_prediction", "תחזית לצורת הקשר"),
@@ -160,6 +163,7 @@ for _n, _d in [
     ("mismatch_pair", "זוג קריאות לא מותאם"),
     ("claims_name", "שם לתקלה בלי זוג קריאות"),
     ("missing_info", "חסר ערוץ או ייחוס"),
+    ("wrong_reference", "ערך ייחוס של גודל אחר או ביחידות אחרות"),
     ("overclaim", "מסקנה רחבה ממה שהנתונים מראים"),
 ]:
     register("trigger", _n, 1, _d)

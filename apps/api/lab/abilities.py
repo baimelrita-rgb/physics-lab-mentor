@@ -100,10 +100,91 @@ def _scope_of_conclusion(f) -> tuple[int, str]:
     return 1, "מסקנה: " + ", ".join(why or ["חלקית"])
 
 
+def _series_verdicts(f) -> list[dict]:
+    return [v for v in f.rec["verdicts"] if v.get("shape")]
+
+
+def _shape_prediction(f) -> tuple[int, str]:
+    """The shape was predicted before the series; did the points take that shape?"""
+    pred = next((p for p in f.rec["predictions"] if p.get("shape")), None)
+    if pred is None:
+        return 0, "לא נבחרה צורה לפני המדידה"
+    vs = _series_verdicts(f)
+    names = f.shape_names()
+    if not vs:
+        return 1, f"נחזתה צורה ({names.get(pred['shape'], pred['shape'])}), והסדרה עוד לא הושלמה"
+    if vs[0]["shape"] == pred["shape"]:
+        return 2, f"הצורה נחזתה לפני המדידה ({names.get(pred['shape'], pred['shape'])}), והנקודות תאמו אותה"
+    return 1, f"נחזה: {names.get(pred['shape'], pred['shape'])}; בנקודות: {names.get(vs[0]['shape'], vs[0]['shape'])}"
+
+
+def _quantitative_conclusion(f) -> tuple[int, str]:
+    """The relation in numbers: a rate (change per unit of the control) close to the slope of the points."""
+    from . import tests_plan
+    from .reasoncheck import _tokens, to_number
+    c = f.rec.get("conclusion")
+    if not c or not c.get("text"):
+        return 0, "אין מסקנה"
+    plan = next((p for p in reversed(f.rec["plans"]) if p.get("series") and p["confirmed"]), None)
+    fit = tests_plan.fit(tests_plan.series_points(f, plan)) if plan else None
+    nums = [n for n in (to_number(t) for t in _tokens(c["text"])) if n is not None]
+    if fit and fit["slope"] and any(abs(n - fit["slope"]) <= 0.2 * abs(fit["slope"]) for n in nums) and len(c.get("rows", [])) >= 2:
+        return 2, f"קצב שינוי במספרים (שיפוע הנקודות כ־{fit['slope']:.3g}), עם שורות מהטבלה"
+    if c.get("numbers_with_units", 0) >= 1:
+        return 1, "מספרים מהטבלה, בלי קצב שינוי שמתאים לנקודות"
+    return 1, "תיאור במילים, בלי מספרים עם יחידות"
+
+
+def _reference_choice(f) -> tuple[int, str]:
+    """The entry of the reference document describes the same quantity, in the same unit, from the first choice."""
+    refs = f.rec.get("references") or []
+    if not refs:
+        return 0, "לא הושוותה מדידה לערך נקוב"
+    wrong = sum(1 for e in f.rec["log"] if e["type"] == "plan.refused" and e.get("trigger") == "wrong_reference")
+    n = len({r["role"] for r in refs})
+    return (2, f"{n} השוואות לערך הנקוב של אותו גודל, מהבחירה הראשונה") if not wrong else \
+           (1, f"{n} השוואות לערך הנקוב, אחרי {wrong} בחירות של שורה שמתארת גודל אחר")
+
+
+def _reference_conclusion(f) -> tuple[int, str]:
+    """The conclusion compares with the reference in numbers: a percentage close to a ratio found (within
+    5 points), or the measured and the rated values both with units, and it points at the rows."""
+    from .reasoncheck import _tokens, to_number
+    c = f.rec.get("conclusion")
+    if not c or not c.get("text"):
+        return 0, "אין מסקנה"
+    refs = f.rec.get("references") or []
+    nums = [n for n in (to_number(t) for t in _tokens(c["text"])) if n is not None]
+    pct = any(abs(n - r["ratio"] * 100) <= 5 for n in nums for r in refs)
+    both = any(any(abs(n - r["value"]) <= 0.01 * abs(r["value"]) for n in nums) and
+               any(abs(n - r["measured"]) <= 0.05 * abs(r["measured"]) + 0.01 for n in nums) for r in refs)
+    rows = "reference" in (c.get("rows") or []) and len(c.get("rows") or []) >= 2
+    if (pct or both) and rows and c.get("numbers_with_units", 0) >= 1:
+        return 2, "המדידה מול הערך הנקוב במספרים" + (" ובאחוזים" if pct else "") + ", עם שורות מהטבלה"
+    return 1, "מסקנה בלי השוואה במספרים לערך הנקוב" if not (pct or both) else "השוואה במספרים, בלי להצביע על השורות"
+
+
+def _parallel_comparison(f) -> tuple[int, str]:
+    """Two runs side by side: a stable window in each, the conditions equal, and the conclusion on both rows."""
+    vs = [v for v in f.rec["verdicts"] if v.get("directions") is not None]
+    if not f.window_by_role("run_b") or not vs:
+        return 0, "לא נשמר חלון יציב בשתי ההרצות"
+    refused = sum(1 for r in f.rec["refused"] if r.get("role") == "run_b")
+    rows = set((f.rec.get("conclusion") or {}).get("rows") or [])
+    both = {"baseline", "run_b"} <= rows
+    if not refused and both and vs[-1]["verdict"] != "invalid":
+        return 2, "חלון יציב בכל הרצה מהניסיון הראשון, והמסקנה נשענת על שתי השורות"
+    why = ([f"אחרי {refused} חלונות שנדחו"] if refused else []) + ([] if both else ["המסקנה לא מצביעה על שתי ההרצות"])
+    return 1, "השוואה בין ההרצות, " + ", ".join(why or ["חלקית"])
+
+
 RULES = {"valid_measurements": _valid_measurements, "one_variable": _one_variable,
          "prediction_first": _prediction_first, "conclusion_with_units": _conclusion_with_units,
          "event_order": _event_order, "matched_comparison": _matched_comparison, "independent_check": _independent_check,
-         "recheck_other_time": _recheck_other_time, "scope_of_conclusion": _scope_of_conclusion}
+         "recheck_other_time": _recheck_other_time, "scope_of_conclusion": _scope_of_conclusion,
+         "shape_prediction": _shape_prediction, "quantitative_conclusion": _quantitative_conclusion,
+         "reference_choice": _reference_choice, "reference_conclusion": _reference_conclusion,
+         "parallel_comparison": _parallel_comparison}
 for _name, _fn in RULES.items():
     registry.implement("ability_rule", _name, _fn)
 

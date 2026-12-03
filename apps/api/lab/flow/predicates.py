@@ -31,7 +31,8 @@ def _count(rule, f) -> bool:
     n = {"hypotheses": len(f.current_hypotheses()), "signals": len(f.rec["signals"]),
          "predictions": len(f.rec["predictions"]), "windows": len(f.rec["windows"]),
          "snapshots": len(f.rec["snapshots"]), "plans": len(f.rec["plans"]),
-         "reveals": len(f.rec.get("reveals", [])), "reveal_times": f.reveal_times()}.get(what, 0)
+         "reveals": len(f.rec.get("reveals", [])), "reveal_times": f.reveal_times(),
+         "reference_roles": len({r["role"] for r in f.rec.get("references", [])})}.get(what, 0)
     return n >= rule.get("gte", 1) and n <= rule.get("lte", 10 ** 9)
 
 

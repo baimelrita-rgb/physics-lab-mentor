@@ -1,0 +1,21 @@
+# Exercise · two runs of the same station (like EX-05), on the simulated motor station: run B has another
+# setting of the drive. The speed and the frequency rise; the torque and the current stay.
+id: EXP-6
+archetype: A-COMPARE-RUNS
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-RUNS-FREQ}
+concepts: [C-FREQ-SPEED]
+title: ניסוי שישי · שתי הרצות
+signals: {required: [shaft_speed, output_frequency], suggested: [shaft_torque, line_current, load_command]}
+change: {by: none}
+actions: {allow: ["compare_runs:B"]}
+# The runs after the first: what the group is told, and what the station is set to (the group does not set it).
+runs:
+  B: {label: הרצה ב׳, text: "אותה עמדה ואותו בלם, עם הגדרה אחרת של הווסת", set: {frequency: 50}}
+acceptance: {hold: [load_command]}
+texts:
+  task: "בעמדה יהיו שתי הרצות, אחת אחרי השנייה. גלו מה שונה ביניהן ומה נשאר כמו שהיה, ותארו את זה במספרים."
+key:
+  directions: {shaft_speed: up, output_frequency: up, shaft_torque: same, line_current: same}
+  conclusion: "בהרצה ב׳ התדר בפועל עלה מ־25 ל־50 Hz והמהירות מכ־718 לכ־1,468 rpm, והמומנט (0.65 N·m) והזרם (0.73 A) נשארו כמעט כמו שהיו."

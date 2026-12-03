@@ -1,0 +1,76 @@
+# Archetype · comparison with a reference (docs/21, section 6.1). How does a measurement stand against the
+# value the maker wrote (a nameplate, a datasheet)? The group saves stable windows, picks a row, a quantity and
+# the entry of the reference document that describes THE SAME quantity in the same unit, predicts before the
+# value is shown (below, near or above), and states the comparison in numbers: a ratio or a percentage.
+# Two different quantities are compared, so one number never decides alone. EX-04 is its recording instance;
+# EXP-5 runs it on the simulated motor station.
+id: A-REFERENCE
+title: השוואה לערך הנקוב
+question: איך המדידה שלכם עומדת ביחס לערך שהיצרן כתב, ואיך יודעים שהשוויתם את אותו גודל?
+window_s: 5
+phases:
+  prep: {active: false}
+  task:
+    active: true
+    title: מה נשווה
+    clock: hold
+    prompt: "אילו גדלים תמדדו כדי להשוות אותם לערכים שעל לוחית המנוע? בחרו אותות וכתבו למה."
+    steps: [{type: choose_signals}]
+    advance_when: {all: [{has: required_signals}, {has: task_reason}]}
+  baseline:
+    active: true
+    title: מדידת בסיס
+    clock: run
+    prompt: "שמרו מדידת בסיס בחלון יציב של {window_s} שניות. אחר כך כתבו מה לדעתכם יקרה בהמשך, ואיך זה יעמוד ביחס לערכים שעל הלוחית."
+    steps: [{type: capture, config: {kind: window, role: baseline, label: בסיס}}, {type: predict}]
+    advance_when: {all: [{saved: baseline, stable: true}, {has: prediction}]}
+  change:
+    active: true
+    title: תיעוד השינוי
+    clock: run
+    prompt: "המשיכו לעקוב. כשמשהו משתנה ומתייצב, שמרו חלון יציב של {window_s} שניות אחרי השינוי."
+    steps: [{type: await_change}, {type: capture, config: {kind: window, role: change, label: אחרי השינוי}}]
+    advance_when: {saved: change, stable: true}
+  hypothesize: {active: false}
+  test:
+    active: true
+    title: השוואה ללוחית
+    clock: hold
+    prompt: "בחרו שורה מהטבלה, גודל שמדדתם, ושורה מלוחית המנוע שמתארת את אותו גודל באותן יחידות. לפני שהערך נחשף: האם המדידה תהיה מתחת לו, קרובה אליו או מעליו? השוו שני גדלים שונים."
+    steps: [{type: plan_test}, {type: run_test}, {type: verify, config: {kind: reference}}]
+    advance_when: {count: reference_roles, gte: 2}
+  verify: {active: false}
+  conclude:
+    active: true
+    title: מסקנה
+    clock: hold
+    prompt: "איך עמד כל גודל ביחס לערך הנקוב? כתבו את המדידה, את הערך הנקוב ואת היחס ביניהם באחוזים, והצביעו על השורות בטבלה."
+    steps: [{type: conclude}, {type: transfer}]
+    advance_when: {all: [{has: conclusion}, {has: transfer}]}
+loops: {}
+tests_allowed: [reveal_source]
+abilities: [valid_measurements, reference_choice, prediction_first, reference_conclusion]
+# How a measurement is placed against a reference value: near = within `near` of it (a fraction).
+reference:
+  near: 0.1
+  min_roles: 2
+  names: {below: מתחת לערך הנקוב, near: קרוב לערך הנקוב, above: מעל הערך הנקוב}
+triggers:
+  transition_point: {move: redirect_window, text: "סימנתם חלון מיד אחרי שינוי. בחרו חלון של {window_s} שניות אחרי שהתצוגה תסמן שהערכים יציבים."}
+  wrong_reference: {move: same_instance, text: "איזה גודל מתארת השורה שבחרתם מהלוחית, ובאילו יחידות? כדי להשוות, בחרו שורה שמתארת את אותו גודל שמדדתם."}
+  test_without_prediction: {move: ask_prediction, text: "לפני שהערך נחשף: האם המדידה שלכם תהיה מתחת לערך הנקוב, קרובה אליו או מעליו, ולמה? ומה ישנה את דעתכם?"}
+  result_arrived: {move: back_to_prediction, text: "מה היחס בין המדידה לערך הנקוב? האם זה מה שציפיתם?"}
+  guess_without_evidence: {move: ask_evidence, text: "על איזו שורה בטבלה ועל איזה ערך מהלוחית אתם נשענים?"}
+  missing_info: {move: name_missing, text: "איזו מדידה או איזה ערך נקוב חסרים כדי להשוות? אפשר לסיים בממצא ולהעביר למורה."}
+  overclaim: {move: scope, text: "מה ההשוואה מראה, ומה היא עוד לא מראה? למשל: האם היא אומרת מה יקרה במשך שעה של עבודה?"}
+scope: {overclaim: [בוודאות, בטוח, הוכחנו, הוכחה, ללא ספק, תמיד, לעולם]}
+hints:
+  - "באילו יחידות כתוב כל ערך על הלוחית? באילו יחידות מודד כל ערוץ שבחרתם?"
+  - "את היחס בין המדידה לערך הנקוב אפשר לכתוב באחוזים: המדידה חלקי הערך הנקוב, כפול 100."
+  - "אם גודל אחד קרוב לנקוב וגודל אחר רחוק ממנו, מה זה אומר על מצב העבודה של המנוע?"
+transfer:
+  question: "במנוע אחר, עם לוחית אחרת, איך תבדקו אם הוא עובד בתוך הערכים הנקובים שלו? מה תמדדו, ולאיזה ערך תשוו?"
+  concepts: [נקוב, לוחית, יחידות, יחס, אחוז, אחוזים, אותו, גודל, השוואה, מדידה]
+scaffolds:
+  G9: {window_hint: true, starters: true}
+  G10: {window_hint: first_exercise, starters: true}

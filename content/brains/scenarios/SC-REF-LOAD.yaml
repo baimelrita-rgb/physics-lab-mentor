@@ -1,0 +1,15 @@
+# Brain 3 · a simulation scenario. Teacher only. The load rises from L1 to L2 at 50 Hz once the group saved its
+# baseline (archetype A-REFERENCE): the torque rises, yet stays well below the torque on the nameplate.
+id: SC-REF-LOAD
+station: ST-MOT-VFD
+title: העומס עולה בתדר הנקוב
+seed: 3521
+duration_s: 180
+dt: 1.0
+initial: {frequency: 50, load: L1}
+events:
+  - id: EV-REF-LOAD-UP
+    when: {after: baseline_saved, delay_s: 3}
+    set: {load: L2}
+    log: דרגת העומס שונתה
+    visible_to: student

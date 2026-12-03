@@ -83,6 +83,11 @@ def station_schema() -> dict:
             "instruments": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "measures", "channels"],
                 "properties": {"name": _STR, "measures": _STR, "channels": _STRS, "noise": _NUM, "reveal": {"enum": ["gated", "open"]}}}},
             "faults": {"type": "object", "properties": {"allowed": {"type": "array", "items": _enum("fault")}}},
+            # reference documents (nameplate, datasheet): entries compared with a role (A-REFERENCE)
+            "references": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "entries"], "properties": {
+                "name": _STR, "entries": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["id", "name", "unit", "role"],
+                    "properties": {"id": _STR, "name": _STR, "unit": {"type": "string"}, "role": {"type": ["string", "null"]},
+                                   "param": _STR, "value": _NUM, "note": _STR}, "additionalProperties": False}}}}},
         },
     }
 
@@ -120,6 +125,18 @@ def archetype_schema() -> dict:
             "scaffolds": {"type": "object", "additionalProperties": {"type": "object"}},
             "generator": {"type": "object", "properties": {"title": _STR, "task": _STR, "conclusion": _STR}},
             "loops": {"type": "object"},
+            "scope": {"type": "object", "properties": {"overclaim": _STRS}},
+            # the shapes of a relation a group may predict (characterization), and the straight-line threshold
+            "shapes": {"type": "object", "required": ["names"], "properties": {
+                "linear_r2": _NUM, "names": {"type": "object", "additionalProperties": _STR}}},
+            # a measurement against a reference value: "near" is within this fraction (A-REFERENCE)
+            "reference": {"type": "object", "required": ["names"], "properties": {
+                "near": _NUM, "min_roles": {"type": "integer", "minimum": 1},
+                "names": {"type": "object", "required": ["below", "near", "above"], "additionalProperties": _STR}}},
+            # the directions a quantity may take between two runs (A-COMPARE-RUNS)
+            "directions": {"type": "object", "required": ["names"], "properties": {
+                "min_roles": {"type": "integer", "minimum": 1},
+                "names": {"type": "object", "required": ["up", "down", "same"], "additionalProperties": _STR}}},
         },
     }
 
@@ -140,6 +157,9 @@ def exercise_schema() -> dict:
             "texts": {"type": "object", "additionalProperties": {"type": "string"}},
             "key": {"type": "object"},
             "generated_by": {"type": "object"},
+            # runs after the first (A-COMPARE-RUNS): what the group is told, and what the station is set to
+            "runs": {"type": "object", "additionalProperties": {"type": "object", "required": ["label", "set"], "properties": {
+                "label": _STR, "text": {"type": "string"}, "set": {"type": "object", "minProperties": 1}}}},
         },
     }
 
@@ -269,8 +289,20 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                 out.append(f"exercise {xid}: action {kind} is not allowed by archetype {a['id']}")
             if kind in ("set_control", "step_series") and param and param not in st.get("controls", {}):
                 out.append(f"exercise {xid}: control {param} is not a control of station {st['id']}")
-            if kind == "reveal_source" and param and param not in st.get("instruments", {}):
-                out.append(f"exercise {xid}: instrument {param} is not an instrument of station {st['id']}")
+            if kind == "reveal_source" and param and param not in st.get("instruments", {}) and param not in st.get("references", {}):
+                out.append(f"exercise {xid}: {param} is neither an instrument nor a reference document of station {st['id']}")
+            if kind == "compare_runs" and param not in (ex.get("runs") or {}):
+                out.append(f"exercise {xid}: run {param} is not defined in the exercise's runs")
+        for rid, run in (ex.get("runs") or {}).items():
+            for k in (run.get("set") or {}):
+                if k not in st.get("controls", {}):
+                    out.append(f"exercise {xid}: run {rid} sets {k}, not a control of station {st['id']}")
+        for doc_id, doc in (st.get("references") or {}).items():
+            for e in doc.get("entries", []):
+                if e.get("role") and e["role"] not in st.get("roles", {}):
+                    out.append(f"station {st['id']}: reference {doc_id}.{e['id']} names unknown role {e['role']}")
+                if "value" not in e and e.get("param") not in ((st.get("model") or {}).get("params") or {}):
+                    out.append(f"station {st['id']}: reference {doc_id}.{e['id']} has no value and no model param {e.get('param')}")
         src = ex.get("source") or {}
         if src.get("kind") == "sim":
             sc = scenarios.get(src.get("scenario"))

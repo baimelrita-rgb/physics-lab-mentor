@@ -1052,6 +1052,7 @@ a.secondary.link-btn { color: var(--text); }
 .wb-card b { font-size: 20px; } .wb-card-name { font-size: 13px; color: var(--muted); } .wb-fresh { font-size: 12px; color: var(--ok); }
 .wb-card.q-stale .wb-fresh { color: var(--warn); } .wb-card.q-missing { border-color: var(--warn); } .wb-card.q-missing .wb-fresh { color: var(--warn); font-weight: 600; }
 .wb-main { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.wb-main > * { flex-shrink: 0; }   /* the column scrolls; graphs and tables keep their height */
 .wb-task { background: var(--primary-soft); border-radius: 10px; padding: 10px 14px; margin: 0; }
 .wb-graphs { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px 4px; }
 .wb-graphs.frozen { outline: 3px solid var(--primary); }
@@ -1145,3 +1146,24 @@ a.secondary.link-btn { color: var(--text); }
 /* a row at one moment (archetypes of a fault): the moment stepper under the graphs */
 .wb-moment { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wb-moment b { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+/* the X–Y view of a series (characterization) */
+.wb-xy { margin: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+.wb-xy figcaption { font-size: 0.95rem; margin-bottom: 4px; }
+.wb-xy svg { width: 100%; max-width: 640px; height: auto; display: block; }
+.wb-xy-grid { stroke: var(--border); stroke-width: 1; }
+.wb-xy-axis { stroke: var(--axis); stroke-width: 1.5; }
+.wb-xy-tick, .wb-xy-lab { fill: var(--muted); font-size: 12px; }
+.wb-xy-ptlab { fill: var(--text); font-size: 12px; font-weight: 600; }
+.wb-xy-pt { fill: var(--text); stroke: var(--panel); stroke-width: 2; }
+.wb-xy-pt.base { fill: var(--panel); stroke: var(--text); }
+.wb-xy-fit { stroke: var(--accent, var(--text)); stroke-width: 2; stroke-dasharray: 6 4; }
+.wb-xy-next { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.wb-shapes { display: flex; gap: 8px; flex-wrap: wrap; }
+.wb-shape { display: inline-flex; align-items: center; gap: 6px; }
+.wb-shape svg { width: 34px; height: 22px; }
+.wb-shape path { fill: none; stroke: currentColor; stroke-width: 2.5; }
+.wb-values { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.wb-values input { width: 5.5em; }
+.wb-dir-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--line, #e5e5e5); }
+.wb-dir-row:last-child { border-bottom: 0; }
+.wb-dir-name { min-width: 7em; font-weight: 600; }
