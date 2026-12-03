@@ -1,0 +1,378 @@
+"""The teacher's side of an inquiry flow (docs/22, teacher screens; docs/23, stage 8).
+
+    card(f)      one group on the live screen: phase, time in phase, what waits for the teacher
+    detail(f)    the drawer: the timeline in three streams, early marks and corrections, abilities as a rubric
+    act(f, ...)  what the teacher may do: message, stop and explain, resume, hint, answer a hand or a problem,
+                 approve a gate of the archetype, end with missing information, scaffolds, confirm abilities
+    csv_rows     the lesson's grades (by group, by student) for the gradebook
+
+Nothing here names a station, a channel or an exercise: phases, roles and gates come from the content.
+"""
+from __future__ import annotations
+
+from .. import abilities, brains
+from .session import FlowError, FlowSession
+
+STUCK_S = 300          # a group in one phase longer than this is flagged (the same five minutes as before)
+
+STREAM = {"student": "התלמידים", "mentor": "המנטור", "teacher": "המורה", "run": "העמדה"}
+
+
+WELLBEING = {
+    "hazard": ("סכנה בעמדה", "גשו לעמדה מיד."),
+    "distress": ("פנייה שהמורה צריך/ה לראות", "קראו את הפנייה ושוחחו עם הקבוצה בשקט."),
+    "offensive": ("שפה פוגענית", "שוחחו עם הקבוצה."),
+    "struggling": ("קבוצה מתקשה", "גשו לקבוצה או שלחו רמז."),
+}
+
+
+def _phase_title(f: FlowSession, key: str) -> str:
+    return f.phase_cfg(key).get("title", key)
+
+
+def phase_titles(exercise_id: str) -> list[str]:
+    """The active phases of an exercise, by title: the "steps" of an inquiry lesson on the teacher's screens."""
+    from .session import PHASES
+    from . import loader
+    ex = loader.exercise(exercise_id)
+    a = loader.archetype(ex["archetype"])
+    out = []
+    for p in PHASES:
+        cfg = {**(a["phases"].get(p) or {}), **((ex.get("phases") or {}).get(p) or {})}
+        if cfg.get("active"):
+            out.append(cfg.get("title", p))
+    return out
+
+
+def phase_entered_at(f: FlowSession) -> float:
+    return max((e["at"] for e in f.rec["log"] if e["type"] == "phase.entered"), default=f.created)
+
+
+def _gates(rule) -> list[str]:
+    """The teacher_ok gates a rule names (all/any/not trees of closed predicates)."""
+    if isinstance(rule, dict):
+        if "teacher_ok" in rule:
+            return [rule["teacher_ok"]]
+        return [g for v in rule.values() for g in _gates(v)]
+    if isinstance(rule, list):
+        return [g for v in rule for g in _gates(v)]
+    return []
+
+
+def pending_gates(f: FlowSession) -> list[str]:
+    if f.rec["ended"]:
+        return []
+    ok = f.rec.get("teacher_ok") or {}
+    return [g for g in _gates(f.phase_cfg(f.phase).get("advance_when")) if not ok.get(g)]
+
+
+def unmapped(f: FlowSession) -> list[str]:
+    """Explanations the deterministic mapping did not recognise: for the teacher to read (never graded)."""
+    last = f.rec["hypotheses"][-1]["items"] if f.rec["hypotheses"] else []
+    return [h["text"] for h in last if not h.get("code")]
+
+
+# ---------------------------------------------------------------- the timeline
+def _describe(f: FlowSession, e: dict) -> str | None:
+    t, g = e["type"], e.get
+    if t == "phase.entered":
+        return f"שלב חדש: {_phase_title(f, g('to'))}"
+    if t == "task.signals":
+        return "בחרו אותות: " + ", ".join(f.role_name(r) for r in g("signals") or []) + (f" · {g('reason')}" if g("reason") else "")
+    if t == "capture.saved":
+        when = f"שניות {g('t0'):.0f}–{g('t1'):.0f}" if g("t0") is not None else f"שנייה {g('t', 0):.0f}"
+        return f"נשמרה מדידה: {f.row_label(g('role'))} ({when})"
+    if t == "capture.refused":
+        return f"מדידה נדחתה: {f.row_label(g('role'))} (שניות {g('t0'):.0f}–{g('t1'):.0f}) · " + "; ".join(g("reasons") or [])
+    if t == "predict":
+        return f"תחזית: {g('text')}"
+    if t == "hypotheses.saved":
+        items = g("items") or []
+        lead = g("leading")
+        return "הסברים: " + " · ".join(("★ " if i == lead else "") + h["text"] for i, h in enumerate(items))
+    if t == "plan.refused":
+        return "הצעת בדיקה נדחתה: " + "; ".join(g("reasons") or [])
+    if t == "plan.saved":
+        ctl = f.station.get("controls") or {}
+        return "הצעת בדיקה: " + ", ".join(f"{(ctl.get(k) or {}).get('label', k)} ← {v}" for k, v in (g("changes") or {}).items()) \
+            if g("changes") else "הצעת בדיקה: המתנה ותצפית"
+    if t == "test.run":
+        return "הבדיקה רצה"
+    if t == "verdict":
+        return {"matches": "התחזית אומתה", "not_yet": "התחזית טרם אומתה", "invalid": "הבדיקה לא תקפה"}.get(g("verdict"), g("verdict"))
+    if t == "conclusion":
+        return f"מסקנה{'' if g('ok') else ' (חסרה)'}: {g('text')}"
+    if t == "transfer":
+        return f"שאלת העברה{'' if g('good') else ' (ניסיון נוסף)'}: {g('text')}"
+    if t == "loop":
+        return f"חזרו לשלב: {_phase_title(f, g('to', '')) if g('to') else ''}".strip()
+    if t == "hint":
+        return f"רמז {g('level', '')}: {g('text')}"
+    if t == "ask":
+        return f"שאלה למנטור: {g('text')}"
+    if t == "mentor.said":
+        return g("text") if g("trigger") not in (None, "None", "ask") else None      # phase prompts are in the phase line
+    if t == "hand":
+        return ("ביקשו את המורה" + (f": {g('reason')}" if g("reason") else "")) if g("raised") else "ביטלו את הבקשה למורה"
+    if t == "problem":
+        return {"danger": "דיווחו על סכנה בעמדה", "tablet": "דיווחו על תקלה בטאבלט"}.get(g("kind"), "דיווחו על בעיה בעמדה") + (f": {g('text')}" if g("text") else "")
+    if t == "wellbeing":
+        return f"פנייה שהמורה צריך/ה לראות: {g('text')}"
+    if t == "flow.done":
+        return "התרגיל הושלם"
+    if t == "flow.ended_open":
+        return f"סיום עם מידע חסר: {g('missing')}"
+    if t.startswith("teacher."):
+        return g("text") or TEACHER_WORDS.get(t, t)
+    return None
+
+
+TEACHER_WORDS = {"teacher.paused": "המורה עצר/ה להסבר", "teacher.resumed": "המורה המשיך/ה את הניסוי",
+                 "teacher.hand_done": "המורה טיפל/ה בבקשה", "teacher.problem_done": "המורה טיפל/ה בבעיה",
+                 "teacher.trigger": "המורה הפעיל/ה אירוע", "teacher.approved": "המורה אישר/ה",
+                 "teacher.ended_open": "המורה סיים/ה עם מידע חסר", "teacher.scaffolds": "המורה שינה/תה עזרים",
+                 "teacher.abilities": "המורה אישר/ה את היכולות", "teacher.locked": "הציון ננעל"}
+
+
+def _stream(e: dict) -> str:
+    if e["type"].startswith("teacher.") or e.get("by") == "teacher":
+        return "teacher"
+    if e.get("by") == "mentor" or e["type"] in ("hint", "mentor.said"):
+        return "mentor"
+    if e.get("by") == "system" or e["type"] in ("test.run", "verdict"):
+        return "run"
+    return "student"
+
+
+def timeline(f: FlowSession) -> list[dict]:
+    """The group's story in three streams (students, mentor, teacher; and the station's run). An early attempt
+    that was refused is marked "early" and the attempt that fixed it "correction", so the teacher sees both."""
+    out, open_refusals, hyp_n = [], {}, 0
+    for e in f.rec["log"]:
+        text = _describe(f, e)
+        if not text:
+            continue
+        mark = None
+        if e["type"] == "capture.refused":
+            mark = "early"
+            open_refusals[("capture", e.get("role"))] = True
+        elif e["type"] == "capture.saved" and open_refusals.pop(("capture", e.get("role")), None):
+            mark = "correction"
+        elif e["type"] == "plan.refused":
+            mark = "early"
+            open_refusals[("plan", None)] = True
+        elif e["type"] == "plan.saved" and open_refusals.pop(("plan", None), None):
+            mark = "correction"
+        elif e["type"] == "hypotheses.saved":
+            hyp_n += 1
+            mark = "correction" if hyp_n > 1 else None
+        elif e["type"] == "verdict" and e.get("verdict") != "matches":
+            mark = "early"
+        st = _stream(e)
+        out.append({"at_s": int(e["at"] - f.created), "t_run": e.get("t_run"), "type": e["type"], "stream": st,
+                    "stream_label": STREAM[st], "phase": _phase_title(f, e.get("phase") or f.phase), "text": text, "mark": mark})
+    return out
+
+
+# ---------------------------------------------------------------- abilities as a rubric
+def rubric(f: FlowSession) -> dict:
+    sug = abilities.suggest(f)
+    conf = f.rec.get("teacher_abilities") or {}
+    scores = conf.get("scores") or {}
+    items = [{**a, "confirmed": scores.get(a["id"]), "levels": abilities.texts().get(a["id"], {}).get("levels", [])} for a in sug]
+    final = [x["confirmed"] if x["confirmed"] is not None else x["score"] for x in items]
+    total = None if any(v is None for v in final) else sum(final)
+    return {"items": items, "out_of": 2 * len(items), "total": total, "confirmed": bool(scores),
+            "note": conf.get("note", ""), "locked": bool(conf.get("locked"))}
+
+
+# ---------------------------------------------------------------- views
+def card(f: FlowSession, index: int) -> dict:
+    phases = f.active_phases()
+    in_phase = int(f.clock() - phase_entered_at(f))
+    hand, problem = f.rec.get("hand"), f.rec.get("problem")
+    alerts = []
+    if problem and problem.get("kind") == "danger":
+        alerts.append({"kind": "hazard", "title": "סכנה בעמדה", "text": f"{f.label}: {problem.get('text') or 'דווחה סכנה'}",
+                       "suggest": "גשו לעמדה. הניסוי עצור עד שתסמנו שטיפלתם."})
+    elif problem:
+        alerts.append({"kind": "problem", "title": "בעיה בעמדה", "text": f"{f.label}: {problem.get('text') or 'דווחה בעיה'}",
+                       "suggest": "גשו לעמדה כשתתפנו."})
+    if hand and hand.get("raised"):
+        alerts.append({"kind": "hand", "title": "מבקשים את המורה", "text": f"{f.label}: {hand.get('reason') or 'בלי סיבה'}",
+                       "suggest": "גשו לקבוצה, ואז סמנו שטיפלתם."})
+    for e in f.rec["log"]:
+        if e["type"] == "wellbeing" and e["at"] > (f.rec.get("wellbeing_seen") or 0):
+            kind = e.get("kind") or "distress"
+            if kind == "hazard" and problem and problem.get("kind") == "danger":
+                continue                                   # the same report, already on the card
+            title, suggest = WELLBEING.get(kind, WELLBEING["distress"])
+            alerts.append({"kind": kind, "title": title, "text": f"{f.label}: {e.get('text', '')}", "suggest": suggest})
+    gates = pending_gates(f)
+    if gates:
+        alerts.append({"kind": "approve", "title": "ממתינים לאישור המורה", "text": f"{f.label}: {', '.join(gates)}",
+                       "suggest": "פתחו את יומן הקבוצה ואשרו."})
+    if not f.rec["ended"] and not f.rec.get("paused") and in_phase > STUCK_S:
+        alerts.append({"kind": "stuck", "title": "תקועים בשלב", "text": f"{f.label}: {in_phase // 60} דקות ב{_phase_title(f, f.phase)}",
+                       "suggest": "שלחו רמז או גשו לקבוצה."})
+    kinds = {a["kind"] for a in alerts}
+    urgency = -2 if kinds & {"hazard", "distress"} else 0 if kinds & {"hand", "approve", "offensive", "struggling"} \
+        else 1 if kinds & {"stuck", "problem"} else 2
+    last_hyp = f.rec["hypotheses"][-1] if f.rec["hypotheses"] else None
+    lead = last_hyp["items"][last_hyp["leading"]]["text"] if last_hyp and last_hyp.get("leading") is not None else None
+    hints = list(f.archetype.get("hints") or [])
+    n = f.hints_used()
+    r = rubric(f)
+    return {"kind": "flow", "id": f.id, "label": f.label, "members": f.members, "index": index,
+            "phase": f.phase, "phase_label": _phase_title(f, f.phase), "phase_n": phases.index(f.phase) + 1 if f.phase in phases else 0,
+            "phases_total": len(phases), "step": (phases.index(f.phase) if f.phase in phases else 0) + (1 if f.rec["ended"] else 0),
+            "state": "CLOSED" if f.rec["ended"] else "WORKING", "stage": _phase_title(f, f.phase), "seconds_in_state": in_phase,
+            "paused": bool(f.rec.get("paused")), "ended": f.rec["ended"], "finished": bool(f.rec["ended"]),
+            "hand_since": int(f.clock() - hand["at"]) if hand and hand.get("raised") else None, "problem": problem,
+            "hypothesis_label": lead, "unmapped": unmapped(f), "early_marks": len(f.rec["refused"]) +
+            sum(1 for e in f.rec["log"] if e["type"] == "plan.refused"),
+            "verdict": f.rec["verdicts"][-1]["verdict"] if f.rec["verdicts"] else None,
+            "hints_used": n, "quota": f.hint_quota, "hints_total": len(hints), "can_hint": not f.rec["ended"] and n < len(hints),
+            "next_hint": f._fill(hints[n]) if n < len(hints) else None, "gates": gates,
+            "mentor": (f.rec.get("mentor") or {}).get("text"), "alerts": alerts, "urgency": urgency,
+            "flag": alerts[0]["title"] if alerts else None, "simple": f.simple,
+            "abilities_total": r["total"], "abilities_out_of": r["out_of"], "confirmed": r["confirmed"], "locked": r["locked"],
+            "scaffolds": f.scaffolds()}
+
+
+def detail(f: FlowSession) -> dict:
+    """The drawer (teacher only: it has the key)."""
+    hyps = brains.knowledge()["hypotheses"]
+    key = f.ex.get("key") or {}
+    return {**card(f, 0), "exercise": f.exercise_id, "title": f.ex.get("title", ""), "now": round(f.engine.now(), 3),
+            "key": key, "key_label": (hyps.get(key.get("cause", "")) or {}).get("label", ""),
+            "timeline": timeline(f), "rubric": rubric(f), "abilities": abilities.suggest(f), "log": f.rec["log"],
+            "events": f.engine.events("teacher"), "teacher_events": f.engine.teacher_events(),
+            "hypotheses": f.rec["hypotheses"], "conclusion": f.rec.get("conclusion"), "transfer": f.rec.get("transfer"),
+            "open_missing": f.rec.get("open_missing"), "scaffold_keys": sorted({k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})})}
+
+
+# ---------------------------------------------------------------- what the teacher does
+def _teacher_says(f: FlowSession, text: str, label: str = "הודעה מהמורה"):
+    f.rec["mentor"] = {"text": text, "trigger": "teacher", "move": "teacher", "label": label,
+                       "why": "המורה כתב/ה לכם את ההודעה הזו.", "source": "teacher", "source_label": "המורה"}
+
+
+def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
+    text = " ".join(str(data.get("text", "")).split())[:300]
+    log = lambda t, **kw: f._log(t, by="teacher", origin="teacher", teacher=by, **kw)   # noqa: E731
+    if name == "message":
+        if not text:
+            raise FlowError(["כתבו הודעה"])
+        _teacher_says(f, text)
+        log("teacher.message", text=f"הודעת מורה: {text}")
+        if data.get("hold"):
+            act(f, "pause", {}, by)
+    elif name == "pause":                     # "stop and explain": the run holds, the tablet says why
+        f.rec["paused"] = True
+        f.sync_clock()
+        if not text and not (f.rec.get("mentor") or {}).get("trigger") == "teacher":
+            _teacher_says(f, "המורה עצר/ה את הניסוי. הסבירו למורה מה עשיתם ולמה.", "עצרו והסבירו")
+        log("teacher.paused")
+    elif name == "resume":
+        f.rec["paused"] = False
+        f.sync_clock()
+        f._say(None)
+        log("teacher.resumed")
+    elif name == "hint":                      # the teacher's hint counts against the quota but skips the gap
+        hints = list(f.archetype.get("hints") or [])
+        n = f.hints_used()
+        if not text and n >= len(hints):
+            raise FlowError(["הקבוצה קיבלה את כל הרמזים. אפשר לכתוב רמז משלכם"])
+        body = text or f._fill(hints[n])
+        f._log("hint", by="teacher", origin="teacher", level=n + 1, text=body)
+        _teacher_says(f, body, "רמז מהמורה")
+    elif name == "hand_done":
+        f.rec["hand"] = None
+        log("teacher.hand_done")
+    elif name == "problem_done":
+        f.rec["problem"] = None
+        f.rec["wellbeing_seen"] = f.clock()        # the teacher was at the station: what was written there is read
+        f.sync_clock()
+        log("teacher.problem_done")
+    elif name == "concern_done":
+        f.rec["wellbeing_seen"] = f.clock()
+        log("teacher.concern_done", text="המורה קרא/ה את הפנייה")
+    elif name == "approve":
+        gate = str(data.get("gate", ""))
+        if gate not in pending_gates(f):
+            raise FlowError(["אין אישור שממתין בשלב הזה"])
+        f.rec.setdefault("teacher_ok", {})[gate] = True
+        log("teacher.approved", text=f"המורה אישר/ה: {gate}", gate=gate)
+        f._advance()
+    elif name == "end_open":                  # the teacher closes the exercise with what is missing (document 3)
+        if f.rec["ended"]:
+            raise FlowError(["התרגיל כבר הסתיים"])
+        if not text:
+            raise FlowError(["כתבו מה חסר כדי להכריע"])
+        f.rec["ended"], f.rec["open_missing"] = "open", text
+        f.sync_clock()
+        log("teacher.ended_open", text=f"המורה סיים/ה עם מידע חסר: {text}")
+    elif name == "scaffolds":
+        allowed = {k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})}
+        f.scaffold_override = {k: bool(v) for k, v in (data.get("scaffolds") or {}).items() if k in allowed}
+        log("teacher.scaffolds")
+    elif name == "abilities":
+        if (f.rec.get("teacher_abilities") or {}).get("locked"):
+            raise FlowError(["הציון נעול"])
+        ids = [a["id"] for a in abilities.suggest(f)]
+        scores = data.get("scores") or {}
+        if set(scores) != set(ids) or any(v not in (0, 1, 2) for v in scores.values()):
+            raise FlowError(["צריך ציון 0, 1 או 2 לכל יכולת"])
+        f.rec["teacher_abilities"] = {"scores": {k: int(scores[k]) for k in ids}, "note": text, "locked": False, "at": f.clock()}
+        log("teacher.abilities", text=f"המורה אישר/ה את היכולות ({sum(scores.values())} מתוך {2 * len(ids)})")
+    elif name == "confirm_suggested":         # take the suggestion as it is, when it is complete
+        sug = abilities.suggest(f)
+        if any(a["score"] is None for a in sug):
+            raise FlowError(["עוד לא ניתן לשפוט את כל היכולות"])
+        act(f, "abilities", {"scores": {a["id"]: a["score"] for a in sug}, "text": text}, by)
+    elif name == "lock":
+        ta = f.rec.get("teacher_abilities")
+        if not ta:
+            raise FlowError(["אשרו את היכולות לפני הנעילה"])
+        ta["locked"] = bool(data.get("locked", True))
+        log("teacher.locked", text="הציון ננעל" if ta["locked"] else "הנעילה בוטלה")
+    else:
+        raise FlowError([f"פעולת מורה לא מוכרת: {name}"])
+
+
+# ---------------------------------------------------------------- the gradebook
+def csv_rows(flows: list[FlowSession], by: str, names: dict[str, str], lesson, active: set | None = None) -> list[list]:
+    """Rows of the lesson's CSV for inquiry exercises: abilities instead of the old rubric (same 0–2 scale)."""
+    if not flows:
+        return []
+    titles = [a["title"] for a in abilities.suggest(flows[0])]
+    out_of = 2 * len(titles)
+    end = {"done": "הושלם", "open": "הסתיים עם מידע חסר", None: "לא הסתיים"}
+    if by == "student":
+        rows = [["שם", "כיתה", "תאריך", "קבוצה", *[f"{t} (מתוך 2)" for t in titles], f"ציון (מתוך {out_of})",
+                 "הערת מורה", "ציון אושר", "סיום"]]
+        present = set()
+        for f in flows:
+            r = rubric(f)
+            vals = [x["confirmed"] if x["confirmed"] is not None else x["score"] for x in r["items"]]
+            for m in f.members or [None]:
+                present.add(m)
+                rows.append([names.get(m, "") if m else "(ללא שמות)", lesson.class_name, lesson.date, f.label,
+                             *["" if v is None else v for v in vals], "" if r["total"] is None else r["total"], r["note"],
+                             "כן" if r["confirmed"] else "לא", end.get(f.rec["ended"], "")])
+        for sid, nm in sorted(names.items(), key=lambda x: x[1]):
+            if sid not in present and (active is None or sid in active):
+                rows.append([nm, lesson.class_name, lesson.date, "לא נכח/ה", *[""] * len(titles), "", "", "", ""])
+        return rows
+    rows = [["קבוצה", "תרגיל", "שלב אחרון", "סיום", "רמזים", "מדידות", "ניסיונות שנדחו", "הסבר מוביל",
+             *[f"{t} (מוצע)" for t in titles], *[f"{t} (מאושר)" for t in titles], f"סה״כ (מתוך {out_of})",
+             "ציון אושר", "הערת מורה", "מידע חסר"]]
+    for f in flows:
+        r, c = rubric(f), card(f, 0)
+        rows.append([f.label, f.ex.get("title", ""), c["phase_label"], end.get(f.rec["ended"], ""), c["hints_used"],
+                     len(f.rec["windows"]) + len(f.rec["snapshots"]), c["early_marks"], c["hypothesis_label"] or "",
+                     *["" if x["score"] is None else x["score"] for x in r["items"]],
+                     *["" if x["confirmed"] is None else x["confirmed"] for x in r["items"]],
+                     "" if r["total"] is None else r["total"], "כן" if r["confirmed"] else "לא", r["note"], f.rec.get("open_missing") or ""])
+    return rows

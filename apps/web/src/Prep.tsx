@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { countF, countM } from "./texts";
-import { ApiError, teacherApi, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level } from "./api";
+import { InquiryPreviewView, InquirySettings } from "./PrepInquiry";
+import { ApiError, teacherApi, type InquiryPreview, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level } from "./api";
 import { TeacherHeader } from "./Teacher";
 import { EnvelopeCheck, ExerciseFlow, Scenario, StationSetup } from "./PrepVisual";
 
@@ -11,7 +12,7 @@ export function LessonPrep() {
   const [step, setStep] = useState(0);
   const [stations, setStations] = useState<PrepStation[]>([]);
   const [exercises, setExercises] = useState<TeacherExercise[]>([]);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | InquiryPreview | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
@@ -40,6 +41,7 @@ export function LessonPrep() {
     if (s.exercise_id) teacherApi.preview(s.exercise_id).then(setPreview);
   }, [s.exercise_id]);
 
+  const inq = preview?.kind === "inquiry" ? preview : null;       // docs/23, stage 8: an inquiry exercise
   const canNext = [
     s.stations >= 1,
     !!s.exercise_id,
@@ -126,6 +128,7 @@ export function LessonPrep() {
                   onClick={() => set({ exercise_id: e.id })} aria-pressed={s.exercise_id === e.id}>
                   <span className="ex-main"><b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
                     {e.meta_minutes ? <span className="muted sm">כ־{e.meta_minutes} דקות · {e.meta_grades}{e.meta_prior ? ` · ידע קודם: ${e.meta_prior}` : ""}</span> : null}
+                    {e.kind === "inquiry" && <span className="muted sm">ניסוי חקר · {e.station_title} · {e.source === "sim" ? "סימולציה" : e.source === "recording" ? "הקלטה" : "עמדה חיה"}{e.generated ? " · נוצר במחולל" : ""}</span>}
                     {e.goal && <span className="muted sm">מטרה: {e.goal}</span>}
                     {s.level && e.levels_ok && !e.levels_ok.includes(s.level) && <span className="note warn sm">חלק מהרקע של התרגיל הזה לא נלמד עדיין ברמה שבחרתם. הכרטיסים יוצגו, אבל כדאי להקדיש להם זמן.</span>}</span>
                   <span className={`chip ${e.status === "approved" ? "okc" : "draft"}`}>
@@ -136,7 +139,36 @@ export function LessonPrep() {
           </section>
         )}
 
-        {step === 2 && preview && (
+        {step === 2 && inq && (
+          <section className="panel t-section">
+            <div className="pv-head">
+              <div><div className="t-h">{inq.title}</div><div className="muted">{inq.subtitle}</div></div>
+              <span className={`chip ${inq.status === "approved" ? "okc" : "draft"}`}>{inq.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}</span>
+              <label className="pv-keytoggle"><input type="checkbox" checked={showKey} onChange={(e) => setShowKey(e.target.checked)} /> הצגת המפתח (למורה בלבד)</label>
+            </div>
+            <InquiryPreviewView p={inq} showKey={showKey} />
+          </section>
+        )}
+        {step === 3 && inq && (
+          <>
+            <InquirySettings p={inq} s={s} set={set} />
+            <section className="panel t-section">
+              <label className="prep-check">
+                <input type="checkbox" checked={s.setup_ack} onChange={(e) => set({ setup_ack: e.target.checked })} />
+                עברתי על ההגדרה והבטיחות
+              </label>
+              <label className="prep-check">
+                <input type="checkbox" checked={s.safety_briefing !== false} onChange={(e) => set({ safety_briefing: e.target.checked })} />
+                הקבוצות יאשרו תדריך בטיחות קצר בטאבלט לפני שמתחילים
+              </label>
+              <label className="prep-check">
+                <input type="checkbox" checked={!!s.simple_view} onChange={(e) => set({ simple_view: e.target.checked })} />
+                תצוגה פשוטה לכל הקבוצות: אותיות גדולות יותר, ניסוח קצר וברור
+              </label>
+            </section>
+          </>
+        )}
+        {step === 2 && preview && preview.kind !== "inquiry" && (
           <section className="panel t-section">
             <div className="pv-head">
               <div>
@@ -152,7 +184,7 @@ export function LessonPrep() {
           </section>
         )}
 
-        {step === 3 && preview && (
+        {step === 3 && preview && preview.kind !== "inquiry" && (
           <>
             <section className="panel t-section print-sheet">
               <div className="print-only print-head">דף הגדרה לעמדה · תרגיל {preview.number} · {s.date}{s.class_name ? ` · כיתה ${s.class_name}` : ""} · {s.stations} עמדות</div>

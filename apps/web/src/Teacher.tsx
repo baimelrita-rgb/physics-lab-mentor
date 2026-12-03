@@ -5,6 +5,8 @@ import qrcode from "qrcode-generator";
 import { HomeLink } from "./HomeLink";
 import { GroupAssist } from "./AssistPanel";
 import { exerciseName, mentorHelp, mentorLabel, countF } from "./texts";
+import { FlowAbilitiesTable, FlowCard, FlowDrawer } from "./FlowTeacher";
+import type { FlowCard as FlowCardT } from "./api";
 
 const FLAG_STYLE: Record<string, [string, string]> = {
   "סכנה בעמדה": ["#A12B2B", "#fff"], "פנייה רגישה": ["#A12B2B", "#fff"],
@@ -253,6 +255,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
   useEffect(() => { refresh(); const h = setInterval(refresh, 1000); return () => clearInterval(h); }, [refresh]);
   if (!live) return <div className="loading">טוען…</div>;
   const L = live.lesson;
+  const inquiry = L.kind === "inquiry";             // docs/23, stage 8: an inquiry lesson's groups are flows
+  const isFlow = (id: string) => live.cards.find((c) => c.id === id)?.kind === "flow";
   const joinUrl = `${location.origin}/join?code=${L.code}`;
   const hands = live.cards.filter((c) => c.hand_since !== null).sort((a, b) => (b.hand_since ?? 0) - (a.hand_since ?? 0));
   if (projector) return <Projector live={live} joinUrl={joinUrl} onClose={() => setProjector(false)}
@@ -298,10 +302,10 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               <div className="muted sm">קוד שיעור</div>
               <div className="t-code-n" dir="ltr">{L.code}</div>
             </div>
-            <div className="muted sm">עצירה בשנייה {L.stop_s} · {mmss(L.elapsed)} מתחילת השיעור · הצטרפות: <span dir="ltr">{joinUrl}</span></div>
+            <div className="muted sm">{inquiry ? "ניסוי חקר" : `עצירה בשנייה ${L.stop_s}`} · {mmss(L.elapsed)} מתחילת השיעור · הצטרפות: <span dir="ltr">{joinUrl}</span></div>
           </> : <div className="muted sm">השיעור הסתיים אחרי {mmss(L.elapsed)}. הקוד כבר לא פעיל.</div>}
           <div className="t-actions">
-            {!L.closed && (
+            {!L.closed && !inquiry && (
               <label className="t-pace">
                 <span className="muted sm">עצירה לדיון</span>
                 <select value={live.pace_limit} onChange={async (e) => setLive(await teacherApi.pace(lessonId, Number(e.target.value)))}>
@@ -391,7 +395,9 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
               </div>
             )}
             <div className="t-cards">
-              {live.cards.map((c) => <StationCard key={c.id} c={c} closed={L.closed} onOpen={() => setOpen(c.id)} refresh={refresh} />)}
+              {live.cards.map((c) => c.kind === "flow"
+                ? <FlowCard key={c.id} c={c as unknown as FlowCardT} closed={L.closed} onOpen={() => setOpen(c.id)} refresh={refresh} />
+                : <StationCard key={c.id} c={c} closed={L.closed} onOpen={() => setOpen(c.id)} refresh={refresh} />)}
             </div>
           </section>
           <aside className="panel t-alerts" aria-label="התראות">
@@ -413,8 +419,14 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
         <div className="t-row">
           <section className="panel t-section grow" aria-label="מחוון כיתתי">
             <div className="t-card-top">
-              <div className="t-h">מחוון כיתתי · {exerciseName(L.exercise_id)} <span className="muted sm">(ציון מוצע, לאישור המורה)</span></div>
-              {live.cards.some((c) => !c.confirmed) && (
+              <div className="t-h">{inquiry ? "יכולות" : "מחוון כיתתי"} · {exerciseName(L.exercise_id)} <span className="muted sm">(ציון מוצע, לאישור המורה)</span></div>
+              {inquiry && !sub && live.cards.some((c) => !c.confirmed && c.finished) && (
+                <button className="secondary auto" onClick={async () => {
+                  for (const c of live.cards) if (!c.confirmed && c.finished) await teacherApi.flowAct(c.id, "confirm_suggested").catch(() => {});
+                  refresh();
+                }}>אשרו את ההצעות של הקבוצות שסיימו</button>
+              )}
+              {!inquiry && live.cards.some((c) => !c.confirmed) && (
                 <button className="secondary auto" onClick={async () => { const r = await teacherApi.confirmAll(lessonId); setLive(r); setReview(r.confirm_result ?? null); }}>
                   אשרו את כל ההצעות המלאות
                 </button>
@@ -426,10 +438,12 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 {review.review.length > 0 && <> לבדיקה ידנית: {review.review.map((x) => `${x.label} (${x.reason})`).join(" · ")}</>}
               </div>
             )}
-            <RubricTable live={live} />
-            <details className="sm"><summary className="muted">מה קובע 0, 1 ו־2 בכל היבט</summary>
-              <ul className="t-help">{live.rubric_aspects.map((a) => <li key={a}><b>{a}:</b> {live.rubric_help?.[a]}</li>)}</ul>
-            </details>
+            {inquiry ? <FlowAbilitiesTable live={live} onOpen={setOpen} /> : <>
+              <RubricTable live={live} />
+              <details className="sm"><summary className="muted">מה קובע 0, 1 ו־2 בכל היבט</summary>
+                <ul className="t-help">{live.rubric_aspects.map((a) => <li key={a}><b>{a}:</b> {live.rubric_help?.[a]}</li>)}</ul>
+              </details>
+            </>}
           </section>
           <section className="panel t-section side" aria-label="תפיסות שגויות">
             <div className="t-h">תפיסות שגויות בשיעור</div>
@@ -446,7 +460,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
           </section>
         </div>
       </div>
-      {open && <DetailDrawer sid={open} onClose={() => setOpen(null)} refresh={refresh}
+      {open && isFlow(open) && <FlowDrawer fid={open} onClose={() => setOpen(null)} refresh={refresh} sub={sub} />}
+      {open && !isFlow(open) && <DetailDrawer sid={open} onClose={() => setOpen(null)} refresh={refresh}
         onSnapshot={L.closed ? undefined : async (text, attempt) => setLive(await teacherApi.addSnapshot(lessonId, open, text, attempt))} />}
     </div>
   );
@@ -471,7 +486,8 @@ function LessonSummary({ live }: { live: Live }) {
   const confirmed = live.cards.filter((c) => c.confirmed).length;
   // Round 2, 6.1: the average counts only the groups that finished (an unfinished group is not a 0).
   const fin = live.cards.filter((c) => c.state === "CLOSED");
-  const avg = fin.length ? fin.reduce((a, c) => a + c.total, 0) / fin.length : 0;
+  const score = (c: Card) => (c.kind === "flow" ? (c as unknown as FlowCardT).abilities_total ?? 0 : c.total);
+  const avg = fin.length ? fin.reduce((a, c) => a + score(c), 0) / fin.length : 0;
   const top = [...live.misconceptions].sort((a, b) => b.count - a.count).filter((m) => m.count > 0).slice(0, 3);
   return (
     <section className="panel t-section t-summary" aria-label="סיכום שיעור">

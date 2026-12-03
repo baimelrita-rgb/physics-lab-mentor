@@ -1,0 +1,183 @@
+// The teacher and an inquiry group (docs/22, teacher screens; docs/23, stage 8): the live card, the drawer with
+// the timeline (three streams, early marks and corrections), the teacher's actions, and abilities as a rubric.
+// Everything comes from the flow's teacher view; nothing here names a station, a channel or an exercise.
+import { useEffect, useState } from "react";
+import { ApiError, teacherApi, type FlowCard as FlowCardT, type FlowDetail, type Live } from "./api";
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const VERDICT: Record<string, string> = { matches: "התחזית אומתה", not_yet: "התחזית טרם אומתה", invalid: "בדיקה לא תקפה" };
+const SCAFFOLD: Record<string, string> = {
+  window_hint: "הצעת חלון יציב", hypothesis_bank: "בנק רעיונות להסברים", starters: "פתיחי משפט", prefill_range: "טווח קבלה ממולא",
+};
+export const scaffoldName = (k: string) => SCAFFOLD[k] ?? k;
+const MARK: Record<string, string> = { early: "ניסיון מוקדם", correction: "תיקון" };
+
+function useAct(onDone: () => void) {
+  const [err, setErr] = useState<string | null>(null);
+  const run = async (p: Promise<unknown>) => {
+    try { await p; setErr(null); onDone(); return true; } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); return false; }
+  };
+  return { err, run };
+}
+
+/** One inquiry group on the live screen. The buttons stay in place; what waits for the teacher is written out. */
+export function FlowCard({ c, closed, onOpen, refresh }: { c: FlowCardT; closed?: boolean; onOpen: () => void; refresh: () => void }) {
+  const [mode, setMode] = useState<"hint" | "message" | null>(null);
+  const [own, setOwn] = useState("");
+  const { err, run } = useAct(refresh);
+  const border = c.urgency <= -2 ? "#A12B2B" : c.urgency === -1 || c.urgency === 0 ? "#1E4FA8" : c.urgency === 1 ? "#E39A4E" : "#D8DEE5";
+  const live = !closed && !c.finished;
+  return (
+    <article className="t-card" style={{ borderColor: border, borderWidth: c.urgency < 2 ? 2 : 1 }} aria-label={`קבוצה ${c.label}`}>
+      <div className="t-card-top"><b>{c.label}</b>
+        <span className="muted sm">{c.paused ? "עצורה בידי המורה" : c.ended === "done" ? "הושלם" : c.ended === "open" ? "הסתיים עם מידע חסר" : `שלב ${c.phase_n} מתוך ${c.phases_total} · ${c.phase_label}`}</span></div>
+      {!!c.member_names?.length && <div className="t-members sm">{c.member_names.join(" · ")}</div>}
+      <div className="t-flow-dots" aria-hidden="true">{Array.from({ length: c.phases_total }, (_, i) => (
+        <i key={i} className={i < c.phase_n - 1 || c.finished ? "done" : i === c.phase_n - 1 ? "now" : ""} />))}</div>
+      <div className="t-card-stage"><span className="t-stage">{c.phase_label}</span>{live && <span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span>}</div>
+      <div className="sm">הסבר מוביל: <b>{c.hypothesis_label ?? "—"}</b>{c.verdict && <> · {VERDICT[c.verdict]}</>}</div>
+      <div className="t-card-top sm muted">
+        <span>רמזים: {c.hints_used} מתוך {c.quota}{c.early_marks > 0 && <> · <span className="t-info-tag" title="מדידות או הצעות בדיקה שנדחו ותוקנו אחר כך">ניסיונות מוקדמים {c.early_marks}</span></>}</span>
+        {c.flag && <span className="t-flag t-flag-flow">{c.flag}</span>}
+      </div>
+      {c.unmapped.length > 0 && <div className="sm t-unmapped" title="הסברים שהמערכת לא זיהתה. הם לא נספרים בציון, ושווה לקרוא אותם">
+        🔎 הסבר שלא זוהה: ״{c.unmapped[0]}״{c.unmapped.length > 1 ? ` ועוד ${c.unmapped.length - 1}` : ""}</div>}
+      {c.gates.length > 0 && live && (
+        <div className="t-gate">{c.gates.map((g) => (
+          <button key={g} className="primary" onClick={() => run(teacherApi.flowAct(c.id, "approve", { gate: g }))}>אישור: {g}</button>))}</div>
+      )}
+      <div className="t-card-actions">
+        <button onClick={onOpen}>פתח יומן</button>
+        {live && c.can_hint && <button onClick={() => setMode(mode === "hint" ? null : "hint")} aria-expanded={mode === "hint"}>שליחת רמז</button>}
+        {live && <button onClick={() => setMode(mode === "message" ? null : "message")} aria-expanded={mode === "message"}>הודעה</button>}
+        {live && (c.paused
+          ? <button className="primary" onClick={() => run(teacherApi.flowAct(c.id, "resume"))}>המשך</button>
+          : <button onClick={() => run(teacherApi.flowAct(c.id, "pause"))} title="הריצה נעצרת והטאבלט מבקש מהקבוצה להסביר למורה">עצרו והסבירו</button>)}
+      </div>
+      {mode && (
+        <div className="t-hint-panel">
+          {mode === "hint" && (c.next_hint
+            ? <div className="sm"><span className="muted">רמז {c.hints_used + 1} מתוך {c.hints_total}:</span> {c.next_hint}</div>
+            : <div className="sm muted">הקבוצה קיבלה את כל הרמזים. אפשר לכתוב רמז משלכם.</div>)}
+          <textarea rows={2} maxLength={300} value={own} onChange={(e) => setOwn(e.target.value)}
+                    placeholder={mode === "hint" ? "או כתבו רמז במילים שלכם (לא חובה)" : "הודעה לקבוצה. היא מופיעה בטאבלט ולא נספרת כרמז."} />
+          <div className="t-hint-actions">
+            <button className="primary" disabled={!own.trim() && !(mode === "hint" && c.next_hint)}
+                    onClick={async () => { if (await run(teacherApi.flowAct(c.id, mode, { text: own.trim() }))) { setOwn(""); setMode(null); } }}>
+              שליחה: {c.label}</button>
+            <button onClick={() => { setMode(null); setOwn(""); }}>ביטול</button>
+          </div>
+        </div>
+      )}
+      {err && <div className="note warn sm">{err}</div>}
+    </article>
+  );
+}
+
+/** The class rubric of an inquiry lesson: the archetype's abilities, 0–2 each, suggested from the records. */
+export function FlowAbilitiesTable({ live, onOpen }: { live: Live; onOpen: (id: string) => void }) {
+  const flows = live.cards.filter((c) => c.kind === "flow") as unknown as FlowCardT[];
+  if (!flows.length) return <div className="muted">עדיין אין קבוצות.</div>;
+  return (
+    <table className="t-rubric">
+      <thead><tr><th>קבוצה</th><th>שלב</th><th>ציון יכולות</th><th /></tr></thead>
+      <tbody>{flows.map((c) => (
+        <tr key={c.id}>
+          <td className="b">{c.label}</td>
+          <td>{c.ended === "done" ? "הושלם" : c.ended === "open" ? "מידע חסר" : c.phase_label}</td>
+          <td className="b">{c.abilities_total == null ? "—" : `${c.abilities_total}/${c.abilities_out_of}`}{c.confirmed ? " ✓" : " · הצעה"}{c.locked ? " 🔒" : ""}</td>
+          <td><button className="t-cell" onClick={() => onOpen(c.id)}>פירוט ואישור</button></td>
+        </tr>))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The drawer: what waits, the actions, the abilities as a rubric, and the timeline in three streams. */
+export function FlowDrawer({ fid, onClose, refresh, sub }: { fid: string; onClose: () => void; refresh: () => void; sub?: boolean }) {
+  const [d, setD] = useState<FlowDetail | null>(null);
+  const [stream, setStream] = useState<string>("all");
+  const [missing, setMissing] = useState("");
+  const [scores, setScores] = useState<Record<string, number> | null>(null);
+  const [note, setNote] = useState("");
+  const load = () => teacherApi.flow(fid).then(setD).catch(() => {});
+  useEffect(() => { load(); const h = setInterval(load, 1500); return () => clearInterval(h); }, [fid]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const { err, run } = useAct(() => { load(); refresh(); });
+  if (!d) return null;
+  const r = d.rubric;
+  const cur = scores ?? Object.fromEntries(r.items.map((a) => [a.id, a.confirmed ?? a.score ?? 0]));
+  const live = !d.finished;
+  const tl = d.timeline.filter((x) => stream === "all" || x.stream === stream || (stream === "marks" && x.mark));
+  return (
+    <div className="t-drawer-bg" onClick={onClose}>
+      <aside className="t-drawer" onClick={(e) => e.stopPropagation()} aria-label={`יומן ${d.label}`}>
+        <div className="t-card-top"><div className="t-h">{d.label} · {d.phase_label}</div><button className="x big" onClick={onClose} aria-label="סגור">×</button></div>
+        <div className="muted sm">{d.title} · שנייה {Math.floor(d.now)} בהרצה{d.paused ? " · עצורה בידי המורה" : ""}</div>
+        <details className="box t-key"><summary className="muted sm">התשובה המצופה (למורה בלבד) · לחצו להצגה</summary>
+          <div>{d.key_label}{d.key.conclusion && d.key.conclusion !== "-" ? `. ${d.key.conclusion}` : ""}</div></details>
+
+        {live && <>
+          <div className="t-h sm2">פעולות</div>
+          <div className="t-card-actions">
+            {d.paused ? <button className="primary" onClick={() => run(teacherApi.flowAct(fid, "resume"))}>המשך את הניסוי</button>
+              : <button onClick={() => run(teacherApi.flowAct(fid, "pause"))}>עצרו והסבירו</button>}
+            {d.gates.map((g) => <button key={g} className="primary" onClick={() => run(teacherApi.flowAct(fid, "approve", { gate: g }))}>אישור: {g}</button>)}
+            {d.teacher_events.map((e) => <button key={e.id} onClick={() => run(teacherApi.flowTrigger(fid, e.id))} title="אירוע שהמורה מפעיל/ה בעמדה">הפעלה: {e.log || e.id}</button>)}
+          </div>
+          {d.scaffold_keys.length > 0 && (
+            <fieldset className="t-scaf"><legend className="sm">עזרים לקבוצה (לפי הרמה, ואפשר לשנות)</legend>
+              {d.scaffold_keys.map((k) => (
+                <label key={k} className="sm"><input type="checkbox" checked={!!d.scaffolds[k]}
+                  onChange={(e) => run(teacherApi.flowAct(fid, "scaffolds", { scaffolds: { ...d.scaffolds, [k]: e.target.checked } }))} /> {scaffoldName(k)}</label>))}
+            </fieldset>
+          )}
+          <details className="sm"><summary>לסיים את התרגיל עם מידע חסר</summary>
+            <div className="s2-pair">
+              <input className="wb-ask-in" value={missing} maxLength={300} onChange={(e) => setMissing(e.target.value)} placeholder="מה חסר כדי להכריע?" aria-label="מה חסר" />
+              <button disabled={!missing.trim()} onClick={() => run(teacherApi.flowAct(fid, "end_open", { text: missing }))}>סיום</button>
+            </div>
+          </details>
+        </>}
+        {d.open_missing && <div className="note sm">הסתיים עם מידע חסר: {d.open_missing}</div>}
+        {d.unmapped.length > 0 && <div className="note sm">🔎 הסברים שלא זוהו (לא נספרים בציון): {d.unmapped.map((u) => `״${u}״`).join(" · ")}</div>}
+
+        <div className="t-h sm2">יכולות · {r.total == null ? "—" : `${Object.values(cur).reduce((a, b) => a + b, 0)}/${r.out_of}`}{r.confirmed ? " · אושר ✓" : " · הצעה לאישורך"}{r.locked ? " 🔒" : ""}</div>
+        <table className="t-abil">
+          <tbody>{r.items.map((a) => (
+            <tr key={a.id}>
+              <th scope="row">{a.title}<div className="muted sm">{a.why}</div></th>
+              <td>{[0, 1, 2].map((v) => (
+                <button key={v} className={`t-sc ${cur[a.id] === v ? "sel" : ""}`} disabled={sub || r.locked} title={a.levels[v] || ""}
+                        aria-pressed={cur[a.id] === v} aria-label={`${a.title}: ${v}. ${a.levels[v] || ""}`}
+                        onClick={() => setScores({ ...cur, [a.id]: v })}>{v}</button>))}
+                {a.score != null && a.score !== cur[a.id] && <div className="muted sm">הוצע: {a.score}</div>}</td>
+            </tr>))}
+          </tbody>
+        </table>
+        {!sub && !r.locked && <>
+          <textarea className="t-note" rows={2} maxLength={300} value={note || r.note} onChange={(e) => setNote(e.target.value)} placeholder="הערה לקבוצה (לא חובה)" aria-label="הערת מורה" />
+          <div className="t-hint-actions">
+            <button className="primary" onClick={async () => { if (await run(teacherApi.flowAct(fid, "abilities", { scores: cur, text: note || r.note }))) setScores(null); }}>אישור הציון</button>
+            {r.confirmed && <button className="secondary auto" onClick={() => run(teacherApi.flowAct(fid, "lock", { locked: true }))}>נעילת הציון</button>}
+          </div>
+        </>}
+        {!sub && r.locked && <button className="secondary auto" onClick={() => run(teacherApi.flowAct(fid, "lock", { locked: false }))}>ביטול הנעילה</button>}
+        {sub && <div className="note sm">ציונים והערכה נשארים למורה הקבוע/ה.</div>}
+        {err && <div className="note warn sm" role="alert">{err}</div>}
+
+        <div className="t-h sm2">ציר זמן</div>
+        <div className="t-streams" role="group" aria-label="סינון ציר הזמן">
+          {[["all", "הכול"], ["student", "התלמידים"], ["mentor", "המנטור"], ["teacher", "המורה"], ["run", "העמדה"], ["marks", "ניסיונות ותיקונים"]].map(([k, l]) => (
+            <button key={k} className={`t-sc ${stream === k ? "sel" : ""}`} aria-pressed={stream === k} onClick={() => setStream(k)}>{l}</button>))}
+        </div>
+        <ol className="t-tl">{tl.map((x, i) => (
+          <li key={i} className={`s-${x.stream} ${x.mark ? `m-${x.mark}` : ""}`}>
+            <span className="t-tl-t" dir="ltr">{mmss(x.at_s)}</span>
+            <span className="t-tl-who">{x.stream_label}</span>
+            <span>{x.mark && <b className="t-tl-mark">{MARK[x.mark]} · </b>}{x.text}</span>
+          </li>))}
+        </ol>
+      </aside>
+    </div>
+  );
+}

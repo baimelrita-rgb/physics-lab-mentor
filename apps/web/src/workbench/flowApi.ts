@@ -32,6 +32,7 @@ export type FlowView = {
   mentor: { text: string; trigger: string | null; move: string; why: string; label: string } | null;
   now: number; holding: boolean;
   hand: { raised: boolean; reason: string } | null;
+  paused: boolean;
   hints: { used: number; left: number; wait: number };
   chat: { q: string; a: string; move: string }[];
   scaffolds: { window_hint?: boolean; hypothesis_bank?: boolean; starters?: boolean; prefill_range?: boolean;

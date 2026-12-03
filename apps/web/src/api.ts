@@ -72,7 +72,9 @@ export type View = {
              attempts: number; hints: number; teacher_hints?: number; tip: string } | null;
 };
 export type ExerciseItem = { id: string; number: string; status: string; available: boolean };
-export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; goal?: string; meta_minutes?: number | string; meta_grades?: string; meta_prior?: string; levels_ok?: string[] };
+export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; goal?: string; meta_minutes?: number | string; meta_grades?: string; meta_prior?: string; levels_ok?: string[];
+  kind?: "inquiry"; source?: "sim" | "recording" | "live"; archetype?: string; archetype_title?: string; station_title?: string; generated?: boolean;
+  scaffold_keys?: string[]; scaffolds_by_level?: Record<string, string[]> };
 export type Level = { id: string; grade: string; units: number | null; label: string; simple_default: boolean };
 export type LessonSettings = {
   exercise_id: string; class_name: string; date: string; stations: number;
@@ -81,6 +83,8 @@ export type LessonSettings = {
   station_check?: boolean;
   simple_view?: boolean;
   level?: string;
+  run_speed?: number;                 // inquiry exercises: 1, 2 or 4 times real time
+  scaffolds?: Record<string, boolean>; // inquiry exercises: the teacher's scaffold override
 };
 export type LessonItem = {
   has_note?: boolean;
@@ -88,7 +92,16 @@ export type LessonItem = {
   class_name: string; date: string; planned: boolean; closed: boolean; attention?: number; safety?: number;
 };
 export type PrepStation = { id: string; name: string; mode: string; status: string; components: string[]; usable: boolean; reason?: string };
+/** The prep page of an inquiry exercise (docs/23, stage 8). */
+export type InquiryPreview = {
+  kind: "inquiry"; id: string; number: string; title: string; subtitle: string; status: string; station: string;
+  source: "sim" | "recording" | "live"; task: string; phases: { title: string; prompt: string }[]; hints: string[];
+  events: { when: string; text: string; teacher: boolean }[]; abilities: string[];
+  scaffolds_by_level: Record<string, string[]>; scaffold_keys: string[];
+  key: { cause: string; control: string; conclusion: string };
+};
 export type Preview = {
+  kind?: undefined;
   id: string; number: string; title: string; subtitle: string; status: string;
   student: { goal: string; cards: string[]; check: string; predict: string; observe: string; stop_s: number;
     hypotheses: string[]; channels: string[]; hints: string[]; recheck: string | null; exit: string };
@@ -141,6 +154,7 @@ export type SetupComponent = { id: string; name: string; model: string; needed: 
 
 export type Alert = { kind: string; title: string; text: string; suggest: string; station?: string; session?: string };
 export type Card = {
+  kind?: "flow";
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
   seconds_in_state: number; paused: boolean; hypothesis: string | null; hypothesis_label: string | null;
   questions?: { definition: number; confusion: number };
@@ -150,10 +164,31 @@ export type Card = {
   rubric_why: string[]; total_formula: string; deduction: number;
   hints_total: number; can_hint: boolean; next_hint: string | null;
 };
+/** An inquiry group on the teacher's screens (docs/23, stage 8). */
+export type FlowCard = {
+  kind: "flow"; id: string; label: string; members: string[]; member_names?: string[]; index: number;
+  phase: string; phase_label: string; phase_n: number; phases_total: number; step: number; stage: string; seconds_in_state: number;
+  paused: boolean; ended: null | "done" | "open"; finished: boolean; hand_since: number | null;
+  problem: { kind: string; text: string } | null; hypothesis_label: string | null; unmapped: string[]; early_marks: number;
+  verdict: null | "matches" | "not_yet" | "invalid"; hints_used: number; quota: number; hints_total: number; can_hint: boolean;
+  next_hint: string | null; gates: string[]; mentor: string | null; alerts: Alert[]; urgency: number; flag: string | null;
+  abilities_total: number | null; abilities_out_of: number; confirmed: boolean; locked: boolean; scaffolds: Record<string, boolean>;
+};
+export type FlowAbility = { id: string; title: string; score: number | null; why: string; meaning: string; confirmed: number | null; levels: string[] };
+export type FlowTimelineItem = { at_s: number; t_run: number | null; type: string; stream: "student" | "mentor" | "teacher" | "run";
+  stream_label: string; phase: string; text: string; mark: null | "early" | "correction" };
+export type FlowDetail = FlowCard & {
+  exercise: string; title: string; now: number; key: { cause?: string; control?: string; conclusion?: string }; key_label: string;
+  timeline: FlowTimelineItem[]; rubric: { items: FlowAbility[]; out_of: number; total: number | null; confirmed: boolean; note: string; locked: boolean };
+  teacher_events: { id: string; log: string }[]; open_missing: string | null; scaffold_keys: string[];
+  conclusion: { text: string } | null; transfer: { text: string } | null;
+};
+export type FlowAct = { text?: string; hold?: boolean; gate?: string; scores?: Record<string, number>; scaffolds?: Record<string, boolean>; locked?: boolean };
+
 export type Live = {
   working?: number;
   closes_in_s?: number | null;
-  lesson: { id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
+  lesson: { kind?: "inquiry" | "classic"; id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string; hypothesis?: string; readings?: { name: string; t: number; value: number | null; unit: string }[] }[]; rubric_help: Record<string, string>;
@@ -241,6 +276,9 @@ export const authApi = {
 };
 
 export const teacherApi = {
+  flow: (fid: string) => call<FlowDetail>("GET", `/teacher/flows/${fid}`),
+  flowAct: (fid: string, name: string, body: FlowAct = {}) => call<FlowDetail>("POST", `/teacher/flows/${fid}/act/${name}`, body),
+  flowTrigger: (fid: string, event_id: string) => call<FlowDetail>("POST", `/teacher/flows/${fid}/trigger`, { event_id }),
   exercises: () => call<TeacherExercise[]>("GET", "/teacher/exercises"),
   createLesson: (body: Partial<LessonSettings> & { exercise_id: string }) => call<Live>("POST", "/teacher/lessons", body),
   lessons: () => call<LessonItem[]>("GET", "/teacher/lessons"),
@@ -279,7 +317,7 @@ export const teacherApi = {
   classView: (name: string, days: number | null, year?: string | null) =>
     call<ClassData>("GET", `/teacher/class?name=${encodeURIComponent(name)}${days ? `&days=${days}` : ""}${year ? `&year=${encodeURIComponent(year)}` : ""}`),
   prepStations: () => call<PrepStation[]>("GET", "/teacher/prep/stations"),
-  preview: (id: string) => call<Preview>("GET", `/teacher/prep/${id}`),
+  preview: (id: string) => call<Preview | InquiryPreview>("GET", `/teacher/prep/${id}`),
   live: (lid: string) => call<Live>("GET", `/teacher/lessons/${lid}`),
   share: (lid: string, share: "note" | "grade" | "none") => call<Live>("POST", `/teacher/lessons/${lid}/share`, { share }),
   lessonAction: (lid: string, action: "pause" | "resume" | "close" | "close_all" | "warn5") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),

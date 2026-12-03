@@ -87,7 +87,9 @@ def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, member
     """An inquiry session on the flow skeleton (docs/21, section 6)."""
     from .flow import FlowSession
     f = FlowSession(exercise_id, label=label, lesson_id=lesson.id if lesson else None, recordings=RECORDINGS,
-                    speed=float(os.environ.get("FLOW_SPEED", "1")),      # 1 in class; faster only for demos and tests
+                    # the lesson's speed; FLOW_SPEED (demos and browser tests) overrides it
+                    speed=float(os.environ.get("FLOW_SPEED") or (getattr(lesson, "run_speed", 1.0) if lesson else 1.0)),
+                    scaffold_override=dict(getattr(lesson, "scaffolds", {}) or {}) if lesson else None,
                     level=getattr(lesson, "level", "") if lesson else "", simple=bool(lesson and lesson.simple_view),
                     hint_quota=lesson.hint_quota if lesson else 3,
                     # faded scaffolding: "first exercise" until one of the members has finished an inquiry exercise
@@ -231,6 +233,8 @@ class NewLesson(BaseModel):
     simple_view: bool = False            # simple display for every group (plan U3)
     level: str = ""                      # docs/19: syllabus level id (content/brains/syllabus.yaml)
     station_check: bool = False          # groups compare the station's displays before step 1 (the wizard sets it)
+    run_speed: float = 1.0               # inquiry exercises: 1, 2 or 4 times real time (simulated runs only)
+    scaffolds: dict[str, bool] = {}      # inquiry exercises: the teacher's scaffold override
 
 
 class Scores(BaseModel):
@@ -423,6 +427,17 @@ def _names(lesson: Lesson) -> dict[str, str]:
 def _live(lesson: Lesson, sessions: dict) -> dict:
     """Live lesson view plus the names of each group's students (from the class roster)."""
     out = teacher.live(lesson, sessions)
+    from .flow import teacher as flow_teacher
+    flows = [FLOWS[i] for i in lesson.session_ids if i in FLOWS]
+    if out["lesson"].get("kind") == "inquiry":
+        out["steps"] = flow_teacher.phase_titles(lesson.exercise_id)
+    if flows:                                  # inquiry groups (docs/23, stage 8): their own cards, same screen
+        fc = [flow_teacher.card(f, len(out["cards"]) + i + 1) for i, f in enumerate(flows)]
+        out["cards"] += fc
+        out["working"] += sum(1 for f in flows if not f.rec["ended"])
+        out["alerts"] = sorted(out["alerts"] + [dict(a, station=c["label"], session=c["id"]) for c in fc for a in c["alerts"]],
+                               key=lambda a: teacher.URGENCY.get(a["kind"], 2))
+        out["attention"] += [c["id"] for c in sorted(fc, key=lambda c: (c["urgency"], c["index"])) if c["urgency"] <= 1]
     names = _names(lesson)
     for c in out["cards"]:
         c["member_names"] = [names.get(m, "?") for m in c.get("members", [])]
@@ -652,11 +667,14 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
         raise HTTPException(409, "setup and safety list not confirmed")
     if body.level and body.level not in brains.level_ids():
         raise HTTPException(422, "unknown level")
+    if body.run_speed not in (1.0, 2.0, 4.0):
+        raise HTTPException(422, "run speed must be 1, 2 or 4")
     lesson = Lesson(body.exercise_id, owner=user if user not in (DEMO_USER, "script") else "",
                     class_name=body.class_name.strip()[:40], date=body.date[:10], stations=body.stations,
                     hint_quota=body.hint_quota, allow_ask=body.allow_ask, deduction=body.deduction,
                     safety_briefing=body.safety_briefing, station_check=body.station_check, simple_view=body.simple_view,
-                    level=body.level, planned=body.planned, tenant_id=_tenant(user))
+                    level=body.level, planned=body.planned, tenant_id=_tenant(user),
+                    run_speed=body.run_speed, scaffolds=dict(body.scaffolds))
     lesson.code = _new_code()
     LESSONS[lesson.id] = lesson
     STORE.save_lesson(lesson)
@@ -682,7 +700,12 @@ def _inquiry_exercises() -> list[dict]:
         out.append({"id": k, "number": x["title"].split("·")[0].strip(), "title": x["title"], "subtitle": a["title"],
                     "status": x.get("status", "draft"), "available": True, "goal": (x.get("texts") or {}).get("task", ""),
                     "meta_minutes": 55, "meta_grades": "", "meta_prior": "", "levels_ok": brains.level_ids(),
-                    "kind": "inquiry", "source": x["source"]["kind"]})
+                    "kind": "inquiry", "source": x["source"]["kind"],
+                    # prep (docs/23, stage 8): the library by archetype and source, and what the teacher can set
+                    "archetype": x["archetype"], "archetype_title": a["title"], "station_title": brains.station(x["station"]).get("title", ""),
+                    "generated": bool(x.get("generated_by")),
+                    "scaffold_keys": sorted({s for lv in (a.get("scaffolds") or {}).values() for s in (lv or {})}),
+                    "scaffolds_by_level": {lv: sorted(k for k, on in (d or {}).items() if on) for lv, d in (a.get("scaffolds") or {}).items()}})
     return out
 
 
@@ -1068,12 +1091,44 @@ def prep_stations(user: str = Depends(require_teacher)):
     return out
 
 
+def _inquiry_preview(exercise_id: str) -> dict:
+    """The prep page of an inquiry exercise (docs/23, stage 8): its phases as the students get them, the hints,
+    what changes during the run, the scaffolds by level and the abilities; the key for the teacher only."""
+    from .flow import FlowSession
+    from .flow import teacher as flow_teacher
+    from . import abilities
+    f = FlowSession(exercise_id, recordings=RECORDINGS)
+    hyps = brains.knowledge()["hypotheses"]
+    key = f.ex.get("key") or {}
+    ctl = (f.station.get("controls") or {}).get(key.get("control", ""), {})
+    src = f.ex["source"]
+    events = [{"when": (f"{e['when']['delay_s']:g} שניות אחרי שמירת הבסיס" if "after" in e.get("when", {}) else
+                        "כשהמורה מפעיל/ה" if e.get("when", {}).get("teacher_trigger") else f"בשנייה {e.get('when', {}).get('at_s', 0):g}"),
+               "text": e.get("log", ""), "teacher": bool(e.get("when", {}).get("teacher_trigger"))}
+              for e in (getattr(f.engine.source, "sc", {}) or {}).get("events", [])]
+    a = f.archetype
+    return {"kind": "inquiry", "id": exercise_id, "number": f.ex["title"].split("·")[0].strip(), "title": f.ex["title"],
+            "subtitle": a["title"], "status": f.ex.get("status", "draft"), "station": f.station.get("title", ""),
+            "source": src["kind"], "task": f._fill((f.ex.get("texts") or {}).get("task", "")),
+            "phases": [{"title": t, "prompt": f._fill(f.phase_cfg(p).get("prompt", ""))}
+                       for p, t in zip(f.active_phases(), flow_teacher.phase_titles(exercise_id))],
+            "hints": [f._fill(h) for h in a.get("hints") or []],
+            "events": events, "abilities": [abilities.texts().get(x, {}).get("title", x) for x in a.get("abilities", [])],
+            "scaffolds_by_level": {lv: sorted(k for k, on in (d or {}).items() if on) for lv, d in (a.get("scaffolds") or {}).items()},
+            "scaffold_keys": sorted({k for d in (a.get("scaffolds") or {}).values() for k in (d or {})}),
+            "key": {"cause": (hyps.get(key.get("cause", "")) or {}).get("label", ""), "control": ctl.get("label", ""),
+                    "conclusion": key.get("conclusion", "") if key.get("conclusion") != "-" else ""}}
+
+
 @app.get("/api/teacher/prep/{exercise_id}")
 def prep_preview(exercise_id: str, user: str = Depends(require_teacher)):
     """One-page preview of what the students will see, plus the key (teacher only)."""
     data = content.exercises()
     ex = data["exercises"].get(exercise_id)
     if not ex:
+        from .flow import is_inquiry
+        if is_inquiry(exercise_id):
+            return _inquiry_preview(exercise_id)
         raise HTTPException(404, "exercise not found")
     key = content.answer_key()[exercise_id]
     rec = resolve(RECORDINGS, ex["recording"])
@@ -1301,7 +1356,20 @@ def lesson_action(lid: str, action: str, user: str = Depends(require_teacher)):
             lesson.planned, lesson.started = False, lesson.clock()
             STORE.save_lesson(lesson)
         return _live(lesson, SESSIONS)
+    from .flow import teacher as flow_teacher
     for sid in lesson.session_ids:
+        if sid in FLOWS:                         # inquiry groups (docs/23, stage 8)
+            f = FLOWS[sid]
+            with session_lock(sid):
+                if action in ("pause", "resume") and not f.rec["ended"]:
+                    flow_teacher.act(f, action, {}, by=user)
+                elif action == "warn5" and not f.rec["ended"]:
+                    flow_teacher.act(f, "message", {"text": "נשארו 5 דקות לסוף השיעור. סיימו את השלב שאתם בו."}, by=user)
+                elif action == "close_all" and not f.rec["ended"]:
+                    f.rec["paused"] = True
+                    f.sync_clock()
+                STORE.save_session(f)
+            continue
         if sid not in SESSIONS:
             continue
         with session_lock(sid):
@@ -1345,7 +1413,20 @@ def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
     if by not in ("group", "student"):
         raise HTTPException(422, "by must be group or student")
     active = {x["id"] for x in ROSTER.students(lesson.owner, lesson.class_name, active_only=True)} if lesson.class_name else set()
-    return Response(teacher.export_csv(lesson, SESSIONS, by, _names(lesson), active), media_type="text/csv; charset=utf-8",
+    flows = [FLOWS[i] for i in lesson.session_ids if i in FLOWS]
+    if flows:                                  # an inquiry lesson: abilities instead of the old rubric
+        import csv as _csv
+        import io as _io
+        from .flow import teacher as flow_teacher
+        from .security import csv_safe
+        buf = _io.StringIO()
+        w = _csv.writer(buf)
+        for row in flow_teacher.csv_rows(flows, by, _names(lesson), lesson, active or None):
+            w.writerow([csv_safe(x) for x in row])
+        body = "\ufeff" + buf.getvalue()
+    else:
+        body = teacher.export_csv(lesson, SESSIONS, by, _names(lesson), active)
+    return Response(body, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="lesson-{lesson.code}-grades-{by}.csv"'})
 
 
@@ -1405,6 +1486,13 @@ def session_detail(sid: str, user: str = Depends(require_teacher)):
 
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
+    if sid in FLOWS:                            # an inquiry group: the same buttons, the flow's own actions
+        flow_name = {"hold_release": "problem_done", "release": None, "simple": None, "offtopic_done": "concern_done"}.get(action, action)
+        if flow_name is None:
+            raise HTTPException(409, {"code": "FLOW_REFUSED", "detail": "הפעולה הזו עוד לא קיימת בניסוי חקר"})
+        if body and body.expect and body.expect != FLOWS[sid].label:
+            raise HTTPException(409, f"הכרטיס השתנה: הפעולה לא נשלחה ל{FLOWS[sid].label}. נסו שוב מהכרטיס של {body.expect}.")
+        return teacher_flow_act(sid, flow_name, FlowTeacherAct(text=body.text if body else ""), user)
     s = _teacher_session(sid, user)
     if action not in ("pause", "resume", "hint", "message", "release", "hand_done", "concern_done", "hold_release", "simple", "offtopic_done"):
         raise HTTPException(404, "unknown action")
@@ -1720,6 +1808,38 @@ def teacher_flow_trigger(fid: str, body: TriggerBody, user: str = Depends(requir
         except ActionError as e:
             raise HTTPException(409, {"code": "TRIGGER_REFUSED", "detail": "; ".join(e.reasons)})
         f._log("teacher.trigger", by="teacher", origin="teacher", event_id=body.event_id)
+        STORE.save_session(f)
+    return f.teacher_view()
+
+
+class FlowTeacherAct(BaseModel):
+    text: str = ""
+    hold: bool = False
+    gate: str = ""
+    scores: dict[str, int] | None = None
+    scaffolds: dict[str, bool] | None = None
+    locked: bool = True
+
+
+GRADE_ACTIONS = {"abilities", "confirm_suggested", "lock"}
+
+
+@app.post("/api/teacher/flows/{fid}/act/{name}")
+def teacher_flow_act(fid: str, name: str, body: FlowTeacherAct, user: str = Depends(require_teacher)):
+    """What the teacher does with an inquiry group (docs/23, stage 8): message, stop and explain, resume,
+    hint, answer a hand or a problem, approve a gate, end with missing information, scaffolds, abilities."""
+    from .flow import teacher as flow_teacher
+    from .flow.session import FlowError
+    f = _flow(fid)
+    if f.lesson_id and f.lesson_id in LESSONS:
+        _lesson(f.lesson_id, user)
+    if name in GRADE_ACTIONS:
+        _not_substitute(user)
+    with session_lock(fid):
+        try:
+            flow_teacher.act(f, name, body.model_dump(exclude_none=True), by=user)
+        except FlowError as e:
+            raise HTTPException(409, {"code": "FLOW_REFUSED", "detail": "; ".join(e.reasons), "reasons": e.reasons})
         STORE.save_session(f)
     return f.teacher_view()
 

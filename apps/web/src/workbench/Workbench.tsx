@@ -86,7 +86,7 @@ export function Workbench({ id }: { id: string }) {
           <HomeLink />
           <div className="wb-title"><b>{v.station.title}</b><span>{v.exercise.title}</span></div>
           <span className="wb-tag">{v.exercise.source === "sim" ? "סימולציה" : v.exercise.source === "recording" ? "הקלטה" : "עמדה חיה"}</span>
-          <span className="wb-run">{v.exercise.run} · שנייה {Math.floor(v.now)}{v.holding ? " · ההרצה ממתינה" : ""}</span>
+          <span className="wb-run">{v.exercise.run} · שנייה {Math.floor(v.now)}{v.paused ? " · המורה עצר/ה את הניסוי" : v.holding ? " · ההרצה ממתינה" : ""}</span>
           <span className={`net ${offline ? "off" : ""}`} aria-hidden="true" /><span className="net-text sm">{offline ? "אין חיבור" : "מחובר"}</span>
           <button type="button" className="s2-ghost sm" aria-pressed={big} onClick={toggleBig}>{big ? "אותיות רגילות" : "אותיות גדולות"}</button>
         </div>
@@ -182,7 +182,8 @@ export function Workbench({ id }: { id: string }) {
 function Mentor({ m }: { m: NonNullable<FlowView["mentor"]> }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="wb-mentor">
+    <div className={`wb-mentor ${m.trigger === "teacher" ? "from-teacher" : ""}`}>
+      {m.trigger === "teacher" && <div className="wb-from sm">👩‍🏫 {m.label || "הודעה מהמורה"}</div>}
       <p className="s2-bubble">{m.text}</p>
       <ReadAloud text={m.text} />
       {m.why && <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>למה המנטור שואל את זה?</button>}

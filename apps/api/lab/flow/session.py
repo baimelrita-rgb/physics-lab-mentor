@@ -175,12 +175,18 @@ class FlowSession:
     # ---------------------------------------------------------------- phases
     def _enter(self, key: str):
         self.phase = key
-        if self.phase_cfg(key).get("clock", "run") == "hold":
+        self.sync_clock()
+        self._log("phase.entered", by="system", origin="system", to=key)
+        self._say(None)
+
+    def sync_clock(self):
+        """The run clock runs only when the phase runs it, the teacher has not paused the group and no danger
+        was reported at the station (docs/22: a teacher's "stop and explain" holds the run)."""
+        danger = (self.rec.get("problem") or {}).get("kind") == "danger"
+        if self.rec.get("ended") or self.rec.get("paused") or danger or self.phase_cfg(self.phase).get("clock", "run") == "hold":
             self.engine.hold()
         else:
             self.engine.resume()
-        self._log("phase.entered", by="system", origin="system", to=key)
-        self._say(None)
 
     def _advance(self):
         """Move on while the advance rule of the current phase holds (evidence, not a button)."""
@@ -343,6 +349,8 @@ class FlowSession:
         if not self.rec["plans"] or self.rec["plans"][-1]["confirmed"]:
             raise FlowError(["אין הצעת בדיקה שממתינה לאישור"], "test_without_prediction")
         plan = self.rec["plans"][-1]
+        if self.rec.get("paused") or (self.rec.get("problem") or {}).get("kind") == "danger":
+            raise FlowError(["המורה עצר/ה את הניסוי. הבדיקה תרוץ אחרי שהמורה ימשיך/תמשיך"])
         self.engine.resume()                 # the test runs on the run clock
         t = self.engine.now()
         if plan["changes"]:
@@ -452,8 +460,7 @@ class FlowSession:
         text = " ".join(str(d.get("text", "")).split())[:300]
         self._scan(text)
         self.rec["problem"] = {"kind": kind, "text": text, "at": self.clock()}
-        if kind == "danger":
-            self.engine.hold()
+        self.sync_clock()
         self._log("problem", kind=kind, text=text)
 
     # ---------------------------------------------------------------- mentor: hints, questions, scaffolds
@@ -621,7 +628,7 @@ class FlowSession:
             "capture": self.step_config("capture") if "capture" in self.step_types() else None,
             "needs": self.needs(), "mentor": self.rec["mentor"],
             "now": round(now, 3), "holding": self.engine.holding,
-            "hand": self.rec.get("hand"), "problem": self.rec.get("problem"),
+            "hand": self.rec.get("hand"), "problem": self.rec.get("problem"), "paused": bool(self.rec.get("paused")),
             "hints": {"used": self.hints_used(), "left": max(0, min(self.hint_quota, len(self.archetype.get("hints") or [])) - self.hints_used()),
                       "wait": self.hint_wait()},
             "chat": self.rec.get("chat", [])[-3:],
@@ -647,12 +654,8 @@ class FlowSession:
         }
 
     def teacher_view(self) -> dict:
-        from .. import abilities
-        return {"id": self.id, "label": self.label, "exercise": self.exercise_id, "phase": self.phase,
-                "ended": self.rec["ended"], "now": round(self.engine.now(), 3), "mentor": self.rec["mentor"],
-                "log": self.rec["log"], "abilities": abilities.suggest(self),
-                "events": self.engine.events("teacher"), "teacher_events": self.engine.teacher_events(),
-                "key": self.ex.get("key", {})}
+        from . import teacher
+        return teacher.detail(self)
 
     # ---------------------------------------------------------------- persistence
     def to_doc(self) -> dict:

@@ -64,6 +64,8 @@ class Lesson:
     simple_view: bool = False     # simple display for every group (plan U3)
     level: str = ""               # docs/19: syllabus level (content/brains/syllabus.yaml); "" = the default level
     station_check: bool = False   # groups compare the station's displays with the expected values first
+    run_speed: float = 1.0        # inquiry exercises (docs/23, stage 8): how fast the simulated run goes (1 = real time)
+    scaffolds: dict = field(default_factory=dict)   # inquiry exercises: the teacher's scaffold override for every group
     extended_s: float = 0.0       # extra time the teacher gave before the automatic close
     handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)
     handoff_by: str = ""
@@ -244,7 +246,7 @@ def alerts(s: Session) -> list[dict]:
     return out
 
 
-URGENCY = {"hazard": -4, "distress": -3, "struggling": -1, "safety": -2, "station_check": -1, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1}
+URGENCY = {"hazard": -4, "distress": -3, "struggling": -1, "safety": -2, "station_check": -1, "hand": -1, "stuck": 0, "loop": 0, "hint3": 1, "approve": -1, "problem": 0}
 
 
 def deduction(s: Session, policy: str) -> int:
@@ -327,7 +329,7 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
     if ex is None:                                  # an inquiry exercise (flow skeleton, docs/21): its own fields
         from .flow import exercise as flow_exercise
         fx = flow_exercise(lesson.exercise_id)
-        ex = {"title": fx["title"], "subtitle": fx.get("subtitle", ""), "status": fx.get("status", "draft"), "stop_s": 0}
+        ex = {"title": fx["title"], "subtitle": fx.get("subtitle", ""), "status": fx.get("status", "draft"), "stop_s": 0, "kind": "inquiry"}
     return {
         "pace_limit": lesson.pace_limit, "snapshots": lesson.snapshots, "rubric_help": RUBRIC_HELP,
         "working": sum(1 for x in (sessions.get(i) for i in lesson.session_ids) if x and x.state != "CLOSED"),
@@ -335,7 +337,7 @@ def live(lesson: Lesson, sessions: dict[str, Session]) -> dict:
                    "title": ex["title"], "subtitle": ex["subtitle"], "status": ex["status"],
                    "stop_s": ex["stop_s"], "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
                    "warned": bool(lesson.warned_at), "note_by": lesson.handoff_by, "share": lesson.share,
-                   "closed": lesson.closed},
+                   "closed": lesson.closed, "kind": ex.get("kind", "classic")},
         "cards": cards,
         "attention": attention,
         "alerts": sorted((dict(a, station=c["label"], session=c["id"]) for c in cards for a in c["alerts"]),

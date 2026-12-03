@@ -1118,3 +1118,26 @@ a.secondary.link-btn { color: var(--text); }
 .wb-ask { display: flex; flex-direction: column; gap: 6px; } .wb-ask-in { flex: 1; font-size: 15px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
 .wb-chat { display: flex; flex-direction: column; gap: 4px; font-size: 14px; } .wb-chat p { margin: 0; }
 .wb-bank { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+/* docs/23, stage 8: the teacher and an inquiry group */
+.wb-mentor.from-teacher .s2-bubble { background: #FFF6E5; border: 1px solid #E3B65C; }
+.wb-from { color: #7A4B00; font-weight: 600; margin-bottom: 4px; }
+.t-flow-dots { display: flex; gap: 4px; margin: 4px 0; } .t-flow-dots i { flex: 1; height: 6px; border-radius: 3px; background: #E3E8EE; }
+.t-flow-dots i.done { background: #4C8F50; } .t-flow-dots i.now { background: #1E4FA8; }
+.t-flag-flow { background: #E4ECFA; color: #1E4FA8; }
+.t-unmapped { background: #F3F5F8; border-radius: 6px; padding: 4px 8px; }
+.t-gate { display: flex; flex-wrap: wrap; gap: 6px; }
+.t-scaf { display: flex; flex-wrap: wrap; gap: 6px 14px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.t-abil { width: 100%; border-collapse: collapse; } .t-abil th { text-align: start; font-weight: 600; padding: 6px 0; vertical-align: top; }
+.t-abil td { white-space: nowrap; vertical-align: top; padding: 6px 0; }
+.t-sc { min-width: 40px; min-height: 40px; margin-inline-start: 4px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.t-sc.sel { background: #1E4FA8; color: #fff; border-color: #1E4FA8; }
+.t-streams { display: flex; flex-wrap: wrap; gap: 4px; } .t-streams .t-sc { min-width: 0; padding: 4px 10px; font-size: 14px; }
+.t-tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.t-tl li { display: grid; grid-template-columns: 44px 70px 1fr; gap: 6px; padding: 4px 6px; border-inline-start: 3px solid transparent; }
+.t-tl li.s-student { border-color: #1E4FA8; } .t-tl li.s-mentor { border-color: #8A94A3; } .t-tl li.s-teacher { border-color: #C77A00; } .t-tl li.s-run { border-color: #4C8F50; }
+.t-tl li.m-early { background: #FFF1E0; } .t-tl li.m-correction { background: #E7F4E8; }
+.t-tl-t { color: var(--muted, #5B6573); } .t-tl-who { color: var(--muted, #5B6573); font-size: 13px; } .t-tl-mark { color: #3A4450; }
+.pv-phases { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 20px; } .pv-phases li span { display: block; color: #3A4450; }
+.t-drawer .t-note { flex-shrink: 0; min-height: 64px; }
+.t-drawer > * { flex-shrink: 0; }
+.t-card-actions button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600; }
