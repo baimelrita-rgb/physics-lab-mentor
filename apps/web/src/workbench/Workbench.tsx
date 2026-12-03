@@ -78,6 +78,13 @@ export function Workbench({ id }: { id: string }) {
   // a refused window stays marked only until a window of the same kind is saved
   const last = lastRef && lastRef.role === v.capture?.role && !v.records.windows.some((w) => w.role === lastRef.role) ? lastRef : null;
   const canPick = v.steps.includes("capture") && !v.ended;
+  // a row at one moment (archetypes of a fault): a tap freezes the display there; ◀ ▶ move by one time step
+  const snap = canPick && v.capture?.kind === "snapshot";
+  const dt = v.exercise.dt || 1;
+  const moment = snap ? frozen : null;
+  const stepMoment = (k: number) => setFrozen((f) => Math.max(0, Math.min(v.now, Number(((f ?? v.now) + k * dt).toFixed(3)))));
+  const rowMarks = v.records.moments.filter((m) => !v.records.windows.some((w) => w.role === m.role && Math.abs(w.t1 - m.t) < 1e-6))
+    .map((m) => ({ label: m.label, t0: m.t, t1: m.t }));
 
   return (
     <div className={`station wb ${big ? "s2-big-text" : ""}`}>
@@ -110,7 +117,7 @@ export function Workbench({ id }: { id: string }) {
               <div key={s.role} className={`wb-card q-${q}`}>
                 <span className="wb-card-name">{s.name}</span>
                 {s.channels.length === 1
-                  ? <b dir="ltr">{fmtVal(at(s.channels[0].key)?.[1] ?? null, s.channels[0].decimals)} {s.channels[0].unit}</b>
+                  ? <b dir="ltr">{(() => { const val = at(s.channels[0].key)?.[1] ?? null; return typeof val === "string" ? (s.channels[0].labels?.[val] ?? val) : fmtVal(val, s.channels[0].decimals); })()} {s.channels[0].unit}</b>
                   : <span className="wb-card-multi" dir="ltr">{s.channels.map((c) => <span key={c.key}><i>{c.instance}</i> {fmtVal(at(c.key)?.[1] ?? null, c.decimals)} <small>{c.unit}</small></span>)}</span>}
                 <span className="wb-fresh">{q === "ok" ? "● טרי" : q === "stale" ? "◐ ישן" : "○ חסר"}</span>
               </div>
@@ -123,8 +130,10 @@ export function Workbench({ id }: { id: string }) {
           {chosen.length > 0 && (
             <>
               <SyncGraphs signals={chosen} series={series} xmax={xmax} upto={upto} windowS={v.exercise.window_s}
-                selection={sel} onPick={canPick ? (t1) => setSel({ t0: t1 - v.exercise.window_s, t1 }) : undefined}
-                windows={v.records.windows} refused={last && sel === null ? { label: "", t0: last.t0, t1: last.t1 } : null}
+                selection={snap ? (moment !== null ? { t0: moment, t1: moment } : null) : sel}
+                onPick={snap ? (t) => setFrozen(t) : canPick ? (t1) => setSel({ t0: t1 - v.exercise.window_s, t1 }) : undefined}
+                resolution={snap ? dt : undefined}
+                windows={[...v.records.windows, ...rowMarks]} refused={last && sel === null && moment === null ? { label: "", t0: last.t0, t1: last.t1 } : null}
                 events={v.events} frozen={frozen !== null} />
               <div className="wb-under">
                 {v.stable && !v.holding && !v.ended && (
@@ -134,8 +143,22 @@ export function Workbench({ id }: { id: string }) {
                 {sel && canPick && !(v.capture?.role && v.records.windows.some((w) => w.role === v.capture?.role) && v.steps.includes("predict")) && (
                   <button type="button" className="s2-go sm" disabled={busy} onClick={() => act("capture", { t0: sel.t0, t1: sel.t1 })}>שמרו מדידה: {v.capture?.label ?? ""}</button>
                 )}
-                {canPick && !sel && <span className="muted sm">👆 גררו על הגרף כדי לבחור חלון של {v.exercise.window_s} שניות</span>}
-                {canPick && !sel && v.scaffolds.window_hint && v.stable?.stable && (
+                {snap && (
+                  <span className="wb-moment" role="group" aria-label="בחירת רגע">
+                    {moment === null ? <span className="muted sm">👆 הקישו על הגרף כדי לבחור רגע. הכרטיסים יראו את הערכים ברגע הזה.</span> : <>
+                      {/* time runs left to right, as on the graph's axis */}
+                      <span className="wb-moment" dir="ltr">
+                        <button type="button" className="s2-ghost sm" onClick={() => stepMoment(-1)} aria-label={`${dt} שנייה אחורה`}>◀ {dt}</button>
+                        <b>{moment.toFixed(dt < 1 ? 1 : 0)} s</b>
+                        <button type="button" className="s2-ghost sm" onClick={() => stepMoment(1)} aria-label={`${dt} שנייה קדימה`}>{dt} ▶</button>
+                      </span>
+                      <button type="button" className="s2-go sm" disabled={busy} onClick={async () => { if (await act("capture", { t: moment })) setFrozen(null); }}>
+                        שמרו שורה: {v.capture?.label ?? ""}</button>
+                    </>}
+                  </span>
+                )}
+                {canPick && !snap && !sel && <span className="muted sm">👆 גררו על הגרף כדי לבחור חלון של {v.exercise.window_s} שניות</span>}
+                {canPick && !snap && !sel && v.scaffolds.window_hint && v.stable?.stable && (
                   <button type="button" className="s2-ghost sm" onClick={() => setSel({ t0: Math.floor(v.now) - v.exercise.window_s, t1: Math.floor(v.now) })}>
                     💡 עזרה: חלון יציב עכשיו, שניות {Math.floor(v.now) - v.exercise.window_s}–{Math.floor(v.now)}</button>
                 )}
@@ -145,6 +168,7 @@ export function Workbench({ id }: { id: string }) {
             </>
           )}
           {v.records.table.length > 0 && <Table v={v} />}
+          {v.records.reveals.length > 0 && <Reveals v={v} />}
         </main>
 
         <aside className="wb-side" aria-label="המנטור">
@@ -157,7 +181,7 @@ export function Workbench({ id }: { id: string }) {
           <details className="wb-log" open={v.events.length > 0}>
             <summary>יומן אירועים ({v.events.length})</summary>
             {v.events.length === 0 ? <p className="muted sm">אין אירועים עד עכשיו.</p> :
-              <ul>{v.events.map((e, i) => <li key={i}><button type="button" className="s2-link" onClick={() => setFrozen(e.t)}><b dir="ltr">{e.t.toFixed(0)} ש׳</b></button> {e.text}</li>)}</ul>}
+              <ul>{v.events.map((e, i) => <li key={i}><button type="button" className="s2-link" onClick={() => setFrozen(e.t)}><b dir="ltr">{e.t.toFixed(dt < 1 ? 1 : 0)} ש׳</b></button> {e.text}</li>)}</ul>}
           </details>
         </aside>
       </div>
@@ -166,7 +190,7 @@ export function Workbench({ id }: { id: string }) {
         {refused && <div className="s2-alert warn" role="alert"><b>עוד לא</b><ul>{refused.slice(0, 3).map((r, i) => <li key={i}>{r}</li>)}</ul></div>}
         <div className="wb-panel-row">
           <div className="wb-panel-main">
-            <StepPanel v={v} act={act} busy={busy} sel={sel} />
+            <StepPanel v={v} act={act} busy={busy} sel={sel} moment={moment} />
           </div>
           <div className="wb-needs" aria-label="כדי להמשיך">
             <div className="muted sm">כדי להמשיך</div>
@@ -253,15 +277,38 @@ function Table({ v }: { v: FlowView }) {
   );
 }
 
+/** Independent readings, each beside the station's reading at the same moment (archetypes of a fault). */
+function Reveals({ v }: { v: FlowView }) {
+  return (
+    <div className="wb-table-wrap">
+      <table className="wb-table">
+        <caption>קריאות מהמקור העצמאי</caption>
+        <thead><tr><th>שניות</th><th>בעמדה</th><th>במקור העצמאי</th><th>התחזית שלכם</th></tr></thead>
+        <tbody>
+          {v.records.reveals.map((r, i) => (
+            <tr key={i}>
+              <td dir="ltr">{r.t.toFixed(1)}</td>
+              <td>{r.station_name}: <span dir="ltr">{r.station_text}</span></td>
+              <td><b>{r.name}: <span dir="ltr">{r.text}</span></b></td>
+              <td className="sm">{r.prediction}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- the action panel, by step */
 
-function StepPanel({ v, act, busy, sel }: { v: FlowView; act: Act; busy: boolean; sel: { t0: number; t1: number } | null }) {
+function StepPanel({ v, act, busy, sel, moment }: { v: FlowView; act: Act; busy: boolean; sel: { t0: number; t1: number } | null; moment: number | null }) {
   if (v.ended) return <Ended v={v} />;
   const steps = v.steps;
   return (
     <>
       {steps.includes("choose_signals") && <TaskPanel v={v} act={act} busy={busy} />}
-      {steps.includes("capture") && <CapturePanel v={v} act={act} busy={busy} sel={sel} />}
+      {steps.includes("capture") && <CapturePanel v={v} act={act} busy={busy} sel={sel} moment={moment} />}
+      {steps.includes("recheck") && <RecheckPanel v={v} act={act} busy={busy} />}
       {steps.includes("predict") && <PredictPanel v={v} act={act} busy={busy} />}
       {steps.includes("hypothesize") && <HypothesesPanel v={v} act={act} busy={busy} />}
       {steps.includes("plan_test") && <PlanPanel v={v} act={act} busy={busy} />}
@@ -295,11 +342,22 @@ function TaskPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
   );
 }
 
-function CapturePanel({ v, act, busy, sel }: { v: FlowView; act: Act; busy: boolean; sel: { t0: number; t1: number } | null }) {
+function CapturePanel({ v, act, busy, sel, moment }: { v: FlowView; act: Act; busy: boolean; sel: { t0: number; t1: number } | null; moment: number | null }) {
   const role = v.capture?.role ?? "";
   const saved = v.records.windows.some((w) => w.role === role);
   const label = v.capture?.label ?? "מדידה";
   if (saved && v.steps.includes("predict")) return null;
+  if (v.capture?.kind === "snapshot") {
+    return (
+      <section className="wb-step-panel">
+        <h2>שורת מדידה: {label}</h2>
+        <p className="muted sm">{moment !== null ? `נבחר רגע: שנייה ${moment.toFixed(1)}. הכרטיסים מראים את הערכים ברגע הזה.`
+          : "הקישו על הגרף בנקודה שתרצו לשמור. אפשר לזוז בעשיריות שנייה בחצים שמתחת לגרף."}</p>
+        {v.capture.while_running && <p className="sm">💡 בדקו בכרטיסים שהעמדה עדיין פעלה כרגיל ברגע שבחרתם.</p>}
+        <button type="button" className="s2-go" disabled={busy || moment === null} onClick={() => moment !== null && act("capture", { t: moment })}>שמרו שורה: {label}</button>
+      </section>
+    );
+  }
   return (
     <section className="wb-step-panel">
       <h2>{v.phase === "verify" ? "מדידת אימות" : `שמירת מדידה: ${label}`}</h2>
@@ -383,15 +441,17 @@ function PlanPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
   const [half, setHalf] = useState(prefill && numeric[0] ? String(prefill[numeric[0].role] ?? "") : "");
   const [mind, setMind] = useState("");
   const a = v.actions.tests.find((t) => t.ref === ref);
+  if (a?.type === "reveal_source" && !(pending && !edit)) return <RevealPlan v={v} a={a} act={act} busy={busy} onSent={() => setEdit(false)} />;
   if (pending && !edit) {
     return (
       <section className="wb-step-panel">
         <h2>כרטיס קבלה</h2>
         <p className="sm">{pending.action.label}. לפני שמאשרים: האם זה מה שתכננתם?</p>
-        <ul className="wb-card-list">{pending.card.map((c, i) => <li key={i}>{c.kind === "target" ? "🎯 " : c.kind === "stable" ? "⏱ " : "＝ "}{c.text}</li>)}</ul>
+        <ul className="wb-card-list">{pending.card.map((c, i) => <li key={i}>{c.kind === "target" ? "🎯 " : c.kind === "stable" ? "⏱ " : c.kind === "pair" ? "⇄ " : "＝ "}{c.text}</li>)}</ul>
+        {typeof pending.prediction?.text === "string" && pending.prediction.text && <p className="sm"><b>התחזית שלכם:</b> {String(pending.prediction.text)}</p>}
         <p className="sm"><b>מה ישנה את דעתכם:</b> {pending.change_mind}</p>
         <div className="s2-pair">
-          <button type="button" className="s2-go" disabled={busy} onClick={() => act("confirm")}>אשרו בדיקה</button>
+          <button type="button" className="s2-go" disabled={busy} onClick={() => act("confirm")}>{pending.reveal ? "חשפו את הקריאה" : "אשרו בדיקה"}</button>
           <button type="button" className="s2-ghost" onClick={() => setEdit(true)}>ערכו הצעה</button>
         </div>
       </section>
@@ -434,6 +494,74 @@ function PlanPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
           <textarea rows={2} value={mind} onChange={(e) => setMind(e.target.value)} placeholder="אם … יישאר …, נחפש הסבר אחר" /></label>
       </fieldset>
       <button type="button" className="s2-go" disabled={busy || !ref} onClick={send}>הציגו כרטיס קבלה</button>
+    </section>
+  );
+}
+
+/** A test with an independent source: which instance, which saved moment, and a prediction before the reveal. */
+function RevealPlan({ v, a, act, busy, onSent }: { v: FlowView; a: TestAction; act: Act; busy: boolean; onSent: () => void }) {
+  const moments = v.records.moments.filter((m) => m.role !== "baseline");
+  const [inst, setInst] = useState("");
+  const [t, setT] = useState<number | null>(moments.length ? moments[moments.length - 1].t : null);
+  const [text, setText] = useState("");
+  const [expect, setExpect] = useState<"change" | "baseline" | "value">("baseline");
+  const [target, setTarget] = useState("");
+  const prefill = v.scaffolds.data.prefill_range;
+  const [half, setHalf] = useState(prefill && a.role ? String(prefill[a.role] ?? "") : "");
+  const [mind, setMind] = useState("");
+  const unit = v.signals.available.find((s) => s.role === a.role)?.channels[0]?.unit ?? "";
+  const send = async () => {
+    if (await act("plan", { action: a.ref, instance: inst, t, change_mind: mind,
+      prediction: { text, expect, half_width: half === "" ? null : Number(half), ...(expect === "value" ? { value: Number(target) } : {}) } })) onSent();
+  };
+  return (
+    <section className="wb-step-panel">
+      <h2>{a.label}</h2>
+      <fieldset className="wb-fs"><legend>1 · איזה ערוץ תבדקו במקור העצמאי?</legend>
+        <div className="s2-chips">{(a.instances ?? []).map((i) => (
+          <button key={i.instance} type="button" className={`s2-cite ${inst === i.instance ? "on" : ""}`} aria-pressed={inst === i.instance} onClick={() => setInst(i.instance)}>
+            {inst === i.instance ? "✓ " : ""}{i.name}</button>))}</div>
+      </fieldset>
+      <fieldset className="wb-fs"><legend>2 · באיזה רגע? (רגע ששמרתם בטבלה)</legend>
+        <div className="s2-chips">{moments.map((m) => (
+          <button key={m.t} type="button" className={`s2-cite ${t === m.t ? "on" : ""}`} aria-pressed={t === m.t} onClick={() => setT(m.t)}>
+            {t === m.t ? "✓ " : ""}{m.label} · <span dir="ltr">{m.t.toFixed(1)}</span> ש׳</button>))}</div>
+      </fieldset>
+      <fieldset className="wb-fs"><legend>3 · לפני החשיפה: מה תצפו לראות?</legend>
+        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="אם … נכון, המקור העצמאי יראה … באותו רגע" aria-label="התחזית במילים" />
+        <div className="s2-chips">
+          {([["change", "כמו הקריאה בעמדה ברגע הזה"], ["baseline", "כמו בבסיס"], ["value", "ערך אחר"]] as const).map(([k, l]) => (
+            <button key={k} type="button" className={`s2-cite ${expect === k ? "on" : ""}`} aria-pressed={expect === k} onClick={() => setExpect(k)}>{l}</button>))}
+        </div>
+        {expect === "value" && <label className="sm">הערך שתצפו לו ({unit})<input type="number" dir="ltr" step="any" value={target} onChange={(e) => setTarget(e.target.value)} /></label>}
+        <label className="sm">טווח: פלוס־מינוס ({unit}). מה ייחשב ״תואם״?
+          <input type="number" dir="ltr" step="any" min="0" value={half} onChange={(e) => setHalf(e.target.value)} /></label>
+        <label className="sm">מה ישנה את דעתכם?
+          <textarea rows={2} value={mind} onChange={(e) => setMind(e.target.value)} placeholder="אם המקור העצמאי יראה …, נחזור להסבר אחר" /></label>
+      </fieldset>
+      <button type="button" className="s2-go" disabled={busy || !inst || t === null} onClick={send}>הציגו כרטיס בדיקה</button>
+    </section>
+  );
+}
+
+/** The same independent source at another saved moment, with a prediction first (archetype of a measurement fault). */
+function RecheckPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
+  const checked = v.records.reveals.map((r) => r.t);
+  const moments = v.records.moments.filter((m) => m.role !== "baseline" && !checked.some((c) => Math.abs(c - m.t) < 1));
+  const [t, setT] = useState<number | null>(null);
+  const [text, setText] = useState("");
+  if (!v.records.reveals.length) return null;
+  return (
+    <section className="wb-step-panel">
+      <h2>בדיקה חוזרת במקור העצמאי</h2>
+      {!moments.length ? <p className="muted sm">שמרו קודם שורה ברגע אחר (הקישו על הגרף ושמרו).</p> : (
+        <div className="s2-chips">{moments.map((m) => (
+          <button key={m.t} type="button" className={`s2-cite ${t === m.t ? "on" : ""}`} aria-pressed={t === m.t} onClick={() => setT(m.t)}>
+            {t === m.t ? "✓ " : ""}{m.label} · <span dir="ltr">{m.t.toFixed(1)}</span> ש׳</button>))}</div>
+      )}
+      <label className="sm">מה תצפו לראות ברגע הזה?
+        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="אם הפער נמשך, …" /></label>
+      <button type="button" className="s2-go" disabled={busy || t === null || !text.trim()} onClick={async () => { if (await act("recheck", { t, text })) { setT(null); setText(""); } }}>חשפו את הקריאה</button>
     </section>
   );
 }
@@ -483,7 +611,7 @@ function ConcludePanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean 
       )}
       <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="ב… הערך עלה מ… ל… כש… . כשהחזרנו … הוא חזר ל… . לכן …" />
       <div className="sm">על אילו שורות בטבלה המסקנה נשענת?</div>
-      <div className="s2-chips">{v.records.table.map((r) => (
+      <div className="s2-chips">{[...v.records.table, ...(v.records.reveals.length ? [{ role: "reveal", label: "מקור עצמאי" }] : [])].map((r) => (
         <button key={r.role} type="button" className={`s2-cite ${rows.includes(r.role) ? "on" : ""}`} aria-pressed={rows.includes(r.role)}
           onClick={() => setRows((x) => (x.includes(r.role) ? x.filter((y) => y !== r.role) : [...x, r.role]))}>{rows.includes(r.role) ? "✓ " : ""}{r.label}</button>))}</div>
       <div className="muted sm">מספרים במסקנה: {units} · שורות: {rows.length}</div>

@@ -1,0 +1,18 @@
+# Brain 3 · a simulation scenario. Teacher only: the student never sees this file.
+# Requirement document 3: at 35 Hz and load L1, the teacher starts the event; the current in one conductor
+# drops to almost nothing while the two others rise, and 0.4 s later the drive blocks its output.
+# Fine time steps (dt 0.1 s), so the moment before the stop can be found. Values come from the station model.
+id: SC-PHASE-LOSS
+station: ST-MOT-VFD
+title: מוליך אחד מפסיק להעביר זרם, והווסת נחסם
+seed: 3503
+duration_s: 120
+dt: 0.1
+initial: {frequency: 35, load: L1}
+events:
+  - id: EV-PHASE-LOSS
+    when: {teacher_trigger: true}
+    inject: {zero: {role: line_current, instance: V}, couple: {role: line_current, instance: V, factor: 1.35}}
+    log: נרשם שינוי בזרמי המנוע
+    visible_to: student
+    then: {after_s: 0.4, set: {drive: blocked}, log: הווסת חסם את היציאה}

@@ -37,11 +37,125 @@ def actions_for(ex: dict, station: dict) -> list[dict]:
             out.append({"ref": ref, "type": kind, "control": param, "label": f"שינוי {c.get('label', param)}",
                         "kind": c.get("kind", "continuous"), "values": c.get("values"), "range": c.get("range"),
                         "step": c.get("step"), "unit": c.get("unit", ""), "role": role_of_control(station, param)})
+        elif kind == "reveal_source":
+            ins = (station.get("instruments") or {}).get(param, {})
+            out.append({"ref": ref, "type": kind, "instrument": param, "label": f"השוואה למקור עצמאי · {ins.get('name', param)}",
+                        "role": ins.get("measures"), "instances": instrument_channels(station, param)})
         elif kind == "wait":
             out.append({"ref": ref, "type": kind, "label": "בלי לשנות דבר: להמשיך לעקוב ולבדוק שהמצב נשמר"})
         else:
             out.append({"ref": ref, "type": kind, "label": ref})
     return out
+
+
+def instrument_channels(station: dict, instrument: str) -> list[dict]:
+    """The channels of an independent instrument, each with the station channel of the same instance."""
+    ins = (station.get("instruments") or {}).get(instrument) or {}
+    out = []
+    for rc in ins.get("channels", []):
+        inst = measure.channel_meta(station, rc).get("instance")
+        sc = next((c for c in station.get("roles", {}).get(ins.get("measures", ""), [])
+                   if measure.channel_meta(station, c).get("instance") == inst), None)
+        out.append({"instance": inst, "channel": rc, "station_channel": sc, "name": measure.channel_meta(station, rc)["name"],
+                    "station_name": measure.channel_meta(station, sc)["name"] if sc else ""})
+    return out
+
+
+def instrument_station_channel(station: dict, channel: str) -> str | None:
+    for name in (station.get("instruments") or {}):
+        for i in instrument_channels(station, name):
+            if i["channel"] == channel:
+                return i["station_channel"]
+    return None
+
+
+def reveal_target(flow, action: dict, instance, t) -> dict:
+    """Where an independent reading is taken: a channel of the instrument and a moment the group saved, while
+    the station ran normally, on the instance whose station reading changed there (a matched pair)."""
+    st = flow.station
+    pick = next((i for i in action.get("instances", []) if i["instance"] == instance), None)
+    if pick is None or not pick["station_channel"]:
+        raise PlanError("mismatch_pair", ["בחרו באיזה ערוץ של המקור העצמאי לקרוא"])
+    try:
+        t = float(t)
+    except (TypeError, ValueError):
+        raise PlanError("mismatch_pair", ["בחרו רגע מהטבלה"])
+    row = flow.row_at(t)
+    if row is None:
+        raise PlanError("mismatch_pair", ["בחרו רגע ששמרתם בטבלה, כדי ששתי הקריאות יהיו מאותו רגע"])
+    t = row["t"]
+    if flow.off_states(t):
+        raise PlanError("after_trip_only", [f"ברגע הזה {flow.off_states(t)[0]}"])
+    base = flow.window_by_role("baseline")
+
+    def moved(ch):
+        v, b = flow.station_value(ch, t), _stat(base, ch)
+        ok = isinstance(v, (int, float)) and isinstance(b, (int, float))
+        return (abs(v - b) if ok else 0.0), v, b
+
+    sc = pick["station_channel"]
+    d, sv, bv = moved(sc)
+    band = float(measure.sensor(st, sc).get("stable_band") or 0.0)
+    biggest = max((moved(i["station_channel"])[0] for i in action.get("instances", []) if i["station_channel"]), default=0.0)
+    # the instance under question: the one whose reading moved most there (or as much as it, within half)
+    if d <= 2 * band or d < 0.5 * biggest:
+        raise PlanError("mismatch_pair", [f"בחרתם {pick['name']} בשנייה {t:.1f}. ב{flow.row_label(row['role'])} "
+                                          f"{pick['station_name']} השתנה פחות מערוץ אחר לעומת הבסיס "
+                                          f"({measure.fmt(st, sc, bv)} ← {measure.fmt(st, sc, sv)})"])
+    return {**pick, "t": t, "row": row["role"], "station_value": sv, "baseline": bv}
+
+
+def reveal_center(flow, target: dict, pred: dict) -> float | None:
+    expect = pred.get("expect", "baseline")
+    if expect == "value":
+        try:
+            return float(pred.get("value"))
+        except (TypeError, ValueError):
+            return None
+    return {"change": target["station_value"], "baseline": target["baseline"]}.get(expect)
+
+
+def _build_reveal(flow, action: dict, data: dict) -> dict:
+    st = flow.station
+    target = reveal_target(flow, action, data.get("instance"), data.get("t"))
+    pred = data.get("prediction") or {}
+    if not str(pred.get("text", "")).strip() or not str(data.get("change_mind", "")).strip() or pred.get("half_width") in (None, ""):
+        raise PlanError("test_without_prediction", ["לפני החשיפה: כתבו מה תצפו לראות במקור העצמאי, באיזה טווח, ומה ישנה את דעתכם"])
+    center = reveal_center(flow, target, pred)
+    if center is None:
+        raise PlanError("test_without_prediction", ["בחרו למה אתם מצפים: לערך שבעמדה ברגע הזה, או לערך הבסיס"])
+    half = abs(float(pred["half_width"]))
+    rc, sc = target["channel"], target["station_channel"]
+    plaus = measure.tolerance(st, rc, half, target["station_value"] - target["baseline"])
+    if not plaus["ok"]:
+        raise PlanError("test_without_prediction", [f"הטווח שקבעתם {plaus['text']}"])
+    card = [{"kind": "pair", "channel": rc, "station_channel": sc, "t": target["t"],
+             "text": f"{target['name']} מול {target['station_name']}, באותו רגע (שנייה {target['t']:.1f})"},
+            {"kind": "station", "channel": sc, "value": target["station_value"],
+             "text": f"{target['station_name']} בעמדה: {measure.fmt(st, sc, target['station_value'])}"},
+            {"kind": "target", "channel": rc, "lo": center - half, "hi": center + half,
+             "text": f"{target['name']}, התחזית שלכם: {measure.fmt(st, rc, center - half)} עד {measure.fmt(st, rc, center + half)}"}]
+    return {"action": action, "changes": {}, "hold": [],
+            "prediction": {**pred, "text": str(pred.get("text", "")).strip()[:300], "role": action.get("role"), "channel": rc,
+                           "center": center, "half_width": half},
+            "reveal": {k: target[k] for k in ("instance", "channel", "station_channel", "t", "row")},
+            "change_mind": str(data.get("change_mind", "")).strip()[:300], "card": card}
+
+
+def pair_verdict(flow, plan: dict, reading: dict, center: float) -> dict:
+    """An independent reading against the prediction, beside the station's reading at the same moment."""
+    st = flow.station
+    half = float(plan["prediction"]["half_width"])
+    lo, hi, v = center - half, center + half, reading["value"]
+    ok = lo - 1e-9 <= v <= hi + 1e-9
+    checks = [{"ok": True, "condition": True,
+               "text": f"{reading['station_name']} בעמדה, שנייה {reading['t']:.1f}: {measure.fmt(st, reading['station_channel'], reading['station_value'])}"},
+              {"ok": ok, "condition": False,
+               "text": f"{reading['name']}, שנייה {reading['t']:.1f}: {measure.fmt(st, reading['channel'], v)}"
+                       f" (הטווח שקבעתם: {measure.fmt(st, reading['channel'], lo)} עד {measure.fmt(st, reading['channel'], hi)})"}]
+    if ok:
+        return {"verdict": "matches", "checks": checks, "text": "הקריאה העצמאית תואמת את התחזית"}
+    return {"verdict": "not_yet", "checks": checks, "text": "הקריאה העצמאית לא בטווח שקבעתם: התחזית טרם אומתה"}
 
 
 def _stat(w: dict | None, ch: str):
@@ -65,6 +179,8 @@ def build(flow, data: dict) -> dict:
     if len(refs) > 1:
         raise PlanError("two_variables", ["בחרו שינוי אחד בכל פעם. כך תדעו מה גרם לתוצאה"])
     action = chosen[0]
+    if action["type"] == "reveal_source":
+        return _build_reveal(flow, action, data)
     hold = [r for r in (data.get("hold") or []) if r in st.get("roles", {})]
     changes = {}
     if action["type"] == "set_control":

@@ -1141,3 +1141,7 @@ a.secondary.link-btn { color: var(--text); }
 .t-drawer .t-note { flex-shrink: 0; min-height: 64px; }
 .t-drawer > * { flex-shrink: 0; }
 .t-card-actions button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600; }
+
+/* a row at one moment (archetypes of a fault): the moment stepper under the graphs */
+.wb-moment { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wb-moment b { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }

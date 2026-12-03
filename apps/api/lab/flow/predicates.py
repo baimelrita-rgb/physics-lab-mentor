@@ -30,7 +30,8 @@ def _count(rule, f) -> bool:
     what = rule["count"]
     n = {"hypotheses": len(f.current_hypotheses()), "signals": len(f.rec["signals"]),
          "predictions": len(f.rec["predictions"]), "windows": len(f.rec["windows"]),
-         "snapshots": len(f.rec["snapshots"]), "plans": len(f.rec["plans"])}.get(what, 0)
+         "snapshots": len(f.rec["snapshots"]), "plans": len(f.rec["plans"]),
+         "reveals": len(f.rec.get("reveals", [])), "reveal_times": f.reveal_times()}.get(what, 0)
     return n >= rule.get("gte", 1) and n <= rule.get("lte", 10 ** 9)
 
 
@@ -51,8 +52,9 @@ def _has(rule, f) -> bool:
     if what == "test_run":
         # a run of the latest plan, made after the last verdict (a loop back to "test" needs a new plan)
         runs, verdicts = f.rec["runs"], f.rec["verdicts"]
-        return bool(runs) and runs[-1]["plan"] == len(f.rec["plans"]) - 1 and \
-            (not verdicts or runs[-1]["plan"] > verdicts[-1]["plan"])
+        # (an independent reading gets its verdict at once: it counts until the group loops back)
+        return bool(runs) and runs[-1]["plan"] == len(f.rec["plans"]) - 1 and not runs[-1].get("looped") and \
+            (not verdicts or runs[-1]["plan"] > verdicts[-1]["plan"] or bool(verdicts[-1].get("immediate")))
     if what == "conclusion":
         return bool((f.rec.get("conclusion") or {}).get("ok"))
     if what == "transfer":

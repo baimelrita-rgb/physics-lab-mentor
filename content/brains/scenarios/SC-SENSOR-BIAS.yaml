@@ -1,0 +1,16 @@
+# Brain 3 · a simulation scenario. Teacher only: the student never sees this file.
+# Requirement document 4: a few seconds after the baseline, the reading of one conductor's current sensor
+# rises by 0.6 A. The current itself does not change: an independent meter on the same conductor shows it.
+id: SC-SENSOR-BIAS
+station: ST-MOT-VFD
+title: קריאת זרם אחת עולה, והזרם עצמו לא
+seed: 3504
+duration_s: 120
+dt: 0.5
+initial: {frequency: 35, load: L1}
+events:
+  - id: EV-SENSOR-BIAS
+    when: {after: baseline_saved, delay_s: 4}
+    inject: {offset: {role: line_current, instance: V, value: 0.6}}
+    log: "תקלה מדומה: לקריאת הזרם במוליך V נוספו 0.6 A"
+    visible_to: teacher

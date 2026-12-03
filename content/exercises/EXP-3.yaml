@@ -1,0 +1,19 @@
+# Exercise · requirement document 3 (a conductor stops carrying current, then the drive blocks), on the
+# simulated motor station. The teacher starts the event from the teacher screen.
+id: EXP-3
+archetype: A-PHYS-FAULT
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-PHASE-LOSS}
+concepts: [C-ENERGY-PATH, C-EVIDENCE-INDEP]
+title: ניסוי שלישי · שלושת זרמי המנוע
+signals: {required: [line_current, drive_state], suggested: [output_frequency, frequency_command, load_command]}
+change: {by: teacher, event: EV-PHASE-LOSS}
+actions: {allow: ["reveal_source:clamp_meter"]}
+hypotheses: {codes: [H-PHASE-LOSS, H-SENSOR-FAULT, H-LOAD, H-FREQ, H-MOTOR-FAULT], min_count: 2}
+texts:
+  task: "עקבו אחרי שלושת זרמי המנוע. שמרו נקודת התחלה ובדקו אם בהמשך שלוש הקריאות משתנות באותו אופן. בסיום תסבירו מה עשוי היה לגרום לשינוי, ואיזו מדידה מחזקת את ההסבר."
+key:
+  cause: H-PHASE-LOSS
+  reveal: {instrument: clamp_meter, expect: change}   # the simulated group: the independent source agrees with the station
+  conclusion: "לפני העצירה הזרם במוליך אחד ירד כמעט לאפס, ושני מקורות ראו זאת, בזמן שבשני המוליכים האחרים עוד עבר זרם. רק אחר כך הווסת חסם את היציאה."

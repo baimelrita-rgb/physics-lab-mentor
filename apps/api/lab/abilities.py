@@ -54,8 +54,56 @@ def _conclusion_with_units(f) -> tuple[int, str]:
     return 1, f"{n} מספרים עם יחידות, {rows} שורות"
 
 
+def _event_order(f) -> tuple[int, str]:
+    """The row of the change was taken while the station still ran (before a protection acted)."""
+    tripped = sum(1 for r in f.rec["refused"] if r.get("trigger") == "after_trip_only")
+    if not any((s.get("role") or s.get("label")) == "change" for s in f.rec["snapshots"]):
+        return 0, "לא נשמר רגע השינוי"
+    return (2, "רגע השינוי נשמר לפני מעבר המצב, מהניסיון הראשון") if not tripped else \
+           (1, f"רגע השינוי נשמר אחרי {tripped} ניסיונות אחרי מעבר המצב")
+
+
+def _mismatches(f) -> int:
+    return sum(1 for e in f.rec["log"] if e["type"] in ("plan.refused", "recheck.refused") and e.get("trigger") == "mismatch_pair")
+
+
+def _matched_comparison(f) -> tuple[int, str]:
+    if not f.rec.get("reveals"):
+        return 0, "לא הושוו שתי קריאות"
+    n = _mismatches(f)
+    return (2, "אותו ערוץ ואותו רגע בשני המקורות, מהבחירה הראשונה") if not n else \
+           (1, f"אותו ערוץ ואותו רגע אחרי {n} בחירות שתוקנו")
+
+
+def _independent_check(f) -> tuple[int, str]:
+    rv = f.rec.get("reveals") or []
+    if not rv:
+        return 0, "לא נבדק מקור עצמאי"
+    matched = any(v.get("reveal") is not None and v["verdict"] == "matches" for v in f.rec["verdicts"])
+    return (2, "תחזית לפני החשיפה, והקריאה העצמאית תאמה אותה") if matched else \
+           (1, "נבדק מקור עצמאי, והתחזית עוד לא אומתה")
+
+
+def _recheck_other_time(f) -> tuple[int, str]:
+    n = f.reveal_times()
+    return (min(n, 2), {0: "לא נבדק מקור עצמאי", 1: "קריאה עצמאית ברגע אחד בלבד"}.get(n, f"קריאות עצמאיות ב־{n} רגעים שונים"))
+
+
+def _scope_of_conclusion(f) -> tuple[int, str]:
+    c = f.rec.get("conclusion")
+    if not c or not c.get("text"):
+        return 0, "אין מסקנה"
+    n, over, rv = c.get("numbers_with_units", 0), c.get("overclaim"), "reveal" in (c.get("rows") or [])
+    if c.get("ok") and n >= 2 and rv and not over:
+        return 2, f"{n} מספרים עם יחידות, נשענת על המקור העצמאי, בגבולות הנתונים"
+    why = [] + (["רחבה ממה שנמדד"] if over else []) + ([] if rv else ["בלי המקור העצמאי"]) + ([] if n >= 2 else [f"{n} מספרים עם יחידות"])
+    return 1, "מסקנה: " + ", ".join(why or ["חלקית"])
+
+
 RULES = {"valid_measurements": _valid_measurements, "one_variable": _one_variable,
-         "prediction_first": _prediction_first, "conclusion_with_units": _conclusion_with_units}
+         "prediction_first": _prediction_first, "conclusion_with_units": _conclusion_with_units,
+         "event_order": _event_order, "matched_comparison": _matched_comparison, "independent_check": _independent_check,
+         "recheck_other_time": _recheck_other_time, "scope_of_conclusion": _scope_of_conclusion}
 for _name, _fn in RULES.items():
     registry.implement("ability_rule", _name, _fn)
 

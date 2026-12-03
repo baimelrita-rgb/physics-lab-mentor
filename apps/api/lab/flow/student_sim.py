@@ -42,6 +42,79 @@ def _capture(f: FlowSession, c: Clock, role_phase: str, limit_s: float = 90.0) -
     return len(f.rec["windows"]) > saved
 
 
+class _Done(Exception):
+    pass
+
+
+def _moment(f: FlowSession, c: Clock, role_phase: str, limit_s: float = 60.0) -> bool:
+    """A careful group scrubs the graph: the first saved sample that differs from the baseline while the
+    station still runs normally (it checks before saving, so no refused attempt is recorded)."""
+    waited, start = 0.0, f.engine.now()
+    seen = {s["t"] for s in f.rec["snapshots"]}
+    while f.phase == role_phase and not f.rec["ended"] and waited <= limit_s:
+        c.t += 1.0 / max(f.engine.speed, 1e-6)
+        waited += 1.0
+        chans = list(dict.fromkeys(f.capture_channels() + f.state_channels()))
+        for p in f.engine.samples(start):
+            if p.t in seen or f.off_states(p.t):
+                continue
+            if not f._differs({ch: p.values.get(ch) for ch in chans}):
+                continue
+            try:
+                f.act("capture", {"t": p.t})
+                return True
+            except FlowError:
+                break
+    return False
+
+
+def _solve_reveal(f: FlowSession, c: Clock, ex: dict, action: dict, wrong: bool, out: dict):
+    """Test with the independent source: the instance that moved most, at the saved moment, predicting what
+    the key says the source shows (the wrong group predicts the other outcome); recheck if the phase asks."""
+    st = f.station
+    moment = next(m for m in reversed(f.moments()) if m["role"] != "baseline")
+    base = f.window_by_role("baseline")
+    best, d_best = None, -1.0
+    for i in action["instances"]:
+        sv, bv = f.station_value(i["station_channel"], moment["t"]), _stat(base, i["station_channel"])
+        if isinstance(sv, (int, float)) and isinstance(bv, (int, float)) and abs(sv - bv) > d_best:
+            best, d_best = (i, sv, bv), abs(sv - bv)
+    inst, sv, bv = best
+    expect = ((ex.get("key") or {}).get("reveal") or {}).get("expect", "baseline")
+    if wrong:
+        expect = "change" if expect == "baseline" else "baseline"
+    noise = float(measure.sensor(st, inst["channel"]).get("noise") or 0.0)
+    half = max(3 * noise, abs(sv - bv) / 5)
+    if half >= abs(sv - bv) / 2:
+        half = abs(sv - bv) / 2.5
+    f.act("plan", {"action": action["ref"], "instance": inst["instance"], "t": moment["t"],
+                   "prediction": {"text": "אם ההסבר המוביל נכון, המקור העצמאי יראה את הערך הזה", "expect": expect, "half_width": half},
+                   "change_mind": "אם המקור העצמאי יראה ערך אחר, נחזור להשערות"})
+    f.act("confirm", {})
+    if f.phase == "verify" and "recheck" in f.step_types():
+        c.t += 3.0 / max(f.engine.speed, 1e-6)
+        if f.rec["verdicts"][-1]["verdict"] == "matches" and _moment_any(f):
+            f.act("recheck", {"t": f.rec["snapshots"][-1]["t"], "text": "גם ברגע הזה נצפה לאותה תוצאה"})
+    out["verdict"] = f.rec["verdicts"][-1]["verdict"] if f.rec["verdicts"] else None
+    if out["verdict"] == "matches" and f.phase == "conclude":
+        r = f.rec["reveals"][-1]
+        unit = r["unit"]
+        f.act("conclude", {"text": f"ב{r['station_name']} הקריאה בעמדה השתנתה מ־{bv:.2f} {unit} ל־{sv:.2f} {unit}, "
+                                   f"והמקור העצמאי מדד באותו רגע {r['value']:.2f} {unit}. עוד לא ידוע מה בדיוק גרם לזה",
+                           "rows": ["baseline", "change", "reveal"]})
+        f.act("transfer", {"text": "נשווה לקריאה ממקור עצמאי באותו ערוץ ובאותו רגע, ונבדוק שוב ברגע אחר"})
+
+
+def _moment_any(f: FlowSession) -> bool:
+    """Save a row at the latest sample (the recheck step's capture), if the station runs."""
+    now = f.engine.now()
+    try:
+        f.act("capture", {"t": now})
+        return True
+    except FlowError:
+        return False
+
+
 def _stat(w: dict, ch: str):
     s = (w.get("channels") or {}).get(ch)
     return None if s is None else s.get("mean")
@@ -63,7 +136,14 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
             _capture(f, c, "baseline")
             if f.phase == "baseline":
                 f.act("predict", {"text": "אנחנו מצפים שהערכים ישתנו אחרי השינוי"})
-        if "change" in f.active_phases():
+        change_by = (ex.get("change") or {})
+        if change_by.get("by") == "teacher" and change_by.get("event") and f.phase == "change":
+            c.t += 2.0 / max(f.engine.speed, 1e-6)
+            f.engine.trigger(change_by["event"])              # the teacher starts the event from the teacher screen
+        if "change" in f.active_phases() and (f.step_config("capture", "change") or {}).get("kind") == "snapshot":
+            if not _moment(f, c, "change"):
+                out["reasons"].append("לא נמצא רגע של שינוי בזמן שהעמדה פעלה")
+        elif "change" in f.active_phases():
             if not _capture(f, c, "change"):
                 out["reasons"].append("לא נמצא חלון יציב אחרי השינוי")
         key = ex.get("key") or {}
@@ -76,8 +156,12 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
             if len(items) < 2:
                 items.append({"text": "משהו אחר השתנה", "expect": "נראה שינוי באות אחר"})
             f.act("hypotheses", {"items": items, "leading": 0})
-        base, change = f.window_by_role("baseline"), f.window_by_role("change")
         actions = {a["ref"]: a for a in __import__("lab.tests_plan", fromlist=["x"]).actions_for(ex, st)}
+        reveal = next((a for a in actions.values() if a["type"] == "reveal_source"), None)
+        if reveal and f.phase == "test":
+            _solve_reveal(f, c, ex, reveal, wrong, out)
+            raise _Done()
+        base, change = f.window_by_role("baseline"), f.window_by_role("change")
         # the role that moved most (relative to its stable band) is what the test predicts
         best, best_score = None, 0.0
         for r in f.rec["signals"]:
@@ -133,8 +217,11 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
                     f"ואחרי הבדיקה חזר לטווח שקבענו סביב {b:.2f} {unit}, ולכן ההסבר המוביל נתמך")
             f.act("conclude", {"text": text, "rows": rows})
             f.act("transfer", {"text": "נשנה רק דבר אחד בכל פעם, נשאיר את השאר קבוע ונשווה חלונות יציבים לבסיס"})
+    except _Done:
+        pass
     except FlowError as e:
         out["reasons"] += e.reasons
+    out["verdict"] = out["verdict"] or (f.rec["verdicts"][-1]["verdict"] if f.rec["verdicts"] else None)
     out["ended"], out["phase"] = f.rec["ended"], f.phase
     out["log"] = [x["type"] for x in f.rec["log"]]
     return out

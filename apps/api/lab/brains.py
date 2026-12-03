@@ -334,7 +334,7 @@ def solvability(recordings: dict | None = None) -> list[str]:
         r = solve(ex, recordings=recordings)
         if r["ended"] != "done":
             out.append(f"exercise {xid}: a simulated group does not finish ({r['phase']}: {'; '.join(r['reasons'][:2])})")
-        if (ex.get("key") or {}).get("control"):
+        if (ex.get("key") or {}).get("control") or (ex.get("key") or {}).get("reveal"):
             w = solve(ex, recordings=recordings, wrong=True)
             if w["verdict"] == "matches":
                 out.append(f"exercise {xid}: testing the wrong explanation also matches (the test does not discriminate)")

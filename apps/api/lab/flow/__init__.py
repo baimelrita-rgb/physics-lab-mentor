@@ -6,13 +6,15 @@ from .session import PHASES, FlowError, FlowSession  # noqa: F401
 def _register():
     from .. import registry
     for step in ("choose_signals", "predict", "capture", "await_change", "hypothesize", "plan_test", "run_test",
-                 "verify", "conclude", "transfer"):
+                 "verify", "conclude", "transfer", "recheck"):
         registry.implement("step", step, FlowSession)
-    for action in ("set_control", "wait"):
+    for action in ("set_control", "wait", "reveal_source"):
         registry.implement("action", action, FlowSession)
     registry.implement("verify", "window", FlowSession)
+    registry.implement("verify", "pair", FlowSession)
     for trig in ("transition_point", "two_variables", "test_without_prediction", "result_arrived",
-                 "guess_without_evidence", "single_signal_reason", "missing_info"):
+                 "guess_without_evidence", "single_signal_reason", "missing_info", "after_trip_only", "mismatch_pair",
+                 "claims_name", "overclaim"):
         registry.implement("trigger", trig, FlowSession)
 
 

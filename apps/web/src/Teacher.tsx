@@ -18,7 +18,7 @@ const ALERT_STYLE: Record<string, [string, string]> = {
   hand: ["#E4ECFA", "#1E4FA8"],
   stuck: ["#FDECEC", "#A12B2B"], hint3: ["#FFF1E0", "#9A4A06"], misconception: ["#F3F5F8", "#3A4450"],
   offtopic: ["#F3F5F8", "#3A4450"], safety: ["#FDECEC", "#A12B2B"], safety_warn: ["#FFF1E0", "#9A4A06"],
-  hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], struggling: ["#FFF1E0", "#9A4A06"], moved: ["#E4ECFA", "#1E4FA8"], duplicate_member: ["#FFF1E0", "#9A4A06"],
+  trigger: ["#E4ECFA", "#1E4FA8"], hazard: ["#FDECEC", "#A12B2B"], distress: ["#FDECEC", "#A12B2B"], offensive: ["#FFF1E0", "#9A4A06"], struggling: ["#FFF1E0", "#9A4A06"], moved: ["#E4ECFA", "#1E4FA8"], duplicate_member: ["#FFF1E0", "#9A4A06"],
 };
 const shade = (v: number | null): [string, string] =>
   v === 2 ? ["#DCEFDD", "#2E6B31"] : v === 1 ? ["#FFF1D6", "#8A5A00"] : v === 0 ? ["#F3F5F8", "#5A6573"] : ["#fff", "#5F6B78"];
@@ -410,6 +410,9 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 <div className="t-suggest">הצעה: {a.suggest}</div>
                 {["distress", "offensive", "struggling", "offtopic", "hand"].includes(a.kind) && a.session && (
                   <button className="sm" onClick={async () => { await teacherApi.action(a.session!, a.kind === "offtopic" ? "offtopic_done" : a.kind === "hand" ? "hand_done" : "concern_done"); refresh(); }}>טיפלתי</button>
+                )}
+                {a.kind === "trigger" && a.session && a.event && (
+                  <button className="sm" onClick={async () => { await teacherApi.flowTrigger(a.session!, a.event!); refresh(); }}>הפעלת האירוע</button>
                 )}
               </div>
             ))}

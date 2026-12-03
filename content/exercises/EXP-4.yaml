@@ -1,0 +1,19 @@
+# Exercise · requirement document 4 (one current reading rises by 0.6 A; the current itself does not), on
+# the simulated motor station. The event follows the baseline.
+id: EXP-4
+archetype: A-MEAS-FAULT
+station: ST-MOT-VFD
+status: draft
+source: {kind: sim, scenario: SC-SENSOR-BIAS}
+concepts: [C-MEAS-QUALITY, C-EVIDENCE-INDEP]
+title: ניסוי רביעי · קריאת זרם שעלתה
+signals: {required: [line_current, drive_state], suggested: [output_frequency, frequency_command, load_command]}
+change: {by: scripted, event: EV-SENSOR-BIAS}
+actions: {allow: ["reveal_source:clamp_meter"]}
+hypotheses: {codes: [H-SENSOR-FAULT, H-PHASE-LOSS, H-LOAD, H-FREQ, H-MOTOR-FAULT], min_count: 2}
+texts:
+  task: "עקבו אחרי הזרמים במנוע. בחרו נקודת התחלה, תעדו כל שינוי שתבחינו בו, והציעו דרך לברר מה גרם לו."
+key:
+  cause: H-SENSOR-FAULT
+  reveal: {instrument: clamp_meter, expect: baseline}
+  conclusion: "קריאת הזרם של מוליך אחד בעמדה עלתה בכ־0.6 A, והמודד העצמאי מדד באותו מוליך זרם קרוב לבסיס בשני רגעים. העלייה היא בדיווח, ולא בזרם."

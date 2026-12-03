@@ -1,0 +1,85 @@
+# Archetype · physical fault (docs/21, section 6.2). Something in the station really changed, a protection
+# may follow, and a reading alone cannot tell a real change from a wrong report: the group finds the first
+# moment of the change while the station still ran, then checks it against an independent source at the
+# same instance and the same moment. Requirement document 3 is its first exercise (EXP-3).
+# Slots: {window_s}; {state} and {normal}: the station's state channel and its normal value (brain 2).
+id: A-PHYS-FAULT
+title: תקלה בעמדה
+question: מה השתנה קודם, ואיזו מדידה עצמאית מבחינה בין שינוי אמיתי לבין קריאה שגויה?
+window_s: 5
+phases:
+  prep: {active: false}
+  task:
+    active: true
+    title: מה נשווה
+    clock: hold
+    prompt: "כדי לומר שערך השתנה צריך שתי מדידות: לפני ובזמן. באילו אותות תשתמשו? בחרו אותות וכתבו למה."
+    steps: [{type: choose_signals}]
+    advance_when: {all: [{has: required_signals}, {has: task_reason}]}
+  baseline:
+    active: true
+    title: מדידת בסיס
+    clock: run
+    prompt: "שמרו מדידת בסיס: חלון של {window_s} שניות אחרי שמתחת לגרף כתוב ״חלון יציב״. כל ערוץ נשמר בנפרד. אחר כך כתבו מה אתם מצפים לראות בהמשך."
+    steps: [{type: capture, config: {kind: window, role: baseline, label: בסיס}}, {type: predict}]
+    advance_when: {all: [{saved: baseline, stable: true}, {has: prediction}]}
+  change:
+    active: true
+    title: מה קרה קודם
+    clock: run
+    prompt: "המשיכו לעקוב אחרי הגרפים וביומן האירועים. כשמשהו משתנה, סמנו בגרף את הרגע הראשון שבו רואים את השינוי, כש{state} עדיין ״{normal}״, ושמרו שורת מדידה."
+    steps: [{type: await_change}, {type: capture, config: {kind: snapshot, role: change, label: רגע השינוי, while_running: true}}]
+    advance_when: {saved: change}
+  hypothesize:
+    active: true
+    title: השערה
+    clock: hold
+    prompt: "כתבו לפחות שני הסברים אפשריים לקריאה ששמרתם. לכל הסבר: מה הייתם מצפים למצוא אם הוא נכון? ובחרו הסבר מוביל."
+    steps: [{type: hypothesize}]
+    advance_when: {all: [{count: hypotheses, gte: 2}, {has: expectation, for: each_hypothesis}, {has: leading}]}
+  test:
+    active: true
+    title: מקור עצמאי
+    clock: hold
+    prompt: "קריאה חוזרת מאותו גרף לא תכריע. בחרו מקור עצמאי, את אותו ערוץ ואת אותו רגע ששמרתם, וכתבו לפני החשיפה מה תצפו לראות ומה ישנה את דעתכם."
+    steps: [{type: plan_test}, {type: run_test}]
+    advance_when: {has: test_run}
+  verify:
+    active: true
+    title: השוואה
+    clock: hold
+    prompt: "השוו את שתי הקריאות מאותו רגע. האם הן תומכות בהסבר המוביל?"
+    steps: [{type: verify, config: {kind: pair}}]
+    advance_when: {verdict: matches}
+  conclude:
+    active: true
+    title: מסקנה
+    clock: hold
+    prompt: "נסחו מסקנה עם מספרים ויחידות: מה קרה קודם, מה הראו שני המקורות, ומה עוד אי אפשר לקבוע. הצביעו על השורות בטבלה."
+    steps: [{type: conclude}, {type: transfer}]
+    advance_when: {all: [{has: conclusion}, {has: transfer}]}
+loops: {not_yet: [test, hypothesize]}
+tests_allowed: [reveal_source, show_channel]
+abilities: [event_order, matched_comparison, independent_check, scope_of_conclusion]
+triggers:
+  transition_point: {move: redirect_window, text: "סימנתם חלון מיד אחרי שינוי. בחרו חלון של {window_s} שניות אחרי שהתצוגה תסמן שהערכים יציבים."}
+  after_trip_only: {move: ask_evidence, text: "האם ברגע שסימנתם {state} עדיין היה ״{normal}״? חזרו בגרף כמה עשיריות שנייה אחורה, ובדקו איזו קריאה כבר השתנתה לפני כן."}
+  mismatch_pair: {move: same_instance, text: "כיצד השוואה בערוץ אחר או ברגע אחר תברר אם הקריאה ששמרתם אמינה? בחרו את אותו ערוץ ואת אותו רגע."}
+  two_variables: {move: one_variable, text: "בחרו בדיקה אחת בכל פעם, כדי שתדעו מה היא אומרת."}
+  test_without_prediction: {move: ask_prediction, text: "לפני החשיפה: מה אתם מצפים לראות במקור העצמאי, ומה יגרום לכם לשנות את דעתכם?"}
+  result_arrived: {move: back_to_prediction, text: "מה הראו שני המקורות באותו רגע? האם זה בטווח שקבעתם?"}
+  guess_without_evidence: {move: ask_evidence, text: "איזו ראיה תומכת בהסבר הזה? מה הייתם מצפים לראות אם הוא נכון?"}
+  claims_name: {move: ask_evidence, text: "איזו מן הקריאות ששמרתם מודדת באופן עצמאי את מה שקרה באותו ערוץ ובאותו רגע?"}
+  overclaim: {move: scope, text: "מה הנתונים שלכם מראים, ומה הם עוד לא מראים? נסחו את המסקנה בגבולות של מה שמדדתם."}
+  missing_info: {move: name_missing, text: "אילו ערוצים או קריאות חסרים כדי להכריע? אפשר לסיים בממצא ולהעביר למורה."}
+scope: {overclaim: [בוודאות, בטוח, הוכחנו, הוכחה, ללא ספק, בדיוק איפה, בדיוק היכן]}
+hints:
+  - "מה קרה ביומן האירועים בין השינוי בגרף לבין העצירה?"
+  - "השוו את הערוצים באותו רגע: איזה מהם השתנה אחרת מהאחרים?"
+  - "אם תקראו שוב את אותו מספר מאותו גרף, האם תוכלו להכריע? איזה מקור אחר יעזור?"
+transfer:
+  question: "בהרצה אחרת קריאה אחת בעמדה קפצה, ושתי האחרות לא. איך תבררו אם השתנה הגודל עצמו או רק הדיווח עליו?"
+  concepts: [עצמאי, מקור, מודד, אותו, רגע, ערוץ, השוואה, ייחוס, זמן]
+scaffolds:
+  G9: {window_hint: true, hypothesis_bank: true, starters: true, prefill_range: true}
+  G10: {window_hint: first_exercise, starters: true}

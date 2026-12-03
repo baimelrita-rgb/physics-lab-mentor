@@ -126,8 +126,11 @@ def window(station: dict, points: list, channels: list[str], t0: float, t1: floa
         stats[ch] = ChannelStat(mean, sd, lo, hi, n, m["unit"], "stale" if "stale" in q else "ok")
         sens = sensor(station, ch)
         band, slope_lim = sens.get("stable_band"), sens.get("stable_slope")
-        if band is not None and n and hi - lo > float(band) + 1e-9:
-            reasons.append(f"הערכים עוד משתנים: {m['name']} נע ב־{fmt(station, ch, hi - lo)} בתוך החלון")
+        # the band is for readings a second apart (brain 2 calibrates it on 1 s recordings): denser samples
+        # are averaged per second first, so a finer time step does not turn noise into "still moving"
+        spread = _spread_per_second(pts, vals)
+        if band is not None and n and spread > float(band) + 1e-9:
+            reasons.append(f"הערכים עוד משתנים: {m['name']} נע ב־{fmt(station, ch, spread)} בתוך החלון")
         elif slope_lim is not None and n > 2:
             ts = [p.t for p in pts]
             tm = sum(ts) / n
@@ -144,6 +147,19 @@ def window(station: dict, points: list, channels: list[str], t0: float, t1: floa
             reasons.append("יש שינוי בתוך החלון")
             break
     return Window(t0, t1, stats, not reasons, reasons, role)
+
+
+def _spread_per_second(pts: list, vals: list) -> float:
+    if not vals:
+        return 0.0
+    if len(pts) < 2 or pts[1].t - pts[0].t >= 1.0 - 1e-9:
+        return max(vals) - min(vals)
+    bins: dict[int, list[float]] = {}
+    t0 = pts[0].t
+    for p, v in zip(pts, vals):
+        bins.setdefault(int((p.t - t0) // 1.0 + 1e-9), []).append(v)
+    means = [sum(b) / len(b) for b in bins.values()]
+    return max(means) - min(means)
 
 
 def stable_now(station: dict, points: list, channels: list[str], now: float, seconds: float = 5.0,

@@ -206,6 +206,24 @@ hypotheses:
     concepts: []
     leak_terms: []
     confusions: {}
+  H-PHASE-LOSS:
+    label: כמעט לא עבר זרם באחד המוליכים
+    phrases: [מוליך, המוליך, מוליך אחד, באחד המוליכים, נתק, ניתוק, נותק, נקטע, פאזה, הפאזה, קו אחד, לא עבר זרם, הזרם באמת ירד]   # free-text hypotheses map to this code
+    explain: "באחד המוליכים שמזינים את המנוע כמעט לא עבר זרם, בזמן שבמוליכים האחרים עוד עבר."
+    kind: change
+    concepts: [C-ENERGY-PATH, C-EVIDENCE-INDEP]
+    leak_terms: [איבוד פאזה, אובדן פאזה, נפילת פאזה, הפאזה נפלה, פאזה חסרה, נתק בפאזה, ניתוק פאזה, פאזה נותקה]
+    confusions: {}
+  H-SENSOR-FAULT:
+    label: ערוץ המדידה מדווח ערך שגוי
+    phrases: [חיישן, החיישן, החיישן התקלקל, חיישן הזרם, קריאה שגויה, ערך שגוי, הדיווח, רק הדיווח, ערוץ המדידה, טעות מדידה, המד טועה]   # free-text hypotheses map to this code
+    explain: "המספר שמוצג בעמדה לא מתאר את מה שקורה באמת: הבעיה בערוץ המדידה, ולא במנוע."
+    kind: fault
+    fault: offset
+    needs_independent: true     # naming it without an independent reading gets the claims_name question
+    concepts: [C-MEAS-QUALITY, C-EVIDENCE-INDEP]
+    leak_terms: [סטיית חיישן, היסט קבוע, אופסט, החיישן מוסיף, תוספת קבועה, הזזה קבועה בחיישן]
+    confusions: {}
   H-INSUFFICIENT:
     label: אין די ראיות
     phrases: [אין מספיק, לא מספיק נתונים, אי אפשר לדעת, לא ברור מהנתונים]   # free-text hypotheses map to this code (docs/21, section 8)

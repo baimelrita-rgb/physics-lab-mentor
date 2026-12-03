@@ -10,7 +10,7 @@ Nothing here names a station, a channel or an exercise: phases, roles and gates 
 """
 from __future__ import annotations
 
-from .. import abilities, brains
+from .. import abilities, brains, measure, tests_plan
 from .session import FlowError, FlowSession
 
 STUCK_S = 300          # a group in one phase longer than this is flagged (the same five minutes as before)
@@ -80,10 +80,20 @@ def _describe(f: FlowSession, e: dict) -> str | None:
     if t == "task.signals":
         return "בחרו אותות: " + ", ".join(f.role_name(r) for r in g("signals") or []) + (f" · {g('reason')}" if g("reason") else "")
     if t == "capture.saved":
-        when = f"שניות {g('t0'):.0f}–{g('t1'):.0f}" if g("t0") is not None else f"שנייה {g('t', 0):.0f}"
+        when = f"שניות {g('t0'):.0f}–{g('t1'):.0f}" if g("t0") is not None else f"שנייה {g('t', 0):.1f}"
         return f"נשמרה מדידה: {f.row_label(g('role'))} ({when})"
     if t == "capture.refused":
-        return f"מדידה נדחתה: {f.row_label(g('role'))} (שניות {g('t0'):.0f}–{g('t1'):.0f}) · " + "; ".join(g("reasons") or [])
+        when = f"שניות {g('t0'):.0f}–{g('t1'):.0f}" if g("t0") is not None else f"שנייה {g('t', 0):.1f}"
+        return f"מדידה נדחתה: {f.row_label(g('role'))} ({when}) · " + "; ".join(g("reasons") or [])
+    if t == "reveal":
+        name = measure.channel_meta(f.station, g("channel"))["name"]
+        sname = measure.channel_meta(f.station, tests_plan.instrument_station_channel(f.station, g("channel")) or g("channel"))["name"]
+        return (f"{'בדיקה חוזרת' if g('recheck') else 'מקור עצמאי'}: {name} {measure.fmt(f.station, g('channel'), g('value'))}, "
+                f"{sname} בעמדה {measure.fmt(f.station, g('channel'), g('station_value'))} (שנייה {g('t', 0):.1f})")
+    if t == "recheck.refused":
+        return "בדיקה חוזרת נדחתה: " + "; ".join(g("reasons") or [])
+    if t == "conclusion.overclaim":
+        return "המסקנה רחבה ממה שנמדד: " + ", ".join(g("words") or [])
     if t == "predict":
         return f"תחזית: {g('text')}"
     if t == "hypotheses.saved":
@@ -92,6 +102,10 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         return "הסברים: " + " · ".join(("★ " if i == lead else "") + h["text"] for i, h in enumerate(items))
     if t == "plan.refused":
         return "הצעת בדיקה נדחתה: " + "; ".join(g("reasons") or [])
+    if t == "plan.saved" and g("reveal"):
+        rv = g("reveal")
+        return f"הצעת בדיקה: {measure.channel_meta(f.station, rv['channel'])['name']}, שנייה {rv['t']:.1f}" + \
+            (f" · תחזית: {g('prediction')}" if g("prediction") else "")
     if t == "plan.saved":
         ctl = f.station.get("controls") or {}
         return "הצעת בדיקה: " + ", ".join(f"{(ctl.get(k) or {}).get('label', k)} ← {v}" for k, v in (g("changes") or {}).items()) \
@@ -158,7 +172,7 @@ def timeline(f: FlowSession) -> list[dict]:
             open_refusals[("capture", e.get("role"))] = True
         elif e["type"] == "capture.saved" and open_refusals.pop(("capture", e.get("role")), None):
             mark = "correction"
-        elif e["type"] == "plan.refused":
+        elif e["type"] in ("plan.refused", "recheck.refused", "conclusion.overclaim"):
             mark = "early"
             open_refusals[("plan", None)] = True
         elif e["type"] == "plan.saved" and open_refusals.pop(("plan", None), None):
@@ -212,6 +226,11 @@ def card(f: FlowSession, index: int) -> dict:
     if gates:
         alerts.append({"kind": "approve", "title": "ממתינים לאישור המורה", "text": f"{f.label}: {', '.join(gates)}",
                        "suggest": "פתחו את יומן הקבוצה ואשרו."})
+    ch = f.ex.get("change") or {}
+    if ch.get("by") == "teacher" and "await_change" in f.step_types() and not f.engine.triggers:
+        log = next((e.get("log", "") for e in f.engine.teacher_events() if e["id"] == ch.get("event")), "")
+        alerts.append({"kind": "trigger", "title": "ממתינים לאירוע מהמורה", "text": f"{f.label}: {log or ch.get('event', '')}",
+                       "suggest": "כשתרצו, הפעילו את האירוע מיומן הקבוצה (״הפעלה״).", "event": ch.get("event")})
     if not f.rec["ended"] and not f.rec.get("paused") and in_phase > STUCK_S:
         alerts.append({"kind": "stuck", "title": "תקועים בשלב", "text": f"{f.label}: {in_phase // 60} דקות ב{_phase_title(f, f.phase)}",
                        "suggest": "שלחו רמז או גשו לקבוצה."})

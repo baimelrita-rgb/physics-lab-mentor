@@ -15,6 +15,7 @@ type Props = {
   windowS: number;
   selection: { t0: number; t1: number } | null;
   onPick?: (t1: number) => void;
+  resolution?: number;                        // pick a moment at this step (a row), instead of a window end in seconds
   windows: Win[];
   refused: Win | null;
   events: { t: number; text: string }[];
@@ -35,7 +36,13 @@ export function SyncGraphs(p: Props) {
     if (!p.onPick || !box.current) return;
     const r = box.current.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
-    const t = Math.round(((px - X0) / (X1 - X0)) * p.xmax);
+    const raw = ((px - X0) / (X1 - X0)) * p.xmax;
+    if (p.resolution) {
+      const t = Math.round(raw / p.resolution) * p.resolution;
+      p.onPick(Math.max(0, Math.min(p.upto, Number(t.toFixed(3)))));
+      return;
+    }
+    const t = Math.round(raw);
     p.onPick(Math.max(p.windowS, Math.min(Math.floor(p.upto), t)));
   };
   const step = p.xmax > 120 ? 30 : p.xmax > 60 ? 20 : 10;
@@ -84,17 +91,17 @@ function Graph({ sig, series, x, p }: { sig: SignalInfo; series: Record<string, 
           </span>
         )}
         <span className="wb-now" dir="ltr">
-          {sig.channels.map((c) => { const l = last(c.key); return <span key={c.key}>{sig.channels.length > 1 ? `${c.instance ?? ""} ` : ""}{fmtVal(l?.[1] ?? null, dec)}{l && l[2] !== "ok" ? ` · ${l[2] === "stale" ? "ישן" : "חסר"}` : ""}</span>; })}
+          {sig.channels.map((c) => { const l = last(c.key); return <span key={c.key}>{sig.channels.length > 1 ? `${c.instance ?? ""} ` : ""}{typeof l?.[1] === "string" ? (c.labels?.[l[1]] ?? l[1]) : fmtVal(l?.[1] ?? null, dec)}{l && l[2] !== "ok" ? ` · ${l[2] === "stale" ? "ישן" : "חסר"}` : ""}</span>; })}
         </span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${sig.name}: ${describe(sig, series, dec)}`} style={{ direction: "ltr" }}>
         {p.windows.map((w, i) => (
           <g key={`w${i}`}>
-            <rect x={x(w.t0)} y={2} width={x(w.t1) - x(w.t0)} height={H - 4} className={`wb-win saved r${i % 3}`} />
+            <rect x={x(w.t0)} y={2} width={Math.max(2, x(w.t1) - x(w.t0))} height={H - 4} className={`wb-win saved r${i % 3}`} />
           </g>
         ))}
-        {p.refused && <rect x={x(p.refused.t0)} y={2} width={x(p.refused.t1) - x(p.refused.t0)} height={H - 4} className="wb-win refused" />}
-        {p.selection && <rect x={x(p.selection.t0)} y={1} width={x(p.selection.t1) - x(p.selection.t0)} height={H - 2} className="wb-win sel" />}
+        {p.refused && <rect x={x(p.refused.t0)} y={2} width={Math.max(2, x(p.refused.t1) - x(p.refused.t0))} height={H - 4} className="wb-win refused" />}
+        {p.selection && <rect x={x(p.selection.t0)} y={1} width={Math.max(2, x(p.selection.t1) - x(p.selection.t0))} height={H - 2} className="wb-win sel" />}
         {p.events.map((e, i) => <line key={`e${i}`} x1={x(e.t)} x2={x(e.t)} y1={0} y2={H} className="wb-evline" vectorEffect="non-scaling-stroke" />)}
         <line x1={X0} x2={X1} y1={Y1} y2={Y1} stroke="var(--axis)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         {kind === "categorical"
@@ -131,7 +138,7 @@ function States({ sig, series, x }: { sig: SignalInfo; series: Record<string, Se
   return <>{segs.map((s, i) => (
     <g key={i}>
       <rect x={x(s.t0)} y={30} width={Math.max(2, x(s.t1) - x(s.t0))} height={32} className={`wb-state s${i % 2}`} />
-      <text x={x(s.t0) + 4} y={52} className="wb-statetext">{s.v}</text>
+      <text x={x(s.t0) + 4} y={52} className="wb-statetext">{sig.channels[0]?.labels?.[s.v] ?? s.v}</text>
     </g>
   ))}</>;
 }

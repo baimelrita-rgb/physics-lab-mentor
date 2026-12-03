@@ -152,7 +152,7 @@ export type ClassData = {
 export type SetupItem = { param: string; value: string | number; unit?: string; note?: string; status?: string; channel?: string; tolerance?: number };
 export type SetupComponent = { id: string; name: string; model: string; needed: boolean; channels: string[]; settings: SetupItem[] };
 
-export type Alert = { kind: string; title: string; text: string; suggest: string; station?: string; session?: string };
+export type Alert = { kind: string; title: string; text: string; suggest: string; station?: string; session?: string; event?: string };
 export type Card = {
   kind?: "flow";
   id: string; label: string; members: string[]; member_names?: string[]; index: number; state: string; stage: string; step: number;
