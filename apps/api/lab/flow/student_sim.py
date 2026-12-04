@@ -105,6 +105,26 @@ def _solve_reveal(f: FlowSession, c: Clock, ex: dict, action: dict, wrong: bool,
         f.act("transfer", {"text": "נשווה לקריאה ממקור עצמאי באותו ערוץ ובאותו רגע, ונבדוק שוב ברגע אחר"})
 
 
+def _solve_record(f: FlowSession, c: Clock, ex: dict, action: dict, wrong: bool, out: dict):
+    """Test with the data record: the channel and category of the key at the saved moment (the wrong group
+    predicts that the reading was measured then); the recheck at another moment, with the same prediction."""
+    key = (ex.get("key") or {}).get("reveal") or {}
+    moment = next(m for m in reversed(f.moments()) if m["role"] != "baseline")
+    expect = "ok" if wrong else key.get("expect", "ok")
+    f.act("plan", {"action": action["ref"], "channel": key.get("channel"), "t": moment["t"],
+                   "prediction": {"expect": expect, "text": "אם ההסבר המוביל נכון, כך תיראה הרשומה ברגע הזה"},
+                   "change_mind": "אם הרשומה תראה משהו אחר, נחזור להשערות"})
+    f.act("confirm", {})
+    if f.phase == "verify" and "recheck" in f.step_types():
+        c.t += 3.0 / max(f.engine.speed, 1e-6)
+        if f.rec["verdicts"][-1]["verdict"] == "matches" and _moment_any(f):
+            f.act("recheck", {"t": f.rec["snapshots"][-1]["t"], "expect": expect, "text": "גם ברגע הזה נצפה לאותה רשומה"})
+    out["verdict"] = f.rec["verdicts"][-1]["verdict"] if f.rec["verdicts"] else None
+    if out["verdict"] == "matches" and f.phase == "conclude":
+        f.act("conclude", {"text": (ex.get("key") or {}).get("conclusion", ""), "rows": ["baseline", "change", "reveal"]})
+        f.act("transfer", {"text": "נבדוק ברשומה של אותו ערוץ ובאותו רגע אם הערך נמדד אז, ונבדוק שוב ברגע אחר"})
+
+
 def _solve_series(f: FlowSession, c: Clock, ex: dict, action: dict, out: dict):
     """A series: the key's values, the other controls held, a stable window per value; then the relation as
     a rate of change, read from its own points."""
@@ -247,6 +267,10 @@ def solve(ex: dict, *, scenario: dict | None = None, recordings: dict | None = N
         runs = next((a for a in actions.values() if a["type"] == "compare_runs"), None)
         if runs and f.phase == "test":
             _solve_runs(f, c, ex, runs, wrong, out)
+            raise _Done()
+        record = next((a for a in actions.values() if a["type"] == "reveal_source" and a.get("record")), None)
+        if record and f.phase == "test":
+            _solve_record(f, c, ex, record, wrong, out)
             raise _Done()
         reveal = next((a for a in actions.values() if a["type"] == "reveal_source"), None)
         if reveal and f.phase == "test":

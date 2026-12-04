@@ -93,6 +93,11 @@ class FlowSession:
         base.update((self.ex.get("phases") or {}).get(key) or {})
         return base
 
+    @property
+    def hints(self) -> list[str]:
+        """The exercise's own hints when it has them (its test differs from the archetype's usual one), else the archetype's."""
+        return list(self.ex.get("hints") or self.archetype.get("hints") or [])
+
     def active_phases(self) -> list[str]:
         return [p for p in PHASES if self.phase_cfg(p).get("active")]
 
@@ -131,7 +136,8 @@ class FlowSession:
     def _say(self, trigger: str | None, text: str | None = None, **slots):
         """The mentor's message: a trigger text of the archetype, or the phase prompt. Templates are
         filled from the run and the exercise ({window_s}, …)."""
-        t = (self.archetype.get("triggers") or {}).get(trigger or "", {})
+        t = {**(self.archetype.get("triggers") or {}).get(trigger or "", {}),
+             **((self.ex.get("triggers") or {}).get(trigger or "") or {})}          # the exercise may word a trigger its own way
         msg = self._fill(text or t.get("text") or self.phase_cfg(self.phase).get("prompt", ""), **slots)
         if trigger:
             self._action_said = msg        # a trigger's question stays when the same action enters a new phase
@@ -381,6 +387,8 @@ class FlowSession:
             if ch not in base["channels"]:
                 continue
             b = (base["channels"].get(ch) or {}).get("mean")
+            if v is None and b is not None:          # a reading that disappeared is a change the group sees
+                return True
             if isinstance(v, str) or isinstance(b, str):
                 if v != b:
                     return True
@@ -428,27 +436,43 @@ class FlowSession:
     def reveal_times(self) -> int:
         return len({round(r["t"], 1) for r in self.rec.get("reveals", [])})
 
-    def _reveal(self, plan: dict, target: dict, center: float, text: str, recheck: bool = False):
-        """One independent reading at a saved moment, its verdict at once, and the record of both."""
-        r = self.engine.reveal(target["channel"], target["t"])
-        if r is None:
-            raise FlowError(["אין עדיין קריאה מהמקור העצמאי ברגע הזה"])
+    def _target(self, plan: dict, t):
+        """The saved moment of an independent check: an instrument channel, or the data record of a channel."""
+        rv = plan["reveal"]
+        if rv.get("record"):
+            return tests_plan.record_target(self, plan["action"], rv["channel"], t)
+        return tests_plan.reveal_target(self, plan["action"], rv["instance"], t)
+
+    def _reveal(self, plan: dict, target: dict, center, text: str, recheck: bool = False, expect: str | None = None):
+        """One independent reading at a saved moment, its verdict at once, and the record of both. From the data
+        record, the reading is what the record says about the station's own reading (quality and age)."""
+        record = plan["reveal"].get("record")
+        if record:
+            r = {"value": None}
+        else:
+            r = self.engine.reveal(target["channel"], target["t"])
+            if r is None:
+                raise FlowError(["אין עדיין קריאה מהמקור העצמאי ברגע הזה"])
         reading = {**{k: target[k] for k in ("instance", "channel", "station_channel", "name", "station_name", "row")},
                    "instrument": plan["action"].get("instrument"), "t": target["t"], "value": r["value"],
-                   "station_value": self.station_value(target["station_channel"], target["t"]),
+                   "station_value": target["station_value"] if record else self.station_value(target["station_channel"], target["t"]),
                    "unit": measure.channel_meta(self.station, target["channel"])["unit"], "prediction": text,
                    "center": center, "recheck": recheck, "plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()}
+        if record:
+            reading.update({"record": record, "quality": target["quality"], "age": target["age"], "expect": expect})
         self.rec.setdefault("reveals", []).append(reading)
         self._log("reveal", origin="measurement", instance=reading["instance"], t=reading["t"], channel=reading["channel"],
-                  value=reading["value"], station_value=reading["station_value"], recheck=recheck)
-        v = tests_plan.pair_verdict(self, plan, reading, center)
+                  value=reading["value"], station_value=reading["station_value"], recheck=recheck,
+                  **({"record": record, "quality": target["quality"], "age": target["age"], "expect": expect} if record else {}))
+        v = tests_plan.record_verdict(self, plan, reading, expect) if record else tests_plan.pair_verdict(self, plan, reading, center)
         self.rec["verdicts"].append({**v, "window": None, "reveal": len(self.rec["reveals"]) - 1, "immediate": True,
                                      "plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()})
         self._log("verdict", origin="measurement", verdict=v["verdict"])
         if v["verdict"] == "matches":
             self._say("result_arrived")
         else:
-            self._say(None, v["text"] + ". בדקו לפי הסדר: אותו ערוץ, אותו רגע, ואז הערך עצמו. אפשר לבדוק שוב או לעדכן את ההשערה.")
+            self._say(None, v["text"] + (". מה אומרת הרשומה על הקריאה שראיתם, ואיזה הסבר מתאים לזה? אפשר לבדוק שוב או לעדכן את ההשערה."
+                                         if record else ". בדקו לפי הסדר: אותו ערוץ, אותו רגע, ואז הערך עצמו. אפשר לבדוק שוב או לעדכן את ההשערה."))
             self._action_said = self.rec["mentor"]["text"]       # stays when the reading moves the group to the next phase
 
     def do_recheck(self, d: dict):
@@ -458,8 +482,9 @@ class FlowSession:
         if plan is None:
             raise FlowError(["קודם בדיקה במקור העצמאי"])
         text = " ".join(str(d.get("text", "")).split())[:300]
+        record = plan["reveal"].get("record")
         try:
-            target = tests_plan.reveal_target(self, plan["action"], plan["reveal"]["instance"], d.get("t"))
+            target = self._target(plan, d.get("t"))
         except tests_plan.PlanError as e:
             self._log("recheck.refused", trigger=e.trigger, reasons=e.reasons)
             self._say(e.trigger)
@@ -467,10 +492,14 @@ class FlowSession:
         if any(abs(r["t"] - target["t"]) < 1.0 for r in self.rec["reveals"]):
             self._say(None, "את הרגע הזה כבר בדקתם. שמרו שורה ברגע אחר, כדי לראות אם הפער נשמר.")
             raise FlowError(["בחרו רגע אחר מזה שכבר בדקתם, כדי לראות אם הפער נשמר"])
-        if not text:
-            raise FlowError(["לפני החשיפה: כתבו מה תצפו לראות במקור העצמאי ברגע הזה"], "test_without_prediction")
+        cats = tests_plan.record_doc(self, plan["action"]).get("categories", {}) if record else {}
+        if not text or (record and d.get("expect") not in cats):
+            raise FlowError(["לפני החשיפה: בחרו וכתבו מה תצפו לראות ברגע הזה"], "test_without_prediction")
         self._scan(text)
-        self._reveal(plan, target, tests_plan.reveal_center(self, target, plan["prediction"]), text, recheck=True)
+        if record:
+            self._reveal(plan, target, None, text, recheck=True, expect=d["expect"])
+        else:
+            self._reveal(plan, target, tests_plan.reveal_center(self, target, plan["prediction"]), text, recheck=True)
 
     def do_hypotheses(self, d: dict):
         self._require("hypothesize")
@@ -515,11 +544,12 @@ class FlowSession:
         if self.rec.get("paused") or (self.rec.get("problem") or {}).get("kind") == "danger":
             raise FlowError(["המורה עצר/ה את הניסוי. הבדיקה תרוץ אחרי שהמורה ימשיך/תמשיך"])
         if plan.get("reveal"):               # an independent reading: at a moment already recorded, no run needed
-            target = tests_plan.reveal_target(self, plan["action"], plan["reveal"]["instance"], plan["reveal"]["t"])
+            target = self._target(plan, plan["reveal"]["t"])
             plan["confirmed"] = True
             self.rec["runs"].append({"plan": len(self.rec["plans"]) - 1, "t_run": self.engine.now()})
             self._log("test.run", action=plan["action"]["ref"], changes={}, t_run=self.engine.now())
-            self._reveal(plan, target, plan["prediction"]["center"], plan["prediction"].get("text", ""))
+            self._reveal(plan, target, plan["prediction"].get("center"), plan["prediction"].get("text", ""),
+                         expect=plan["prediction"].get("expect"))
             return
         if plan.get("reference"):            # a reference document: its value shows now, against the saved row
             plan["confirmed"] = True
@@ -740,7 +770,7 @@ class FlowSession:
 
     def do_hint(self, d: dict):
         """The archetype's hints, in order (docs/21, section 10.2): the quota and the 45 s gap of round 3."""
-        hints = list(self.archetype.get("hints") or [])
+        hints = list(self.hints)
         n = self.hints_used()
         if n >= min(self.hint_quota, len(hints)):
             raise FlowError(["נגמרו הרמזים. אפשר לקרוא למורה"])
@@ -848,7 +878,10 @@ class FlowSession:
         elif p == "test":
             planned = bool(self.rec["plans"]) and not self.rec["plans"][-1]["confirmed"]
             out.append({"ok": planned or bool(self.rec["runs"]), "text": "הצעת בדיקה: פעולה אחת, תחזית וטווח"})
-            if "reveal_source" in [a["type"] for a in tests_plan.actions_for(self.ex, self.station)]:
+            acts = tests_plan.actions_for(self.ex, self.station)
+            if any(a.get("record") for a in acts):
+                out[-1]["text"] = "הצעת בדיקה: ערוץ, רגע ששמרתם, ומה תראה הרשומה לפני החשיפה"
+            elif "reveal_source" in [a["type"] for a in acts]:
                 out[-1]["text"] = "הצעת בדיקה: אותו ערוץ ואותו רגע, ותחזית לפני החשיפה"
             out.append({"ok": bool(self.rec["runs"]) and self.rec["runs"][-1]["plan"] == len(self.rec["plans"]) - 1, "text": "אישרתם את הבדיקה"})
         elif p == "verify":
@@ -865,9 +898,11 @@ class FlowSession:
                     out.append({"ok": i < s["index"], "text": f"נקודה {i + 1}: {tests_plan.LTR}{x:g} {unit}".rstrip() + tests_plan.PDI +
                                 (" · עכשיו" if i == s["index"] else "")})
                 return out
-            out.append({"ok": v == "matches", "text": "קריאה עצמאית שתואמת את התחזית" if reveal else "מדידת אימות בחלון יציב שתואמת את התחזית"})
+            record = reveal and self.rec["reveals"][0].get("record")
+            out.append({"ok": v == "matches", "text": "רשומה שתואמת את התחזית" if record else
+                        "קריאה עצמאית שתואמת את התחזית" if reveal else "מדידת אימות בחלון יציב שתואמת את התחזית"})
             if "recheck" in self.step_types():
-                out.append({"ok": self.reveal_times() >= 2, "text": "בדיקה חוזרת במקור העצמאי, ברגע אחר"})
+                out.append({"ok": self.reveal_times() >= 2, "text": "בדיקה חוזרת ברשומה, ברגע אחר" if record else "בדיקה חוזרת במקור העצמאי, ברגע אחר"})
         elif p == "conclude":
             out.append({"ok": bool((self.rec.get("conclusion") or {}).get("ok")), "text": "מסקנה עם מספר ויחידה, ושתי שורות מהטבלה"})
             out.append({"ok": bool((self.rec.get("transfer") or {}).get("accepted")), "text": "ענית על שאלת ההעברה"})
@@ -894,6 +929,15 @@ class FlowSession:
     def _reveals_view(self) -> list[dict]:
         out = []
         for r in self.rec.get("reveals", []):
+            if r.get("record"):
+                action = {"record": r["record"]}
+                out.append({"name": tests_plan.record_doc(self, action).get("name", ""), "station_name": r["station_name"], "t": r["t"],
+                            "instance": r["instance"], "record": True,
+                            "categories": [{"id": k, "name": v} for k, v in tests_plan.record_doc(self, action).get("categories", {}).items()],
+                            "text": tests_plan.record_text(self, action, r["quality"], r["age"]),
+                            "station_text": measure.fmt(self.station, r["channel"], r["station_value"]) if isinstance(r["station_value"], (int, float)) else "אין ערך",
+                            "prediction": r.get("prediction", ""), "recheck": r.get("recheck", False)})
+                continue
             out.append({"name": r["name"], "station_name": r["station_name"], "t": r["t"], "instance": r["instance"],
                         "text": measure.fmt(self.station, r["channel"], r["value"]),
                         "station_text": measure.fmt(self.station, r["station_channel"], r["station_value"]),
@@ -968,7 +1012,7 @@ class FlowSession:
             "needs": self.needs(), "mentor": self.rec["mentor"],
             "now": round(now, 3), "holding": self.engine.holding,
             "hand": self.rec.get("hand"), "problem": self.rec.get("problem"), "paused": bool(self.rec.get("paused")),
-            "hints": {"used": self.hints_used(), "left": max(0, min(self.hint_quota, len(self.archetype.get("hints") or [])) - self.hints_used()),
+            "hints": {"used": self.hints_used(), "left": max(0, min(self.hint_quota, len(self.hints)) - self.hints_used()),
                       "wait": self.hint_wait()},
             "chat": self.rec.get("chat", [])[-3:],
             "scaffolds": {**self.scaffolds(), "data": self.scaffold_data()},

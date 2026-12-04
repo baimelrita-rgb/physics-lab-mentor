@@ -25,13 +25,14 @@ export type SeriesView = {
   fit: { slope: number; intercept: number } | null;
 };
 export type Instance = { instance: string; channel: string; station_channel: string; name: string; station_name: string };
-export type Reveal = { name: string; station_name: string; t: number; instance: string; text: string; station_text: string; prediction: string; recheck: boolean };
+export type Reveal = { name: string; station_name: string; t: number; instance: string; text: string; station_text: string; prediction: string; recheck: boolean; record?: boolean; categories?: { id: string; name: string }[] };
 export type TestAction = {
   ref: string; type: string; label: string; control?: string; kind?: "continuous" | "level";
   values?: string[] | null; range?: [number, number] | null; step?: number | null; unit?: string; role?: string | null;
   instrument?: string; instances?: Instance[];
   reference?: string; entries?: { id: string; name: string; unit: string }[];   // a reference document (nameplate)
   run?: string; text?: string;                                                 // the next run of the exercise
+  record?: string; categories?: { id: string; name: string }[];                // the data record (measured then, missing, earlier)
 };
 export type Verdict = { verdict: "matches" | "not_yet" | "invalid"; text: string; checks: { ok: boolean; text: string; condition: boolean }[] };
 export type Hypothesis = { text: string; expect: string; code?: string | null };
@@ -69,7 +70,7 @@ export type FlowView = {
     hypotheses: { items: Hypothesis[]; leading: number | null } | null;
     plan: { action: TestAction; changes: Record<string, unknown>; hold: string[]; prediction: Record<string, unknown>;
             change_mind: string; card: CardItem[]; confirmed: boolean;
-            reveal?: { instance: string; t: number; row: string } | null;
+            reveal?: { instance: string; t: number; row: string; record?: string } | null;
             series?: { values: number[]; index: number } | null;
             reference?: { row: string; role: string; entry: string } | null;
             runs?: { run: string; label: string } | null } | null;

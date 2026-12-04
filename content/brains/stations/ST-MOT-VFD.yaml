@@ -168,6 +168,17 @@ sensors:
 instruments:
   clamp_meter: {name: מודד זרם עצמאי, measures: line_current, channels: [ref_i_u_rms_a, ref_i_v_rms_a, ref_i_w_rms_a], noise: 0.01, reveal: gated}
 
+# The data record (archetype A-MEAS-FAULT, action reveal_source): for a reading at a saved moment, was it
+# measured at that moment, is it missing, or was it measured earlier? It comes from the quality flag and the
+# source time of each sample (stale: the age shows how much earlier). Shown only after a prediction.
+records:
+  data_record:
+    name: רשומת הנתונים
+    categories:
+      ok: נמדד באותו רגע
+      missing: אין ערך ברשומה
+      stale: נמדד קודם, ולא באותו רגע
+
 # Reference documents (archetype A-REFERENCE, action reveal_source): what the maker wrote, not a measurement.
 # Each entry says which role it can be compared with (role: null = no channel of this station measures it,
 # and `note` says why). A value comes from the model's params (one truth) or from `value`.

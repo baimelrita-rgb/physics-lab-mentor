@@ -85,6 +85,12 @@ def _describe(f: FlowSession, e: dict) -> str | None:
     if t == "capture.refused":
         when = f"שניות {g('t0'):.0f}–{g('t1'):.0f}" if g("t0") is not None else f"שנייה {g('t', 0):.1f}"
         return f"מדידה נדחתה: {f.row_label(g('role'))} ({when}) · " + "; ".join(g("reasons") or [])
+    if t == "reveal" and g("record"):
+        action = {"record": g("record")}
+        doc = tests_plan.record_doc(f, action)
+        return (f"{'בדיקה חוזרת' if g('recheck') else doc.get('name', '')} של {measure.channel_meta(f.station, g('channel'))['name']} "
+                f"(שנייה {g('t', 0):.1f}): {tests_plan.record_text(f, action, g('quality'), g('age') or 0.0)} · "
+                f"תחזית: {doc.get('categories', {}).get(g('expect'), g('expect'))}")
     if t == "reveal":
         name = measure.channel_meta(f.station, g("channel"))["name"]
         sname = measure.channel_meta(f.station, tests_plan.instrument_station_channel(f.station, g("channel")) or g("channel"))["name"]
@@ -262,7 +268,7 @@ def card(f: FlowSession, index: int) -> dict:
         else 1 if kinds & {"stuck", "problem"} else 2
     last_hyp = f.rec["hypotheses"][-1] if f.rec["hypotheses"] else None
     lead = last_hyp["items"][last_hyp["leading"]]["text"] if last_hyp and last_hyp.get("leading") is not None else None
-    hints = list(f.archetype.get("hints") or [])
+    hints = list(f.hints)
     n = f.hints_used()
     r = rubric(f)
     return {"kind": "flow", "id": f.id, "label": f.label, "members": f.members, "index": index,
@@ -322,7 +328,7 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         f._say(None)
         log("teacher.resumed")
     elif name == "hint":                      # the teacher's hint counts against the quota but skips the gap
-        hints = list(f.archetype.get("hints") or [])
+        hints = list(f.hints)
         n = f.hints_used()
         if not text and n >= len(hints):
             raise FlowError(["הקבוצה קיבלה את כל הרמזים. אפשר לכתוב רמז משלכם"])

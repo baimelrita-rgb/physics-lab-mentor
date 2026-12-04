@@ -285,14 +285,14 @@ function Reveals({ v }: { v: FlowView }) {
   return (
     <div className="wb-table-wrap">
       <table className="wb-table">
-        <caption>קריאות מהמקור העצמאי</caption>
-        <thead><tr><th>שניות</th><th>בעמדה</th><th>במקור העצמאי</th><th>התחזית שלכם</th></tr></thead>
+        <caption>{v.records.reveals[0]?.record ? `בדיקות ב${v.records.reveals[0].name}` : "קריאות מהמקור העצמאי"}</caption>
+        <thead><tr><th>שניות</th><th>בעמדה</th><th>{v.records.reveals[0]?.record ? "ברשומה" : "במקור העצמאי"}</th><th>התחזית שלכם</th></tr></thead>
         <tbody>
           {v.records.reveals.map((r, i) => (
             <tr key={i}>
               <td dir="ltr">{r.t.toFixed(1)}</td>
               <td>{r.station_name}: <span dir="ltr">{r.station_text}</span></td>
-              <td><b>{r.name}: <span dir="ltr">{r.text}</span></b></td>
+              <td><b>{r.record ? r.text : <>{r.name}: <span dir="ltr">{r.text}</span></>}</b></td>
               <td className="sm">{r.prediction}</td>
             </tr>
           ))}
@@ -486,6 +486,7 @@ function PlanPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
   const a = v.actions.tests.find((t) => t.ref === ref);
   if (a?.type === "reveal_source" && a.reference && !(pending && !edit)) return <ReferencePlan v={v} a={a} act={act} busy={busy} onSent={() => setEdit(false)} />;
   if (a?.type === "compare_runs" && !(pending && !edit)) return <RunsPlan v={v} a={a} act={act} busy={busy} onSent={() => setEdit(false)} />;
+  if (a?.type === "reveal_source" && a.record && !(pending && !edit)) return <RecordPlan v={v} a={a} act={act} busy={busy} onSent={() => setEdit(false)} />;
   if (a?.type === "reveal_source" && !(pending && !edit)) return <RevealPlan v={v} a={a} act={act} busy={busy} onSent={() => setEdit(false)} />;
   if (a?.type === "step_series" && !(pending && !edit)) return <SeriesPlan v={v} a={a} act={act} busy={busy} onSent={() => setEdit(false)} />;
   if (pending && !edit) {
@@ -497,7 +498,7 @@ function PlanPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
         {typeof pending.prediction?.text === "string" && pending.prediction.text && <p className="sm"><b>התחזית שלכם:</b> {String(pending.prediction.text)}</p>}
         <p className="sm"><b>מה ישנה את דעתכם:</b> {pending.change_mind}</p>
         <div className="s2-pair">
-          <button type="button" className="s2-go" disabled={busy} onClick={() => act("confirm")}>{pending.reveal ? "חשפו את הקריאה" : pending.reference ? "חשפו את הערך הנקוב" : pending.runs ? `התחילו את ${pending.runs.label}` : pending.series ? "התחילו את הסדרה" : "אשרו בדיקה"}</button>
+          <button type="button" className="s2-go" disabled={busy} onClick={() => act("confirm")}>{pending.reveal?.record ? "חשפו את הרשומה" : pending.reveal ? "חשפו את הקריאה" : pending.reference ? "חשפו את הערך הנקוב" : pending.runs ? `התחילו את ${pending.runs.label}` : pending.series ? "התחילו את הסדרה" : "אשרו בדיקה"}</button>
           <button type="button" className="s2-ghost" onClick={() => setEdit(true)}>ערכו הצעה</button>
         </div>
       </section>
@@ -586,6 +587,46 @@ function RevealPlan({ v, a, act, busy, onSent }: { v: FlowView; a: TestAction; a
           <textarea rows={2} value={mind} onChange={(e) => setMind(e.target.value)} placeholder="אם המקור העצמאי יראה …, נחזור להסבר אחר" /></label>
       </fieldset>
       <button type="button" className="s2-go" disabled={busy || !inst || t === null} onClick={send}>הציגו כרטיס בדיקה</button>
+    </section>
+  );
+}
+
+/** A test with the data record: a channel of the chosen signals, a saved moment, and the category predicted
+ * before the record shows (measured at that moment, missing, measured earlier). */
+function RecordPlan({ v, a, act, busy, onSent }: { v: FlowView; a: TestAction; act: Act; busy: boolean; onSent: () => void }) {
+  const moments = v.records.moments.filter((m) => m.role !== "baseline");
+  const channels = v.signals.available.filter((s) => v.signals.chosen.includes(s.role)).flatMap((s) => s.channels.filter((c) => c.kind === "continuous"));
+  const [ch, setCh] = useState("");
+  const [t, setT] = useState<number | null>(moments.length ? moments[moments.length - 1].t : null);
+  const [expect, setExpect] = useState("");
+  const [text, setText] = useState("");
+  const [mind, setMind] = useState("");
+  const send = async () => {
+    if (await act("plan", { action: a.ref, channel: ch, t, change_mind: mind, prediction: { expect, text } })) onSent();
+  };
+  return (
+    <section className="wb-step-panel">
+      <h2>{a.label}</h2>
+      <fieldset className="wb-fs"><legend>1 · באיזה ערוץ הקריאה נראתה לכם חשודה?</legend>
+        <div className="s2-chips">{channels.map((c) => (
+          <button key={c.key} type="button" className={`s2-cite ${ch === c.key ? "on" : ""}`} aria-pressed={ch === c.key} onClick={() => setCh(c.key)}>
+            {ch === c.key ? "✓ " : ""}{c.name}</button>))}</div>
+      </fieldset>
+      <fieldset className="wb-fs"><legend>2 · באיזה רגע? (רגע ששמרתם בטבלה)</legend>
+        <div className="s2-chips">{moments.map((m) => (
+          <button key={m.t} type="button" className={`s2-cite ${t === m.t ? "on" : ""}`} aria-pressed={t === m.t} onClick={() => setT(m.t)}>
+            {t === m.t ? "✓ " : ""}{m.label} · <span dir="ltr">{m.t.toFixed(1)}</span> ש׳</button>))}</div>
+      </fieldset>
+      <fieldset className="wb-fs"><legend>3 · לפני החשיפה: מה תראה הרשומה?</legend>
+        <div className="s2-chips">{(a.categories ?? []).map((c) => (
+          <button key={c.id} type="button" className={`s2-cite ${expect === c.id ? "on" : ""}`} aria-pressed={expect === c.id} onClick={() => setExpect(c.id)}>
+            {expect === c.id ? "✓ " : ""}{c.name}</button>))}</div>
+        <label className="sm">למה?
+          <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="אם … נכון, הרשומה תראה … ברגע הזה" /></label>
+        <label className="sm">מה ישנה את דעתכם?
+          <textarea rows={2} value={mind} onChange={(e) => setMind(e.target.value)} placeholder="אם הרשומה תראה …, נחזור להסבר אחר" /></label>
+      </fieldset>
+      <button type="button" className="s2-go" disabled={busy || !ch || t === null || !expect} onClick={send}>הציגו כרטיס בדיקה</button>
     </section>
   );
 }
@@ -720,10 +761,13 @@ function RecheckPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }
   const moments = v.records.moments.filter((m) => m.role !== "baseline" && !checked.some((c) => Math.abs(c - m.t) < 1));
   const [t, setT] = useState<number | null>(null);
   const [text, setText] = useState("");
+  const [expect, setExpect] = useState("");
   if (!v.records.reveals.length) return null;
+  const cats = v.records.reveals[0].categories;
+  const record = !!v.records.reveals[0].record && !!cats;
   return (
     <section className="wb-step-panel">
-      <h2>בדיקה חוזרת במקור העצמאי</h2>
+      <h2>{record ? `בדיקה חוזרת ב${v.records.reveals[0].name}` : "בדיקה חוזרת במקור העצמאי"}</h2>
       {!moments.length ? <p className="muted sm">שמרו קודם שורה ברגע אחר (הקישו על הגרף ושמרו).</p> : (
         <div className="s2-chips">{moments.map((m) => (
           <button key={m.t} type="button" className={`s2-cite ${t === m.t ? "on" : ""}`} aria-pressed={t === m.t} onClick={() => setT(m.t)}>
@@ -731,7 +775,11 @@ function RecheckPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }
       )}
       <label className="sm">מה תצפו לראות ברגע הזה?
         <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="אם הפער נמשך, …" /></label>
-      <button type="button" className="s2-go" disabled={busy || t === null || !text.trim()} onClick={async () => { if (await act("recheck", { t, text })) { setT(null); setText(""); } }}>חשפו את הקריאה</button>
+      {record && <div className="s2-chips" aria-label="מה תראה הרשומה">{cats!.map((c) => (
+        <button key={c.id} type="button" className={`s2-cite ${expect === c.id ? "on" : ""}`} aria-pressed={expect === c.id} onClick={() => setExpect(c.id)}>
+          {expect === c.id ? "✓ " : ""}{c.name}</button>))}</div>}
+      <button type="button" className="s2-go" disabled={busy || t === null || !text.trim() || (record && !expect)}
+        onClick={async () => { if (await act("recheck", { t, text, ...(record ? { expect } : {}) })) { setT(null); setText(""); setExpect(""); } }}>{record ? "חשפו את הרשומה" : "חשפו את הקריאה"}</button>
     </section>
   );
 }
@@ -781,7 +829,7 @@ function ConcludePanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean 
       )}
       <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="ב… הערך עלה מ… ל… כש… . כשהחזרנו … הוא חזר ל… . לכן …" />
       <div className="sm">על אילו שורות בטבלה המסקנה נשענת?</div>
-      <div className="s2-chips">{[...v.records.table, ...(v.records.reveals.length ? [{ role: "reveal", label: "מקור עצמאי" }] : []),
+      <div className="s2-chips">{[...v.records.table, ...(v.records.reveals.length ? [{ role: "reveal", label: v.records.reveals[0].record ? v.records.reveals[0].name : "מקור עצמאי" }] : []),
         ...(v.records.references.length ? [{ role: "reference", label: `השוואה ל${v.records.references[0].doc}` }] : [])]
         .map((r) => (r.role === "series" ? { role: r.role, label: "נקודות הסדרה" } : r))
         .filter((r, i, all) => all.findIndex((x) => x.role === r.role) === i).map((r) => (

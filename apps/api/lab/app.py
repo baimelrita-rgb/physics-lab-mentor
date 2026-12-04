@@ -1112,7 +1112,7 @@ def _inquiry_preview(exercise_id: str) -> dict:
             "source": src["kind"], "task": f._fill((f.ex.get("texts") or {}).get("task", "")),
             "phases": [{"title": t, "prompt": f._fill(f.phase_cfg(p).get("prompt", ""))}
                        for p, t in zip(f.active_phases(), flow_teacher.phase_titles(exercise_id))],
-            "hints": [f._fill(h) for h in a.get("hints") or []],
+            "hints": [f._fill(h) for h in f.hints],
             "events": events, "abilities": [abilities.texts().get(x, {}).get("title", x) for x in a.get("abilities", [])],
             "scaffolds_by_level": {lv: sorted(k for k, on in (d or {}).items() if on) for lv, d in (a.get("scaffolds") or {}).items()},
             "scaffold_keys": sorted({k for d in (a.get("scaffolds") or {}).values() for k in (d or {})}),

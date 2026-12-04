@@ -1,0 +1,39 @@
+# The recording exercise EX-02 on the skeleton (docs/23, stage 9 package d): one current channel is empty for
+# a few seconds while the other two go on as before. Was there no current, or no reading? The independent
+# check is the data record of the same channel at the same saved moment (quality flag of the recording):
+# a prediction first, then the record, then the record again at another moment.
+id: EXP-R02
+archetype: A-MEAS-FAULT
+station: ST-MOT-VFD
+status: draft
+source: {kind: recording, run: E01}
+concepts: [C-MEAS-QUALITY]
+title: תרגיל 2 · ערוץ זרם ריק
+signals: {required: [line_current], suggested: [shaft_speed, output_frequency]}
+change: {by: scripted}
+actions: {allow: ["reveal_source:data_record"]}
+hypotheses: {codes: [H-MISSING, H-PHASE-LOSS, H-LOAD, H-INSUFFICIENT], min_count: 2}
+phases:
+  change:
+    prompt: "המשיכו לעקוב אחרי הזרמים. כשמשהו בגרף או בטבלה משתנה, סמנו רגע שבו רואים את זה ושמרו שורת מדידה."
+  test:
+    title: רשומת הנתונים
+    prompt: "בחרו ערוץ ורגע ששמרתם, ובדקו ברשומת הנתונים מה נרשם בו. לפני החשיפה: מה תצפו שהרשומה תראה אם הזרם עצמו השתנה, ומה אם רק המדידה לא הגיעה? כתבו את התחזית ומה ישנה את דעתכם."
+  verify:
+    prompt: "רגע אחד יכול להטעות. שמרו שורה ברגע אחר, כתבו מה תצפו לראות, ובדקו שוב ברשומת הנתונים."
+hints:
+  - "אילו ערוצים ממשיכים להתעדכן באותן שניות, ומה קורה בהם לעומת הבסיס?"
+  - "מה מראה הטבלה בערוץ שהתרוקן? האם זה מספר, או משהו אחר?"
+  - "אם באמת לא היה זרם במוליך אחד, מה הייתם מצפים לראות בשני המוליכים האחרים ובמהירות?"
+triggers:
+  result_arrived: {text: "מה אומרת הרשומה על הקריאה שראיתם בעמדה באותו רגע? ומה זה אומר על ההסברים שכתבתם?"}
+  mismatch_pair: {text: "איזה ערוץ נראה לכם חשוד, ובאיזה רגע? בחרו ערוץ מהאותות שבחרתם ורגע ששמרתם בטבלה."}
+  test_without_prediction: {text: "לפני החשיפה: מה תצפו שתראה רשומת הנתונים ברגע הזה, ומה תעשו אם היא תראה משהו אחר?"}
+  claims_name: {text: "איזו ראיה מהטבלה או מהרשומה תומכת בהסבר הזה?"}
+  missing_info: {text: "מה עוד חסר כדי להחליט? כתבו מה חסר, ואפשר לסיים בממצא ולהעביר למורה."}
+texts:
+  task: "עקבו אחרי זרמי הקו של המנוע. שמרו נקודת התחלה, תעדו כל שינוי שתבחינו בו, והציעו דרך לברר מה הוא אומר."
+key:
+  cause: H-MISSING
+  reveal: {record: data_record, channel: i_v_rms_a, expect: missing}
+  conclusion: "בערוץ אחד של זרם הקו לא נרשם ערך במשך כמה שניות, והזרמים בשני המוליכים האחרים נשארו כ־0.73 A כמו בבסיס. הרשומה אומרת שהערך חסר, ולכן אי אפשר להסיק שהזרם היה אפס."

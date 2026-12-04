@@ -83,6 +83,11 @@ def station_schema() -> dict:
             "instruments": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "measures", "channels"],
                 "properties": {"name": _STR, "measures": _STR, "channels": _STRS, "noise": _NUM, "reveal": {"enum": ["gated", "open"]}}}},
             "faults": {"type": "object", "properties": {"allowed": {"type": "array", "items": _enum("fault")}}},
+            # the data record: per reading, measured then, missing, or measured earlier (A-MEAS-FAULT on a recording)
+            "records": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "categories"], "properties": {
+                "name": _STR, "categories": {"type": "object", "required": ["ok", "missing", "stale"],
+                                             "additionalProperties": False, "properties": {k: _STR for k in ("ok", "missing", "stale")}}},
+                "additionalProperties": False}},
             # reference documents (nameplate, datasheet): entries compared with a role (A-REFERENCE)
             "references": {"type": "object", "additionalProperties": {"type": "object", "required": ["name", "entries"], "properties": {
                 "name": _STR, "entries": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["id", "name", "unit", "role"],
@@ -157,6 +162,12 @@ def exercise_schema() -> dict:
             "texts": {"type": "object", "additionalProperties": {"type": "string"}},
             "key": {"type": "object"},
             "generated_by": {"type": "object"},
+            # the exercise's own words where its test differs from the archetype's usual one (prompt, title; hints)
+            "phases": {"type": "object", "propertyNames": {"enum": PHASES}, "additionalProperties": {
+                "type": "object", "properties": {"prompt": _STR, "title": _STR}, "additionalProperties": False}},
+            "hints": {"type": "array", "minItems": 1, "items": _STR},
+            "triggers": {"type": "object", "additionalProperties": {"type": "object", "required": ["text"],
+                                                                    "properties": {"text": _STR}, "additionalProperties": False}},
             # runs after the first (A-COMPARE-RUNS): what the group is told, and what the station is set to
             "runs": {"type": "object", "additionalProperties": {"type": "object", "required": ["label", "set"], "properties": {
                 "label": _STR, "text": {"type": "string"}, "set": {"type": "object", "minProperties": 1}}}},
@@ -289,8 +300,8 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                 out.append(f"exercise {xid}: action {kind} is not allowed by archetype {a['id']}")
             if kind in ("set_control", "step_series") and param and param not in st.get("controls", {}):
                 out.append(f"exercise {xid}: control {param} is not a control of station {st['id']}")
-            if kind == "reveal_source" and param and param not in st.get("instruments", {}) and param not in st.get("references", {}):
-                out.append(f"exercise {xid}: {param} is neither an instrument nor a reference document of station {st['id']}")
+            if kind == "reveal_source" and param and not any(param in st.get(k, {}) for k in ("instruments", "references", "records")):
+                out.append(f"exercise {xid}: {param} is neither an instrument, a reference document nor a data record of station {st['id']}")
             if kind == "compare_runs" and param not in (ex.get("runs") or {}):
                 out.append(f"exercise {xid}: run {param} is not defined in the exercise's runs")
         for key, spec in ((ex.get("source") or {}).get("branches") or {}).items():
@@ -299,6 +310,9 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                 out.append(f"exercise {xid}: branch {key} is not control=value of station {st['id']}")
             if not isinstance(spec, dict) or not (spec.get("run") or spec.get("continue")):
                 out.append(f"exercise {xid}: branch {key} needs a run or continue: true")
+        for trig in (ex.get("triggers") or {}):
+            if a and trig not in (a.get("triggers") or {}):
+                out.append(f"exercise {xid}: trigger {trig} is not a trigger of archetype {a['id']}")
         for rid, run in (ex.get("runs") or {}).items():
             for k in (run.get("set") or {}):
                 if k not in st.get("controls", {}):

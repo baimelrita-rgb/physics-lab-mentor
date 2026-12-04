@@ -51,6 +51,10 @@ def actions_for(ex: dict, station: dict) -> list[dict]:
             doc = station["references"][param]
             out.append({"ref": ref, "type": kind, "reference": param, "label": f"השוואה ל{doc.get('name', param)}",
                         "entries": [{"id": e["id"], "name": e["name"], "unit": e.get("unit", "")} for e in doc.get("entries", [])]})
+        elif kind == "reveal_source" and param in (station.get("records") or {}):
+            doc = station["records"][param]
+            out.append({"ref": ref, "type": kind, "record": param, "label": f"בדיקה ב{doc['name']}",
+                        "categories": [{"id": k, "name": v} for k, v in doc["categories"].items()]})
         elif kind == "compare_runs":
             run = (ex.get("runs") or {}).get(param, {})
             out.append({"ref": ref, "type": kind, "run": param, "label": f"מעבר ל{run.get('label', param)}",
@@ -179,6 +183,77 @@ def pair_verdict(flow, plan: dict, reading: dict, center: float) -> dict:
     if ok:
         return {"verdict": "matches", "checks": checks, "text": "הקריאה העצמאית תואמת את התחזית"}
     return {"verdict": "not_yet", "checks": checks, "text": "הקריאה העצמאית לא בטווח שקבעתם: התחזית טרם אומתה"}
+
+
+def record_doc(flow, action: dict) -> dict:
+    return (flow.station.get("records") or {}).get(action.get("record"), {})
+
+
+def record_target(flow, action: dict, channel, t) -> dict:
+    """Where the data record is read: a channel of the signals the group chose, at a moment it saved, while the
+    station ran normally. The record says whether the reading shown there was measured at that moment."""
+    st = flow.station
+    mine = [c for r in flow.rec.get("signals", []) for c in st.get("roles", {}).get(r, []) if recorded(flow, c)]
+    if channel not in mine:
+        raise PlanError("mismatch_pair", ["בחרו ערוץ מהאותות שבחרתם, שהקריאה שלו נראתה לכם חשודה"])
+    try:
+        t = float(t)
+    except (TypeError, ValueError):
+        raise PlanError("mismatch_pair", ["בחרו רגע מהטבלה"])
+    row = flow.row_at(t)
+    if row is None:
+        raise PlanError("mismatch_pair", ["בחרו רגע ששמרתם בטבלה, כדי שהרשומה תהיה מאותו רגע כמו הקריאה"])
+    t = row["t"]
+    if flow.off_states(t):
+        raise PlanError("after_trip_only", [f"ברגע הזה {flow.off_states(t)[0]}"])
+    snap = measure.snapshot(st, flow.engine.samples(), [channel], t)
+    cell = (snap.values if snap else {}).get(channel) or {}
+    return {"instance": channel, "channel": channel, "station_channel": channel, "name": measure.channel_meta(st, channel)["name"],
+            "station_name": measure.channel_meta(st, channel)["name"], "t": t, "row": row["role"],
+            "station_value": cell.get("value"), "quality": cell.get("quality", "ok"), "age": float(cell.get("age") or 0.0)}
+
+
+def _shown(flow, ch: str, v) -> str:
+    return LTR + measure.fmt(flow.station, ch, v) + PDI if isinstance(v, (int, float)) else "אין ערך"
+
+
+def _build_record(flow, action: dict, data: dict) -> dict:
+    doc = record_doc(flow, action)
+    target = record_target(flow, action, data.get("channel"), data.get("t"))
+    pred = data.get("prediction") or {}
+    if pred.get("expect") not in doc["categories"] or not str(pred.get("text", "")).strip() or not str(data.get("change_mind", "")).strip():
+        raise PlanError("test_without_prediction", [f"לפני החשיפה: בחרו מה תצפו שתראה {doc['name']}, כתבו למה, ומה ישנה את דעתכם"])
+    card = [{"kind": "pair", "channel": target["channel"], "t": target["t"],
+             "text": f"{doc['name']} של {target['name']}, ברגע ששמרתם (שנייה {target['t']:.1f})"},
+            {"kind": "station", "channel": target["channel"], "value": target["station_value"],
+             "text": f"{target['name']} בעמדה ברגע הזה: {_shown(flow, target['channel'], target['station_value'])}"},
+            {"kind": "expect", "text": f"התחזית שלכם: {doc['categories'][pred['expect']]}"}]
+    return {"action": action, "changes": {}, "hold": [],
+            "prediction": {"expect": pred["expect"], "text": str(pred.get("text", "")).strip()[:300],
+                           "role": next((r for r, chs in flow.station["roles"].items() if target["channel"] in chs), None),
+                           "channel": target["channel"]},
+            "reveal": {"record": action["record"], "instance": target["channel"], "channel": target["channel"],
+                       "station_channel": target["channel"], "t": target["t"], "row": target["row"]},
+            "change_mind": str(data.get("change_mind", "")).strip()[:300], "card": card}
+
+
+def record_text(flow, action: dict, quality: str, age: float) -> str:
+    cats = record_doc(flow, action)["categories"]
+    return cats.get(quality, quality) + (f" ({LTR}{age:.0f} s{PDI} לפני הרגע הזה)" if quality == "stale" else "")
+
+
+def record_verdict(flow, plan: dict, reading: dict, expect: str) -> dict:
+    """What the data record says about a reading, against the category predicted before it showed."""
+    doc = record_doc(flow, plan["action"])
+    ok = reading["quality"] == expect
+    checks = [{"ok": True, "condition": True,
+               "text": f"{reading['name']} בעמדה, שנייה {reading['t']:.1f}: {_shown(flow, reading['channel'], reading['station_value'])}"},
+              {"ok": ok, "condition": False,
+               "text": f"{doc['name']}: {record_text(flow, plan['action'], reading['quality'], reading['age'])} "
+                       f"(התחזית שלכם: {doc['categories'].get(expect, expect)})"}]
+    if ok:
+        return {"verdict": "matches", "checks": checks, "text": f"{doc['name']} תואמת את התחזית"}
+    return {"verdict": "not_yet", "checks": checks, "text": f"{doc['name']} לא תואמת את התחזית: התחזית טרם אומתה"}
 
 
 def _stat(w: dict | None, ch: str):
@@ -500,6 +575,8 @@ def build(flow, data: dict) -> dict:
     action = chosen[0]
     if action["type"] == "reveal_source" and action.get("reference"):
         return _build_reference(flow, action, data)
+    if action["type"] == "reveal_source" and action.get("record"):
+        return _build_record(flow, action, data)
     if action["type"] == "reveal_source":
         return _build_reveal(flow, action, data)
     if action["type"] == "step_series":
