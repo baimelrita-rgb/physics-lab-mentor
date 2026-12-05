@@ -131,6 +131,18 @@ export function FlowDrawer({ fid, onClose, refresh, sub }: { fid: string; onClos
                   onChange={(e) => run(teacherApi.flowAct(fid, "scaffolds", { scaffolds: { ...d.scaffolds, [k]: e.target.checked } }))} /> {scaffoldName(k)}</label>))}
             </fieldset>
           )}
+          {d.scenarios.length > 0 && (
+            <details className="sm t-scen" open={d.verdict === "not_yet" || d.verdict === "invalid"}>
+              <summary>תרחיש בדיקה נוסף{d.verdict === "not_yet" || d.verdict === "invalid" ? " · הבדיקה האחרונה לא אישרה את התחזית" : ""}</summary>
+              <p className="muted sm">הקבוצה חוזרת לתכנן בדיקה בתנאים החדשים. מה שמדדה עד עכשיו נשמר.</p>
+              {d.scenarios.map((s) => (
+                <div key={s.id} className="t-scen-row">
+                  <button className="t-scen-go" disabled={!s.can} title={s.why || undefined} onClick={() => run(teacherApi.flowAct(fid, "scenario", { scenario: s.id }))}>פתיחה: {s.title}</button>
+                  {s.note && <div className="muted sm">{s.note}</div>}
+                  {s.why && <div className="muted sm">{s.why}</div>}
+                </div>))}
+            </details>
+          )}
           <details className="sm"><summary>לסיים את התרגיל עם מידע חסר</summary>
             <div className="s2-pair">
               <input className="wb-ask-in" value={missing} maxLength={300} onChange={(e) => setMissing(e.target.value)} placeholder="מה חסר כדי להכריע?" aria-label="מה חסר" />

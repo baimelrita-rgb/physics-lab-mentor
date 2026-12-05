@@ -25,3 +25,12 @@ key:
   cause: H-LOAD
   control: load
   conclusion: "התדר נשאר 50 הרץ והמומנט עלה, ולכן ההאטה נובעת מהעומס. כשהעומס חזר לדרגה הראשונה, המהירות חזרה לקרבת הבסיס."
+# The teacher's additional test scenario: another recorded run of the same station, opened only from the
+# teacher screen (it is not offered on the tablet).
+extra_scenarios:
+  X-SECOND-RUN:
+    title: הרצה מוקלטת נוספת (מדרגת עומס ב־50 הרץ)
+    note: ההקלטה N03_LOAD_STEP. אחרי כ־10 שניות המומנט עולה והמהירות יורדת. החזרת העומס לדרגה הראשונה ממשיכה להרצה הרגילה.
+    branch: {run: N03_LOAD_STEP, from_s: 0}
+    log: הרצה מוקלטת נוספת
+    student_text: נפתחה הקלטה נוספת של אותה עמדה. חכו שהערכים יתייצבו, ובדקו בה שוב את ההסבר המוביל שלכם בפעולה אחת.

@@ -173,7 +173,7 @@ def _describe(f: FlowSession, e: dict) -> str | None:
 TEACHER_WORDS = {"teacher.paused": "המורה עצר/ה להסבר", "teacher.resumed": "המורה המשיך/ה את הניסוי",
                  "teacher.hand_done": "המורה טיפל/ה בבקשה", "teacher.problem_done": "המורה טיפל/ה בבעיה",
                  "teacher.trigger": "המורה הפעיל/ה אירוע", "teacher.approved": "המורה אישר/ה",
-                 "teacher.ended_open": "המורה סיים/ה עם מידע חסר", "teacher.scaffolds": "המורה שינה/תה עזרים",
+                 "teacher.ended_open": "המורה סיים/ה עם מידע חסר", "teacher.scenario": "המורה פתח/ה תרחיש בדיקה נוסף", "teacher.scaffolds": "המורה שינה/תה עזרים",
                  "teacher.abilities": "המורה אישר/ה את היכולות", "teacher.locked": "הציון ננעל"}
 
 
@@ -295,7 +295,7 @@ def detail(f: FlowSession) -> dict:
     return {**card(f, 0), "exercise": f.exercise_id, "title": f.ex.get("title", ""), "now": round(f.engine.now(), 3),
             "key": key, "key_label": (hyps.get(key.get("cause", "")) or {}).get("label", ""),
             "timeline": timeline(f), "rubric": rubric(f), "abilities": abilities.suggest(f), "log": f.rec["log"],
-            "events": f.engine.events("teacher"), "teacher_events": f.engine.teacher_events(),
+            "events": f.engine.events("teacher"), "teacher_events": f.engine.teacher_events(), "scenarios": scenarios(f),
             "hypotheses": f.rec["hypotheses"], "conclusion": f.rec.get("conclusion"), "transfer": f.rec.get("transfer"),
             "open_missing": f.rec.get("open_missing"), "scaffold_keys": sorted({k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})})}
 
@@ -361,6 +361,8 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         f.rec["ended"], f.rec["open_missing"] = "open", text
         f.sync_clock()
         log("teacher.ended_open", text=f"המורה סיים/ה עם מידע חסר: {text}")
+    elif name == "scenario":                  # an additional test scenario (document 3; docs/21 section 11)
+        open_scenario(f, str(data.get("scenario", "")), by)
     elif name == "scaffolds":
         allowed = {k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})}
         f.scaffold_override = {k: bool(v) for k, v in (data.get("scaffolds") or {}).items() if k in allowed}
@@ -387,6 +389,53 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         log("teacher.locked", text="הציון ננעל" if ta["locked"] else "הנעילה בוטלה")
     else:
         raise FlowError([f"פעולת מורה לא מוכרת: {name}"])
+
+
+# ---------------------------------------------------------------- an additional test scenario
+SCENARIO_PHASES = ("test", "verify", "conclude")
+SCENARIO_SAYS = "נפתח תרחיש בדיקה נוסף. חכו שהערכים יתייצבו, ותכננו בדיקה בתנאים החדשים: מה תשנו, מה יישאר קבוע ומה אתם מצפים לראות?"
+
+
+def scenarios(f: FlowSession) -> list[dict]:
+    """The exercise's additional scenarios (`extra_scenarios`, data), for the teacher: whether each can be
+    opened now, and why not."""
+    used = {x["id"] for x in f.rec.get("extra", [])}
+    late = f.rec["ended"] or f.phase not in SCENARIO_PHASES or "test" not in f.active_phases()
+    out = []
+    for sid, sc in (f.ex.get("extra_scenarios") or {}).items():
+        why = "התרחיש כבר נפתח" if sid in used else \
+            "אפשר לפתוח אחרי שהקבוצה בחרה הסבר מוביל, ועד שהתרגיל מסתיים" if late else ""
+        out.append({"id": sid, "title": sc.get("title", sid), "note": sc.get("note", ""), "can": not why, "why": why})
+    return out
+
+
+def open_scenario(f: FlowSession, sid: str, by: str = "teacher") -> None:
+    """The teacher opens an additional scenario: a change of controls (a simulation, or a recording with a
+    recorded branch for it) or a recorded continuation only the teacher can open. The group goes back to
+    planning a test in the new conditions; what it recorded so far stays."""
+    from ..run.engine import ActionError
+    sc = (f.ex.get("extra_scenarios") or {}).get(sid)
+    if sc is None:
+        raise FlowError(["אין תרחיש כזה בתרגיל"])
+    why = next(x["why"] for x in scenarios(f) if x["id"] == sid)
+    if why:
+        raise FlowError([why])
+    log = f"המורה פתח/ה תרחיש בדיקה נוסף: {sc.get('title', sid)}"
+    try:
+        if sc.get("branch"):
+            t = f.engine.jump(sc["branch"], by="teacher", log=sc.get("log") or "תרחיש בדיקה נוסף")
+        else:
+            t = f.engine.apply(dict(sc.get("set") or {}), by="teacher", log=sc.get("log") or "תרחיש בדיקה נוסף")
+    except ActionError as e:
+        raise FlowError(e.reasons)
+    f.rec.setdefault("extra", []).append({"id": sid, "t": t, "at": f.clock(), "phase": f.phase})
+    if f.rec["runs"]:
+        f.rec["runs"][-1]["looped"] = True            # the last test is done: a new one is needed
+    if f.rec.get("conclusion"):                      # a conclusion from before the new conditions is not the last word
+        f.rec["conclusion"], f.rec["transfer"], f.rec["transfer_tries"] = None, None, 0
+    f._log("teacher.scenario", by="teacher", origin="teacher", teacher=by, scenario=sid, text=log)
+    f._enter("test")
+    _teacher_says(f, f._fill(sc.get("student_text") or SCENARIO_SAYS), "תרחיש בדיקה נוסף")
 
 
 # ---------------------------------------------------------------- the gradebook

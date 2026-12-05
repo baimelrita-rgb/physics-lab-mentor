@@ -17,7 +17,7 @@ from .model import REPORTED, Point, StationModel, lag, noisy
 @dataclass
 class Change:
     t: float
-    kind: str                 # set | inject
+    kind: str                 # set | inject | jump (a recording goes on with another recorded run)
     payload: dict
     log: str | None = None
     visible_to: str = "student"
@@ -188,7 +188,7 @@ class RecordingSource:
     def schedule(self, ch: Change):
         self.changes.append(ch)
         self.changes.sort(key=lambda c: c.t)
-        b = self.branch_for(ch.payload) if ch.kind == "set" else None
+        b = self.branch_for(ch.payload) if ch.kind == "set" else ch.payload if ch.kind == "jump" else None
         if b and b.get("run"):
             from ..ingest import resolve
             rec = resolve(self.recordings, b["run"])

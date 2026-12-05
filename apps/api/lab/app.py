@@ -1819,6 +1819,7 @@ class FlowTeacherAct(BaseModel):
     text: str = ""
     hold: bool = False
     gate: str = ""
+    scenario: str = ""
     scores: dict[str, int] | None = None
     scaffolds: dict[str, bool] | None = None
     locked: bool = True
@@ -1830,7 +1831,8 @@ GRADE_ACTIONS = {"abilities", "confirm_suggested", "lock"}
 @app.post("/api/teacher/flows/{fid}/act/{name}")
 def teacher_flow_act(fid: str, name: str, body: FlowTeacherAct, user: str = Depends(require_teacher)):
     """What the teacher does with an inquiry group (docs/23, stage 8): message, stop and explain, resume,
-    hint, answer a hand or a problem, approve a gate, end with missing information, scaffolds, abilities."""
+    hint, answer a hand or a problem, approve a gate, an additional test scenario, end with missing information,
+    scaffolds, abilities."""
     from .flow import teacher as flow_teacher
     from .flow.session import FlowError
     f = _flow(fid)

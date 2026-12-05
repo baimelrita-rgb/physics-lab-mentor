@@ -159,6 +159,10 @@ def exercise_schema() -> dict:
             "change": {"type": "object", "properties": {"by": {"enum": ["scripted", "teacher", "student", "none"]}, "event": _STR}},
             "actions": {"type": "object", "properties": {"allow": _STRS}},
             "acceptance": {"type": "object"},
+            "extra_scenarios": {"type": "object", "additionalProperties": {
+                "type": "object", "required": ["title"], "additionalProperties": False, "properties": {
+                    "title": _STR, "note": _STR, "student_text": _STR, "log": _STR, "set": {"type": "object"},
+                    "branch": {"type": "object", "required": ["run"], "properties": {"run": _STR, "from_s": {"type": "number"}}}}}},
             "hypotheses": {"type": "object", "properties": {"codes": _STRS, "min_count": {"type": "integer", "minimum": 1}}},
             "texts": {"type": "object", "additionalProperties": {"type": "string"}},
             "key": {"type": "object"},
@@ -311,6 +315,17 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                 out.append(f"exercise {xid}: branch {key} is not control=value of station {st['id']}")
             if not isinstance(spec, dict) or not (spec.get("run") or spec.get("continue")):
                 out.append(f"exercise {xid}: branch {key} needs a run or continue: true")
+        kind = (ex.get("source") or {}).get("kind")
+        for sid, sc in (ex.get("extra_scenarios") or {}).items():
+            if bool(sc.get("set")) == bool(sc.get("branch")):
+                out.append(f"exercise {xid}: extra scenario {sid} needs either set or branch")
+            if sc.get("branch") and kind != "recording":
+                out.append(f"exercise {xid}: extra scenario {sid} has a recorded branch in a {kind} exercise")
+            for k, v in (sc.get("set") or {}).items():
+                if k not in st.get("controls", {}):
+                    out.append(f"exercise {xid}: extra scenario {sid} sets {k}, not a control of station {st['id']}")
+                elif kind == "recording" and f"{k}={v}" not in ((ex.get("source") or {}).get("branches") or {}):
+                    out.append(f"exercise {xid}: extra scenario {sid} sets {k}={v} with no recorded branch")
         for trig in (ex.get("triggers") or {}):
             if a and trig not in (a.get("triggers") or {}):
                 out.append(f"exercise {xid}: trigger {trig} is not a trigger of archetype {a['id']}")

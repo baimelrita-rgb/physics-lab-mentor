@@ -1128,6 +1128,10 @@ a.secondary.link-btn { color: var(--text); }
 .t-unmapped { background: #F3F5F8; border-radius: 6px; padding: 4px 8px; }
 .t-gate { display: flex; flex-wrap: wrap; gap: 6px; }
 .t-scaf { display: flex; flex-wrap: wrap; gap: 6px 14px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.t-scen { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.t-scen-row { display: grid; gap: 2px; margin: 6px 0; justify-items: start; }
+.t-scen-go { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--primary); background: var(--primary); color: #fff; font-weight: 600; font-size: 13px; }
+.t-scen-go:disabled { background: #fff; color: var(--muted, #667); border-color: var(--line); font-weight: 400; }
 .t-abil { width: 100%; border-collapse: collapse; } .t-abil th { text-align: start; font-weight: 600; padding: 6px 0; vertical-align: top; }
 .t-abil td { white-space: nowrap; vertical-align: top; padding: 6px 0; }
 .t-sc { min-width: 40px; min-height: 40px; margin-inline-start: 4px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }

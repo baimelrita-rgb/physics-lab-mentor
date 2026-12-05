@@ -18,3 +18,11 @@ key:
   cause: H-LOAD
   control: load          # the control whose change is the cause (simulated student, generator)
   conclusion: "בתדר של 35 הרץ הזרם עלה כשדרגת העומס עלתה. החזרת העומס לדרגה ההתחלתית, באותו תדר, החזירה את הזרם לקרבת הבסיס."
+# The teacher's additional test scenario (requirement document 1: when the verification is not a match and the
+# conditions were valid, the teacher may open one). The group plans a test again in the new conditions.
+extra_scenarios:
+  X-FREQ-45:
+    title: אותה בדיקה בתדר 45 הרץ
+    note: התדר עולה ל־45 הרץ והעומס לא משתנה. אם ההסבר המוביל נכון, החזרת העומס תחזיר את הזרם גם בתדר הזה.
+    set: {frequency: 45}
+    log: תדר הווסת שונה

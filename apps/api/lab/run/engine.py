@@ -65,7 +65,10 @@ class RunEngine:
         for tr in st.get("triggers", []):
             self._trigger_at(tr["event_id"], tr["t"])
         for a in st.get("actions", []):
-            self.source.schedule(Change(a["t"], "set", dict(a["set"]), a.get("log"), "student", a.get("by", "student")))
+            if a.get("jump"):
+                self.source.schedule(Change(a["t"], "jump", dict(a["jump"]), a.get("log"), "student", a.get("by", "teacher")))
+            else:
+                self.source.schedule(Change(a["t"], "set", dict(a["set"]), a.get("log"), "student", a.get("by", "student")))
             self.actions.append(a)
 
     def samples(self, since: float = -1.0):
@@ -158,6 +161,20 @@ class RunEngine:
         t = self.now()
         self.source.schedule(Change(t, "set", dict(changes), log, "student", by))
         self.actions.append({"t": t, "set": dict(changes), "by": by, "log": log})
+        return t
+
+    def jump(self, branch: dict, by: str = "teacher", log: str | None = None) -> float:
+        """A recording goes on with another recorded run from now (the teacher's additional scenario,
+        docs/21 section 11): `branch` is {run, from_s}, as a recorded branch of the exercise."""
+        if getattr(self.source, "kind", "") != "recording":
+            raise ActionError(["המשך מוקלט אפשרי רק בתרגיל מהקלטה"])
+        from ..ingest import resolve
+        if resolve(getattr(self.source, "recordings", {}), branch.get("run", "")) is None:
+            raise ActionError([f"ההקלטה {branch.get('run')} לא נמצאה"])
+        t = self.now()
+        jump = {"run": branch["run"], "from_s": float(branch.get("from_s", 0.0))}
+        self.source.schedule(Change(t, "jump", jump, log, "student", by))
+        self.actions.append({"t": t, "jump": jump, "by": by, "log": log})
         return t
 
     # ---------------------------------------------------------------- reference instruments

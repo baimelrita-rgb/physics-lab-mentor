@@ -197,7 +197,9 @@ class FlowSession:
         """The run clock runs only when the phase runs it, the teacher has not paused the group and no danger
         was reported at the station (docs/22: a teacher's "stop and explain" holds the run)."""
         danger = (self.rec.get("problem") or {}).get("kind") == "danger"
-        if self.rec.get("ended") or self.rec.get("paused") or danger or self.phase_cfg(self.phase).get("clock", "run") == "hold":
+        hold = self.phase_cfg(self.phase).get("clock", "run") == "hold" and \
+            not (self.phase == "test" and self.rec.get("extra"))    # after the teacher's new scenario the group watches it
+        if self.rec.get("ended") or self.rec.get("paused") or danger or hold:
             self.engine.hold()
         else:
             self.engine.resume()
@@ -877,13 +879,15 @@ class FlowSession:
                             (f": {self.role_name(r['role'])}, {r['ratio'] * 100:.0f}% מהערך הנקוב" if r else ": גודל, שורה מהלוחית ותחזית")})
         elif p == "test":
             planned = bool(self.rec["plans"]) and not self.rec["plans"][-1]["confirmed"]
-            out.append({"ok": planned or bool(self.rec["runs"]), "text": "הצעת בדיקה: פעולה אחת, תחזית וטווח"})
+            runs = self.rec["runs"]                   # a run that a loop or a new scenario closed does not count
+            ran = bool(runs) and runs[-1]["plan"] == len(self.rec["plans"]) - 1 and not runs[-1].get("looped")
+            out.append({"ok": planned or ran, "text": "הצעת בדיקה: פעולה אחת, תחזית וטווח"})
             acts = tests_plan.actions_for(self.ex, self.station)
             if any(a.get("record") for a in acts):
                 out[-1]["text"] = "הצעת בדיקה: ערוץ, רגע ששמרתם, ומה תראה הרשומה לפני החשיפה"
             elif "reveal_source" in [a["type"] for a in acts]:
                 out[-1]["text"] = "הצעת בדיקה: אותו ערוץ ואותו רגע, ותחזית לפני החשיפה"
-            out.append({"ok": bool(self.rec["runs"]) and self.rec["runs"][-1]["plan"] == len(self.rec["plans"]) - 1, "text": "אישרתם את הבדיקה"})
+            out.append({"ok": ran, "text": "אישרתם את הבדיקה"})
         elif p == "verify":
             v = self.rec["verdicts"][-1]["verdict"] if self.rec["verdicts"] else None
             reveal = bool(self.rec.get("reveals"))
