@@ -92,6 +92,7 @@ export type LessonItem = {
   has_note?: boolean;
   id: string; code: string; exercise_id: string; number: string; title: string; joined: number; stations: number;
   class_name: string; date: string; planned: boolean; closed: boolean; attention?: number; safety?: number;
+  level?: string; level_label?: string;
 };
 export type PrepStation = { id: string; name: string; mode: string; status: string; components: string[]; usable: boolean; reason?: string };
 /** The prep page of an inquiry exercise (docs/23, stage 8). */
@@ -133,18 +134,20 @@ export type Mis = { id: string; label: string };
 export type StudentsOverview = {
   class_name: string; aspects: string[]; sessions: number; unassigned_sessions: number;
   students: { id: string; name: string; active: boolean; lessons: number; aspects: (number | null)[]; finished: number;
-    hints: number | null; misconceptions: Mis[]; trend: (number | null)[]; last: string | null }[];
+    hints: number | null; misconceptions: Mis[]; trend: (number | null)[]; last: string | null; last_level?: string | null }[];
 };
 export type StudentDetail = {
   student: RosterStudent; aspects: string[]; averages: (number | null)[];
   sessions: { lesson: string; session: string; date: string; number: number; title: string; group: string; partners: string[];
+    level?: string; level_label?: string;
     stage: string; finished: boolean; scores: (number | null)[]; confirmed: boolean; total: number; hints: number;
     misconceptions: Mis[]; teacher_note: string }[];
   mastery: { id: string; title: string; value: number | null; sessions: number }[];
 };
 export type ClassData = {
   class_name: string; days: number | null; threshold_s: number; aspects: string[];
-  lessons: { id: string; date: string; exercise: string; number: number; groups: number }[];
+  lessons: { id: string; date: string; exercise: string; number: string; groups: number; level?: string; level_label?: string }[];
+  level?: string; level_label?: string; mixed_levels?: string[];
   heatmap: { label: string; sessions: number; finished: number; aspects: (number | null)[]; hints: number | null; confirmed: number }[];
   misconceptions: { id: string; label: string; groups: number; group_names: string[]; sessions: number;
     trend: { lesson: string; date: string; share: number | null }[]; direction: "up" | "down" | "flat" | null }[];
@@ -191,7 +194,7 @@ export type FlowAct = { text?: string; hold?: boolean; gate?: string; scenario?:
 export type Live = {
   working?: number;
   closes_in_s?: number | null;
-  lesson: { kind?: "inquiry" | "classic"; id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
+  lesson: { kind?: "inquiry" | "classic"; id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; level?: string; level_label?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string; hypothesis?: string; readings?: { name: string; t: number; value: number | null; unit: string }[] }[]; rubric_help: Record<string, string>;
@@ -310,7 +313,7 @@ export const teacherApi = {
     call<AssistReport<StudentReport>>("GET", `/teacher/students/${id}/assist?class_name=${encodeURIComponent(class_name)}`),
   student: (id: string, class_name: string) =>
     call<StudentDetail>("GET", `/teacher/students/${id}?class_name=${encodeURIComponent(class_name)}`),
-  classes: () => call<{ name: string; lessons: number; years?: string[] }[]>("GET", "/teacher/classes"),
+  classes: () => call<{ name: string; lessons: number; years?: string[]; level?: string; level_label?: string }[]>("GET", "/teacher/classes"),
   users: () => call<UserRow[]>("GET", "/teacher/users"),
   limits: () => call<LimitRow[]>("GET", "/teacher/safety-limits"),
   approveLimit: (id: string, note: string) => call<LimitRow[]>("POST", `/teacher/safety-limits/${id}/approve`, { note }),
@@ -327,6 +330,7 @@ export const teacherApi = {
   share: (lid: string, share: "note" | "grade" | "none") => call<Live>("POST", `/teacher/lessons/${lid}/share`, { share }),
   lessonAction: (lid: string, action: "pause" | "resume" | "close" | "close_all" | "warn5") => call<Live>("POST", `/teacher/lessons/${lid}/${action}`),
   pace: (lid: string, step: number) => call<Live>("POST", `/teacher/lessons/${lid}/pace`, { step }),
+  lessonLevel: (lid: string, level: string) => call<Live>("POST", `/teacher/lessons/${lid}/level`, { level }),
   addSnapshot: (lid: string, session_id: string, text: string, attempt?: number) => call<Live>("POST", `/teacher/lessons/${lid}/snapshots`, { session_id, text, attempt }),
   removeSnapshot: (lid: string, id: string) => call<Live>("DELETE", `/teacher/lessons/${lid}/snapshots/${id}`),
   confirmAll: (lid: string) => call<Live>("POST", `/teacher/lessons/${lid}/confirm_all`),
@@ -347,5 +351,5 @@ export const teacherApi = {
 export type LimitRow = { id: string; title: string; min: number | null; max: number | null; source: string; status: string;
   approved_by: string | null; approved_at: string | null; note: string };
 export type UserRow = { username: string; name: string; role: string; role_label: string; active: boolean; me: boolean };
-export type TrendRow = { teacher?: string; class_name: string; year: string; change: number | null; aspects?: number[];
+export type TrendRow = { teacher?: string; class_name: string; year: string; level?: string; level_label?: string; change: number | null; aspects?: number[];
   lessons: { date: string; exercise: string; groups: number; joined?: number; average: number; aspects?: number[] }[] };

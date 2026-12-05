@@ -13,8 +13,8 @@ from __future__ import annotations
 import statistics as st
 import time
 
-from . import content
-from .session import STEPS, Session
+from . import brains, content
+from .session import STEPS, Session, exercise_number
 from .teacher import MISCONCEPTIONS, RUBRIC, STATE_LABEL, STUCK_SECONDS, Lesson, misconceptions_of, rubric
 
 FINISHED = {"RECHECK", "EXIT", "CLOSED"}
@@ -40,7 +40,9 @@ def class_names(lessons: list[Lesson]) -> list[dict]:
         n = l.class_name or NO_CLASS
         out[n] = out.get(n, 0) + 1
         years.setdefault(n, set()).add(school_year(l))
-    return [{"name": k, "lessons": v, "years": sorted(years[k], reverse=True)}
+    lv = {k: last_level(lessons, k) for k in out}
+    return [{"name": k, "lessons": v, "years": sorted(years[k], reverse=True),
+             "level": lv[k]["level"], "level_label": lv[k]["level_label"]}
             for k, v in sorted(out.items(), key=lambda x: (x[0] == NO_CLASS, x[0]))]
 
 
@@ -51,7 +53,7 @@ def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None 
     finished count (an unfinished group is not a 0). Names of groups and students never appear here."""
     from .teacher import rubric
     from .grading import total
-    out: dict[tuple[str, str, str], list[dict]] = {}
+    out: dict[tuple[str, str, str, str], list[dict]] = {}
     for l in sorted((x for x in lessons if not x.planned), key=lambda x: x.started):
         y = school_year(l)
         if year and y != year:
@@ -62,14 +64,16 @@ def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None 
         scores = [s.teacher_scores or [x or 0 for x in rubric(s)] for s in done]
         totals = [total(sc, s, l.deduction)["total"] for sc, s in zip(scores, done)]
         ex = content.exercises()["exercises"].get(l.exercise_id, {})
-        out.setdefault((teacher_name(l.owner), l.class_name or NO_CLASS, y), []).append(
+        # docs/20, B4: a row per level, so a class that changed level is not averaged across it
+        out.setdefault((teacher_name(l.owner), l.class_name or NO_CLASS, y, l.level if l.level in brains.level_ids() else ""),
+                       []).append(
             {"date": l.date or "", "exercise": ex.get("title", ""), "groups": len(done), "joined": len(l.session_ids),
              "average": round(sum(totals) / len(totals), 1),
              "aspects": [round(sum(sc[i] for sc in scores) / len(scores), 1) for i in range(len(RUBRIC))]})
-    return [{"teacher": t, "class_name": c, "year": y, "lessons": v,
+    return [{"teacher": t, "class_name": c, "year": y, **brains.level_tag(lv), "lessons": v,
              "aspects": [round(sum(x["aspects"][i] for x in v) / len(v), 1) for i in range(len(RUBRIC))],
              "change": round(v[-1]["average"] - v[0]["average"], 1) if len(v) > 1 else None}
-            for (t, c, y), v in sorted(out.items())]
+            for (t, c, y, lv), v in sorted(out.items())]
 
 
 def stage_durations(s: Session, now: float) -> dict[str, float]:
@@ -97,6 +101,34 @@ def final_scores(s: Session, closed: bool = False) -> list[int | None]:
 def _avg(xs):
     xs = [x for x in xs if x is not None]
     return round(st.mean(xs), 2) if xs else None
+
+
+def _title(xid: str) -> str:
+    """A lesson's exercise title: a recording exercise or an inquiry exercise (docs/23)."""
+    old = content.exercises()["exercises"].get(xid)
+    if old:
+        return old["title"]
+    from .flow import exercise
+    try:
+        return exercise(xid)["title"]
+    except Exception:
+        return xid
+
+
+def _levels(chosen: list[Lesson]) -> dict:
+    """docs/20, B3: the class level is the level of its last lesson; a period with more than one level says so,
+    since the averages then mix levels."""
+    tags = [brains.level_tag(l.level) for l in chosen]
+    last = next((t for t in reversed(tags) if t["level"]), brains.level_tag(""))
+    return {"level": last["level"], "level_label": last["level_label"],
+            "mixed_levels": [t["level_label"] for t in {t["level"]: t for t in tags if t["level"]}.values()]
+            if len({t["level"] for t in tags if t["level"]}) > 1 else []}
+
+
+def last_level(lessons: list[Lesson], class_name: str) -> dict:
+    """The level of a class's last lesson (docs/20, B3): what prep preselects for the next lesson."""
+    mine = sorted([l for l in lessons if (l.class_name or NO_CLASS) == class_name and not l.planned], key=lambda l: l.started)
+    return _levels(mine)
 
 
 def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, days: int | None,
@@ -178,8 +210,8 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
     return {
         "class_name": class_name, "days": days, "threshold_s": STUCK_SECONDS,
         "lessons": [{"id": l.id, "date": l.date or time.strftime("%Y-%m-%d", time.localtime(l.started)),
-                     "exercise": f'{exs["exercises"][l.exercise_id]["title"]}', "number": int(l.exercise_id.split("-")[-1]),
-                     "groups": len(l.session_ids)} for l in chosen],
-        "aspects": RUBRIC, "heatmap": heat, "misconceptions": mis, "stages": stages, "mastery": mastery,
+                     "exercise": _title(l.exercise_id), "number": exercise_number(l.exercise_id),
+                     "groups": len(l.session_ids), **brains.level_tag(l.level)} for l in chosen],
+        **_levels(chosen), "aspects": RUBRIC, "heatmap": heat, "misconceptions": mis, "stages": stages, "mastery": mastery,
         "steps": STEPS,
     }

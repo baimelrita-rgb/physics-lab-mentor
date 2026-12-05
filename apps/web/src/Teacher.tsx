@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, authApi, teacherApi, type Me, type Card, type Detail, type Live, type TeacherExercise, type LessonItem } from "./api";
+import { ApiError, api, authApi, teacherApi, type Me, type Card, type Detail, type Live, type TeacherExercise, type LessonItem, type Level } from "./api";
 import { fmt } from "./Chart";
 import qrcode from "qrcode-generator";
 import { HomeLink } from "./HomeLink";
@@ -52,7 +52,7 @@ export function TeacherHome() {
   const next = planned.find((l) => (l.date || t0) >= t0) ?? planned[0];
   const now = live[0];
   const list = { planned, live, ended }[show];
-  const meta = (l: LessonItem) => [l.class_name, l.date === t0 ? "היום" : l.date].filter(Boolean).join(" · ") || "ללא כיתה";
+  const meta = (l: LessonItem) => [l.class_name, l.level ? l.level_label : "", l.date === t0 ? "היום" : l.date].filter(Boolean).join(" · ") || "ללא כיתה";
   return (
     <div className="t-page">
       <TeacherHeader />
@@ -249,7 +249,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
   const [me, setMe] = useState<Me | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [ending, setEnding] = useState(false);
-  useEffect(() => { authApi.me().then(setMe).catch(() => {}); }, []);
+  const [levels, setLevels] = useState<Level[]>([]);
+  useEffect(() => { authApi.me().then(setMe).catch(() => {}); teacherApi.levels().then((r) => setLevels(r.levels)).catch(() => {}); }, []);
   const sub = me?.role === "substitute";              // round 2, 4.1: a substitute runs the lesson, not the grades
   const refresh = useCallback(async () => { try { setLive(await teacherApi.live(lessonId)); } catch { /* keep */ } }, [lessonId]);
   useEffect(() => { refresh(); const h = setInterval(refresh, 1000); return () => clearInterval(h); }, [refresh]);
@@ -305,6 +306,19 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
             <div className="muted sm">{inquiry ? "ניסוי חקר" : `עצירה בשנייה ${L.stop_s}`} · {mmss(L.elapsed)} מתחילת השיעור · הצטרפות: <span dir="ltr">{joinUrl}</span></div>
           </> : <div className="muted sm">השיעור הסתיים אחרי {mmss(L.elapsed)}. הקוד כבר לא פעיל.</div>}
           <div className="t-actions">
+            {/* docs/20, B1: the class level; the teacher can change it mid-lesson (a substitute only sees it) */}
+            {L.closed || sub || !levels.length
+              ? <span className="t-level-tag" title="הרמה שבה השיעור רץ">רמה: {L.level_label ?? "לא נקבעה"}</span>
+              : <label className="t-pace" title="כרטיסים, מילון וניסוח המנטור עוברים לרמה החדשה מהמשפט הבא של כל קבוצה">
+                  <span className="muted sm">רמת הכיתה</span>
+                  <select className="t-level-sel" value={L.level ?? ""} onChange={async (e) => {
+                    const lv = levels.find((x) => x.id === e.target.value);
+                    if (lv && confirm(`להעביר את כל הקבוצות לרמה ${lv.label}?`)) setLive(await teacherApi.lessonLevel(lessonId, lv.id));
+                  }}>
+                    {!L.level && <option value="">לא נקבעה</option>}
+                    {levels.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                  </select>
+                </label>}
             {!L.closed && !inquiry && (
               <label className="t-pace">
                 <span className="muted sm">עצירה לדיון</span>

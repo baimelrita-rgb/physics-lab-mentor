@@ -20,7 +20,7 @@ def _li(items) -> str:
     return "".join(f"<li>{escape(str(i))}</li>" for i in items)
 
 
-def html(exercise_id: str, recording) -> str:
+def html(exercise_id: str, recording, level: str = "") -> str:
     data = content.exercises()
     ex = data["exercises"][exercise_id]
     key = content.answer_key()[exercise_id]
@@ -34,6 +34,8 @@ def html(exercise_id: str, recording) -> str:
     expect = [f"{e['name']}: {e['value']:g} {e['unit']}" for e in st.get("expect", [])]
     settings = [f"{c['name']} · {s['param']}: {s['value']}{(' ' + s['unit']) if s.get('unit') else ''}"
                 for c in st["components"] if c["needed"] for s in c["settings"]]
+    lvl = brains.level_tag(level)
+    lvl_txt = f" · רמה: {escape(lvl['level_label'])}" if lvl["level"] else ""          # docs/20, B1
     draft = "<p class=warn>התוכן של התרגיל הזה עדיין טיוטה וממתין לאישור.</p>" if ex["status"] == "draft" else ""
     return f"""<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
 <title>דף הכנה למורה · {escape(ex['title'])}</title>
@@ -46,7 +48,7 @@ def html(exercise_id: str, recording) -> str:
 </style></head><body>
 <button onclick="print()">הדפסה</button>
 <h1>{escape(ex['title'])}: {escape(ex['subtitle'])}</h1>
-<div class="meta">כ־{escape(str(meta.get('minutes', '?')))} דקות · שכבות: {escape(str(meta.get('grades', '')))} · תרגיל {int(exercise_id.split('-')[-1])}</div>
+<div class="meta">כ־{escape(str(meta.get('minutes', '?')))} דקות · שכבות: {escape(str(meta.get('grades', '')))} · תרגיל {int(exercise_id.split('-')[-1])}{lvl_txt}</div>
 {draft}
 <section><h2>מטרה</h2><p>{escape(ex['goal'])}</p></section>
 <section><h2>ידע קודם נדרש</h2><p>{escape(str(meta.get('prior', 'אין')))}</p></section>

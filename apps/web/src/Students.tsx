@@ -183,6 +183,7 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
               <div className="t-card-top">
                 <b dir="ltr">{ddmm(s.date)}</b>
                 <span className="sm">תרגיל {s.number} · {s.title}</span>
+                <span className="cv-lv sm">{s.level ? s.level_label : "רמה: לא נקבעה"}</span>
                 <a className="sm" href={`/teacher/${s.lesson}`}>לשיעור</a>
               </div>
               <div className="muted sm">{s.group}{s.partners.length ? ` · עם ${s.partners.join(", ")}` : ""} · {s.finished ? "סיים/ה" : `הגיע/ה עד ${s.stage}`} · {countM(s.hints, "רמז", "רמזים")}</div>

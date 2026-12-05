@@ -173,7 +173,7 @@ def _describe(f: FlowSession, e: dict) -> str | None:
 TEACHER_WORDS = {"teacher.paused": "המורה עצר/ה להסבר", "teacher.resumed": "המורה המשיך/ה את הניסוי",
                  "teacher.hand_done": "המורה טיפל/ה בבקשה", "teacher.problem_done": "המורה טיפל/ה בבעיה",
                  "teacher.trigger": "המורה הפעיל/ה אירוע", "teacher.approved": "המורה אישר/ה",
-                 "teacher.ended_open": "המורה סיים/ה עם מידע חסר", "teacher.scenario": "המורה פתח/ה תרחיש בדיקה נוסף", "teacher.scaffolds": "המורה שינה/תה עזרים",
+                 "teacher.ended_open": "המורה סיים/ה עם מידע חסר", "teacher.scenario": "המורה פתח/ה תרחיש בדיקה נוסף", "teacher.level": "המורה שינה/תה את רמת הכיתה", "teacher.scaffolds": "המורה שינה/תה עזרים",
                  "teacher.abilities": "המורה אישר/ה את היכולות", "teacher.locked": "הציון ננעל"}
 
 
@@ -446,8 +446,9 @@ def csv_rows(flows: list[FlowSession], by: str, names: dict[str, str], lesson, a
     titles = [a["title"] for a in abilities.suggest(flows[0])]
     out_of = 2 * len(titles)
     end = {"done": "הושלם", "open": "הסתיים עם מידע חסר", None: "לא הסתיים"}
+    lvl = brains.level_tag(lesson.level)["level_label"]           # docs/20, B1: the level the lesson ran at
     if by == "student":
-        rows = [["שם", "כיתה", "תאריך", "קבוצה", *[f"{t} (מתוך 2)" for t in titles], f"ציון (מתוך {out_of})",
+        rows = [["שם", "כיתה", "תאריך", "רמה", "קבוצה", *[f"{t} (מתוך 2)" for t in titles], f"ציון (מתוך {out_of})",
                  "הערת מורה", "ציון אושר", "סיום"]]
         present = set()
         for f in flows:
@@ -455,19 +456,19 @@ def csv_rows(flows: list[FlowSession], by: str, names: dict[str, str], lesson, a
             vals = [x["confirmed"] if x["confirmed"] is not None else x["score"] for x in r["items"]]
             for m in f.members or [None]:
                 present.add(m)
-                rows.append([names.get(m, "") if m else "(ללא שמות)", lesson.class_name, lesson.date, f.label,
+                rows.append([names.get(m, "") if m else "(ללא שמות)", lesson.class_name, lesson.date, lvl, f.label,
                              *["" if v is None else v for v in vals], "" if r["total"] is None else r["total"], r["note"],
                              "כן" if r["confirmed"] else "לא", end.get(f.rec["ended"], "")])
         for sid, nm in sorted(names.items(), key=lambda x: x[1]):
             if sid not in present and (active is None or sid in active):
-                rows.append([nm, lesson.class_name, lesson.date, "לא נכח/ה", *[""] * len(titles), "", "", "", ""])
+                rows.append([nm, lesson.class_name, lesson.date, lvl, "לא נכח/ה", *[""] * len(titles), "", "", "", ""])
         return rows
-    rows = [["קבוצה", "תרגיל", "שלב אחרון", "סיום", "רמזים", "מדידות", "ניסיונות שנדחו", "הסבר מוביל",
+    rows = [["קבוצה", "תרגיל", "רמה", "שלב אחרון", "סיום", "רמזים", "מדידות", "ניסיונות שנדחו", "הסבר מוביל",
              *[f"{t} (מוצע)" for t in titles], *[f"{t} (מאושר)" for t in titles], f"סה״כ (מתוך {out_of})",
              "ציון אושר", "הערת מורה", "מידע חסר"]]
     for f in flows:
         r, c = rubric(f), card(f, 0)
-        rows.append([f.label, f.ex.get("title", ""), c["phase_label"], end.get(f.rec["ended"], ""), c["hints_used"],
+        rows.append([f.label, f.ex.get("title", ""), lvl, c["phase_label"], end.get(f.rec["ended"], ""), c["hints_used"],
                      len(f.rec["windows"]) + len(f.rec["snapshots"]), c["early_marks"], c["hypothesis_label"] or "",
                      *["" if x["score"] is None else x["score"] for x in r["items"]],
                      *["" if x["confirmed"] is None else x["confirmed"] for x in r["items"]],

@@ -89,6 +89,14 @@ def level(level_id: str | None) -> dict:
     return next((l for l in levels() if l["id"] == lid), {"id": lid, "style": {}})
 
 
+def level_tag(level_id: str | None) -> dict:
+    """For reports and screens (docs/20, B1): the lesson's level id and label; a lesson saved without a level
+    says so instead of showing the default level as if the teacher had chosen it."""
+    if level_id and level_id in level_ids():
+        return {"level": level_id, "level_label": level(level_id).get("label", level_id)}
+    return {"level": "", "level_label": "לא נקבעה"}
+
+
 def level_of(grade: str, units: int | None = None) -> str:
     """'י״א', 5 -> 'G11-5'. Without a match on units, the first level of that grade."""
     same = [l for l in levels() if l["grade"] == grade]

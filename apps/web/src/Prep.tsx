@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { countF, countM } from "./texts";
 import { InquiryPreviewView, InquirySettings } from "./PrepInquiry";
 import { ApiError, teacherApi, type InquiryPreview, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level, type LessonModule } from "./api";
@@ -17,6 +17,9 @@ export function LessonPrep() {
   const [err, setErr] = useState<string | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
   const [levels, setLevels] = useState<Level[]>([]);
+  // docs/20, B3: a class's level is its last lesson's; prep preselects it until the teacher picks one
+  const [classLevel, setClassLevel] = useState<Record<string, string>>({});
+  const levelPicked = useRef(false);
   const [mods, setMods] = useState<LessonModule[]>([]);
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
@@ -33,6 +36,7 @@ export function LessonPrep() {
     // Classes with a roster or a past lesson, plus classes that so far have only planned lessons.
     Promise.all([teacherApi.classes().catch(() => []), teacherApi.lessons().catch(() => [])]).then(([c, ls]) => {
       setClasses([...new Set([...c.map((x) => x.name), ...ls.map((l) => l.class_name).filter(Boolean)])]);
+      setClassLevel(Object.fromEntries(c.filter((x) => x.level).map((x) => [x.name, x.level!])));
       // Round 2, 4.2: the class of the last lesson is chosen in advance (and shown with ✓).
       const last = [...ls].reverse().find((l) => l.class_name)?.class_name;
       if (last) setS((x) => (x.class_name ? x : { ...x, class_name: last }));
@@ -41,6 +45,10 @@ export function LessonPrep() {
   useEffect(() => {
     if (s.exercise_id) teacherApi.preview(s.exercise_id).then(setPreview);
   }, [s.exercise_id]);
+  useEffect(() => {
+    const lv = levels.find((l) => l.id === classLevel[s.class_name.trim()]);
+    if (lv && !levelPicked.current) set({ level: lv.id, simple_view: !!lv.simple_default });
+  }, [s.class_name, classLevel, levels]);
   // docs/21 section 15: the modules, with their defaults for this exercise (its source) and the class level
   useEffect(() => {
     if (s.exercise_id) teacherApi.modules(s.exercise_id, s.level ?? "").then((r) => setMods(r.modules)).catch(() => {});
@@ -125,9 +133,11 @@ export function LessonPrep() {
             <div className="chips" role="group" aria-label="רמת הכיתה">
               {levels.map((l) => (
                 <button key={l.id} type="button" className={`chip-btn ${s.level === l.id ? "sel" : ""}`} aria-pressed={s.level === l.id}
-                  onClick={() => set({ level: l.id, simple_view: !!l.simple_default })}>{l.label}</button>
+                  onClick={() => { levelPicked.current = true; set({ level: l.id, simple_view: !!l.simple_default }); }}>{l.label}</button>
               ))}
             </div>
+            {classLevel[s.class_name.trim()] && <p className="sm">בשיעור הקודם של {s.class_name.trim()} הרמה הייתה{" "}
+              <b>{levels.find((l) => l.id === classLevel[s.class_name.trim()])?.label}</b>{classLevel[s.class_name.trim()] === s.level ? ", והיא נבחרה מראש." : "."}</p>}
             <p className="muted sm">הרמה קובעת איזה נוסח של כרטיסי הרקע הקבוצות רואות, איך המנטור מנסח, והאם הנוסחאות מוצגות בכרטיס או מאחורי i.
               {levels.find((l) => l.id === s.level)?.simple_default ? " ברמה הזו התצוגה הפשוטה מופעלת מראש (אפשר לכבות בשלב ההגדרה)." : ""}</p>
             <div className="t-h">תרגיל</div>
@@ -195,7 +205,7 @@ export function LessonPrep() {
                 <button className="secondary auto no-print" onClick={() => window.print()}>הדפסה ללבורנט</button>
               </div>
               <p className="muted sm">{preview.setup.note} ערך עם סימן ? הוא הצעה שצריך לאמת בעמדה.</p>
-              <a className="secondary auto link-btn" href={`/api/teacher/prep/${preview.id}/sheet`} target="_blank" rel="noopener">דף הכנה למורה (להדפסה)</a>
+              <a className="secondary auto link-btn" href={`/api/teacher/prep/${preview.id}/sheet${s.level ? `?level=${s.level}` : ""}`} target="_blank" rel="noopener">דף הכנה למורה (להדפסה)</a>
               <StationSetup p={preview} />
               <div className="print-only print-sign">הוכן בידי: ____________ · נבדק בעמדה: ____________ · שעה: ________</div>
             </section>
@@ -252,7 +262,7 @@ export function LessonPrep() {
               <button className={`chip-btn ${s.deduction === "per_hint" ? "sel" : ""}`} onClick={() => set({ deduction: "per_hint" })}>נקודה לכל רמז שהתלמיד ביקש</button>
             </div>
             <div className="prep-summary">
-              <b>סיכום:</b> {s.class_name || "כיתה לא צוינה"} · {s.date} · {countF(s.stations, "קבוצה", "קבוצות")} ·{" "}
+              <b>סיכום:</b> {s.class_name || "כיתה לא צוינה"} · {levels.find((l) => l.id === s.level)?.label ?? "רמה לא נקבעה"} · {s.date} · {countF(s.stations, "קבוצה", "קבוצות")} ·{" "}
               {exercises.find((e) => e.id === s.exercise_id)?.number} · {countM(s.hint_quota, "רמז", "רמזים")} ·{" "}
               {askOn ? "עם שאלה פתוחה" : "רמז בלבד"} · {s.deduction === "none" ? "ללא ניכוי" : "ניכוי לכל רמז"}
             </div>

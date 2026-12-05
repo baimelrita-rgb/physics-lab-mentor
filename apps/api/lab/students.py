@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import content
+from . import brains, content
 from .classview import FINISHED, NO_CLASS, _avg, final_scores
 from .session import Session
 from .grading import total
@@ -44,6 +44,7 @@ def overview(lessons, sessions, class_name: str, roster: list[dict]) -> dict:
             "misconceptions": [{"id": m, "label": MISCONCEPTIONS.get(m, m)} for m in mis],
             "trend": [round(x, 2) if x is not None else None for x in trend],
             "last": _date(mine[-1][0]) if mine else None,
+            "last_level": brains.level_tag(mine[-1][0].level)["level_label"] if mine else None,
         })
     unassigned = sum(1 for _, s in rows if not s.members)
     return {"class_name": class_name, "aspects": RUBRIC, "students": out, "unassigned_sessions": unassigned,
@@ -62,7 +63,7 @@ def detail(lessons, sessions, class_name: str, roster: list[dict], student_id: s
             continue
         sc = final_scores(s, l.closed)
         items.append({
-            "lesson": l.id, "session": s.id, "date": _date(l),
+            "lesson": l.id, "session": s.id, "date": _date(l), **brains.level_tag(l.level),
             "number": int(s.exercise_id.split("-")[-1]), "title": exs["exercises"][s.exercise_id]["title"],
             "group": s.label, "partners": [names.get(m, "?") for m in s.members if m != student_id],
             "stage": STATE_LABEL[s.state], "finished": s.state in FINISHED,

@@ -51,3 +51,24 @@ def test_trend_report_is_for_the_coordinator_only(accounts):
     assert row["teacher"] == "coord1" and len(row["aspects"]) == 4
     assert _login("teach1", "teacher").get("/api/teacher/trend").status_code == 403
     assert t.get("/api/teacher/class", params={"name": "י׳9", "year": "2025/26"}).json()["lessons"] == []
+
+
+def test_a_substitute_does_not_change_the_class_level(accounts):
+    """docs/20, B1: the level is the regular teacher's decision."""
+    appmod.AUTH.add_teacher("sublv", "sublv", "password-sublv", role="substitute")
+    c = TestClient(appmod.app)
+    c.post("/api/auth/login", json={"username": "sublv", "password": "password-sublv"})
+    lid = c.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "setup_ack": True, "level": "G10"}).json()["lesson"]["id"]
+    assert c.post(f"/api/teacher/lessons/{lid}/level", json={"level": "G9"}).status_code == 403
+
+
+def test_the_trend_has_a_row_per_level(accounts):
+    """docs/20, B4: a class that changed level is not averaged across levels."""
+    coord = _login("coordlv", "content_admin")
+    for level, date in (("G10", "2026-10-05"), ("G11-5", "2026-10-12")):
+        live = coord.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "setup_ack": True, "class_name": "י״א8",
+                                                        "date": date, "level": level}).json()
+        sid = TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "ק"}).json()["id"]
+        appmod.SESSIONS[sid].state = "CLOSED"
+    rows = [r for r in coord.get("/api/teacher/trend").json() if r["class_name"] == "י״א8"]
+    assert sorted(r["level"] for r in rows) == ["G10", "G11-5"] and all(len(r["lessons"]) == 1 for r in rows)

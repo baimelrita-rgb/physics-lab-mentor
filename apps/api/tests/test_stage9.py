@@ -42,7 +42,7 @@ def test_join_with_members_and_student_view(tmp_path, monkeypatch):
     assert c.get(f"/api/teacher/students/{ids[2]}", params={"class_name": "י׳1"}).json()["sessions"]
     # Roster-only class appears in the class list.
     c.post("/api/teacher/roster", json={"class_name": "י׳3", "names": ["רון"]})
-    assert {"name": "י׳3", "lessons": 0, "years": []} in c.get("/api/teacher/classes").json()
+    assert {"name": "י׳3", "lessons": 0, "years": [], "level": "", "level_label": "לא נקבעה"} in c.get("/api/teacher/classes").json()
 
 
 def test_student_api_has_no_roster_data(tmp_path, monkeypatch):

@@ -449,6 +449,7 @@ def _live(lesson: Lesson, sessions: dict) -> dict:
     for c in out["cards"]:
         c["member_names"] = [names.get(m, "?") for m in c.get("members", [])]
     out["lesson"]["class_name"] = lesson.class_name
+    out["lesson"].update(brains.level_tag(lesson.level))
     out["closes_in_s"] = None if lesson.closed or lesson.planned else int(_lesson_seconds(lesson) - (lesson.clock() - lesson.started))
     # QA P-06: the same student marked in two groups is allowed (a slip is possible) but flagged.
     seen: dict[str, list[str]] = {}
@@ -743,7 +744,8 @@ def list_lessons(user: str = Depends(require_teacher)):
     return [{"id": l.id, "code": l.code, "exercise_id": l.exercise_id, "number": exercise_number(l.exercise_id),
              "title": content.exercises()["exercises"].get(l.exercise_id, {}).get("title", l.exercise_id),
              "joined": len(l.session_ids), "stations": l.stations, "class_name": l.class_name, "date": l.date,
-             "planned": l.planned, "closed": l.closed, "has_note": bool(l.handoff_note), **_attention(l)}
+             "planned": l.planned, "closed": l.closed, "has_note": bool(l.handoff_note), **brains.level_tag(l.level),
+             **_attention(l)}
             for l in LESSONS.values() if _owns(user, l)]
 
 
@@ -992,7 +994,7 @@ def classes(user: str = Depends(require_teacher)):
     out = classview.class_names([l for l in LESSONS.values() if _owns(user, l) and not l.planned])
     known = {c["name"] for c in out}
     # Classes that so far have only a roster (no lesson yet).
-    return out + [{"name": c, "lessons": 0, "years": []} for c in ROSTER.classes(_roster_owner(user)) if c not in known]
+    return out + [{"name": c, "lessons": 0, "years": [], **brains.level_tag("")} for c in ROSTER.classes(_roster_owner(user)) if c not in known]
 
 
 @app.get("/api/teacher/class")
@@ -1190,13 +1192,13 @@ def prep_preview(exercise_id: str, user: str = Depends(require_teacher)):
 
 
 @app.get("/api/teacher/prep/{exercise_id}/sheet")
-def prep_sheet(exercise_id: str, user: str = Depends(require_teacher)):
+def prep_sheet(exercise_id: str, level: str = "", user: str = Depends(require_teacher)):
     """A page to print before the lesson (plan A8, U9)."""
     from . import prepsheet
     ex = content.exercises()["exercises"].get(exercise_id)
     if not ex:
         raise HTTPException(404, "exercise not found")
-    return Response(prepsheet.html(exercise_id, resolve(RECORDINGS, ex["recording"])), media_type="text/html; charset=utf-8")
+    return Response(prepsheet.html(exercise_id, resolve(RECORDINGS, ex["recording"]), level), media_type="text/html; charset=utf-8")
 
 
 class Note(BaseModel):
@@ -1221,6 +1223,35 @@ def lesson_note(lid: str, body: Note, user: str = Depends(require_teacher)):
     lesson.handoff_note = body.text.strip()[:600]
     lesson.handoff_by = user
     STORE.save_lesson(lesson)
+    return _live(lesson, SESSIONS)
+
+
+class LevelChange(BaseModel):
+    level: str
+
+
+@app.post("/api/teacher/lessons/{lid}/level")
+def lesson_level(lid: str, body: LevelChange, user: str = Depends(require_teacher)):
+    """docs/20, B1: the teacher changes the class level mid-lesson (the class turned out younger or older). Every
+    group follows from its next words: cards, checks, the glossary and the mentor's style. The regular teacher's
+    decision, not a substitute's."""
+    _not_substitute(user)
+    lesson = _lesson(lid, user)
+    if body.level not in brains.level_ids():
+        raise HTTPException(422, "unknown level")
+    if lesson.closed:
+        raise HTTPException(409, "lesson already ended")
+    old, lesson.level = lesson.level, body.level
+    STORE.save_lesson(lesson)
+    for sid in lesson.session_ids:
+        s = FLOWS.get(sid) or SESSIONS.get(sid)
+        if not s:
+            continue
+        with session_lock(sid):
+            s.level = body.level
+            extra = {"origin": "teacher"} if sid in FLOWS else {}
+            s._log("teacher.level", by="teacher", teacher=user, **extra, **{"from": old, "to": body.level})
+            STORE.save_session(s)
     return _live(lesson, SESSIONS)
 
 

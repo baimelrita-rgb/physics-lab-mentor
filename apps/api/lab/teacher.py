@@ -481,6 +481,7 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", 
     buf = io.StringIO()
     w = csv.writer(buf)
     ex = content.exercises()["exercises"].get(lesson.exercise_id, {})
+    lvl = _brains.level_tag(lesson.level)["level_label"]          # docs/20, B1: the level the lesson ran at
     def exit_cols(s: Session) -> list:
         c = s.exit_check or {}
         mark = "" if not s.exit_answer else "רעיון שגוי: " + ", ".join(c["wrong"]) if c.get("wrong") \
@@ -490,7 +491,7 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", 
 
     if by == "student":
         # Round 2, 6.1: everything a grade book or a parent meeting needs, and a row for each absent student.
-        w.writerow(["שם", "כיתה", "תאריך", "קבוצה", *[f"{a} (מתוך 2)" for a in RUBRIC], "ניכוי רמזים", "חישוב",
+        w.writerow(["שם", "כיתה", "תאריך", "רמה", "קבוצה", *[f"{a} (מתוך 2)" for a in RUBRIC], "ניכוי רמזים", "חישוב",
                     "ציון (מתוך 8)", "הערת מורה", "ציון אושר", "סיימו את התרגיל",
                     "שאלת יציאה", "סימון שאלת יציאה", "שאלת הרחבה"])
         present = set()
@@ -503,16 +504,16 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", 
             for m in s.members or [None]:
                 present.add(m)
                 nm = (names or {}).get(m, "") if m else "(ללא שמות)"
-                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, s.label,
+                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, lvl, s.label,
                             *["" if x is None else x for x in final], t["deduction"], t["formula"], t["total"],
                             s.teacher_note, "כן" if s.teacher_scores else "לא", "כן" if s.state == "CLOSED" else "לא",
                             *exit_cols(s)]])
         for sid_, nm in sorted((names or {}).items(), key=lambda x: x[1]):
             if sid_ not in present and (active is None or sid_ in active):    # a student who left the class is not "absent"
-                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, "לא נכח/ה", *[""] * len(RUBRIC),
+                w.writerow([csv_safe(x) for x in [nm, lesson.class_name, lesson.date, lvl, "לא נכח/ה", *[""] * len(RUBRIC),
                             "", "", "", "", "", "", "", "", ""]])
         return "\ufeff" + buf.getvalue()
-    w.writerow(["קבוצה", "תרגיל", "שלב אחרון", "השערה", "רמזים", "קריאות", "ניסיונות נימוק",
+    w.writerow(["קבוצה", "תרגיל", "רמה", "שלב אחרון", "השערה", "רמזים", "קריאות", "ניסיונות נימוק",
                 *[f"{a} (מוצע, מתוך 2)" for a in RUBRIC], *[f"{a} (מאושר, מתוך 2)" for a in RUBRIC],
                 "ניכוי רמזים", "סה״כ (מתוך 8)", "ציון אושר", "הערת מורה", "סיימו",
                 "שאלת יציאה", "סימון שאלת יציאה", "שאלת הרחבה", "גרסת תוכן"])
@@ -521,7 +522,7 @@ def export_csv(lesson: Lesson, sessions: dict[str, Session], by: str = "group", 
         if not s:
             continue
         sug, t = _final(s, lesson)
-        w.writerow([csv_safe(x) for x in [s.label, ex.get("title", ""), STATE_LABEL[s.state], hyp.get(s.hypothesis, "") if s.hypothesis else "",
+        w.writerow([csv_safe(x) for x in [s.label, ex.get("title", ""), lvl, STATE_LABEL[s.state], hyp.get(s.hypothesis, "") if s.hypothesis else "",
                     s.hints_used, len(s.readings), len(s.attempts),
                     *["" if x is None else x for x in sug], *(s.teacher_scores or [""] * len(RUBRIC)),
                     t["deduction"], t["total"], "כן" if s.teacher_scores else "לא", s.teacher_note,

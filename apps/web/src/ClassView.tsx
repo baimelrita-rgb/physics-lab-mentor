@@ -86,11 +86,15 @@ export function ClassView() {
         {d && d.lessons.length > 0 && (
           <>
             <section className="panel t-section">
+              {/* docs/20, B3: the class level is its last lesson's; a period with two levels says so */}
+              <div className="cv-level"><span className="t-level-tag">רמת הכיתה: {d.level_label ?? "לא נקבעה"}</span>
+                {(d.mixed_levels?.length ?? 0) > 1 && <span className="note warn sm">בתקופה הזו היו שיעורים ברמות שונות ({d.mixed_levels!.join(", ")}). הממוצעים מערבבים ביניהן.</span>}</div>
               <div className="cv-lessons">
                 {d.lessons.map((l) => (
                   <a key={l.id} className="cv-lesson" href={`/teacher/${l.id}`}>
                     <b dir="ltr">{l.date.slice(5).split("-").reverse().join(".")}</b>
-                    <span>תרגיל {l.number}</span><span className="muted sm">{countF(l.groups, "קבוצה", "קבוצות")}</span>
+                    <span>{l.number}</span><span className="muted sm">{countF(l.groups, "קבוצה", "קבוצות")}</span>
+                    <span className="cv-lv sm">{l.level ? l.level_label : "רמה: לא נקבעה"}</span>
                   </a>
                 ))}
               </div>
@@ -218,12 +222,12 @@ function TrendReport() {
     <details open className="panel t-section cv-trend">
       <summary><b>דוח מגמה לרכז/ת</b> <span className="muted sm">· כל המורים והכיתות בבית הספר ({teachers} {teachers === 1 ? "מורה" : "מורים"}) · רק קבוצות שסיימו</span></summary>
       <div className="note sm">בדוח הזה אין שמות של תלמידים או של קבוצות. ההיבטים מוצגים כממוצע מתוך 2.</div>
-      <table className="t-rubric"><thead><tr><th>מורה</th><th>כיתה</th><th>שנה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th>
+      <table className="t-rubric"><thead><tr><th>מורה</th><th>כיתה</th><th>שנה</th><th>רמה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th>
         {ASPECTS.map((a) => <th key={a}>{a}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={(r.teacher ?? "") + r.class_name + r.year}>
-              <td>{r.teacher ?? "—"}</td><td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.lessons.length}</td>
+            <tr key={(r.teacher ?? "") + r.class_name + r.year + (r.level ?? "")}>
+              <td>{r.teacher ?? "—"}</td><td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.level_label ?? "לא נקבעה"}</td><td>{r.lessons.length}</td>
               <td>{r.lessons[0].average}/8</td><td>{r.lessons[r.lessons.length - 1].average}/8</td>
               <td>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${r.change}`}</td>
               {(r.aspects ?? []).map((x, i) => <td key={i}>{x}</td>)}
