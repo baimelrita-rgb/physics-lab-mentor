@@ -57,6 +57,14 @@ concepts:
 #   higher level has its own. Missing fields fall back to the card's own fields.
 # facts: short true statements the mentor may use (Claude gets them as allowed facts), each from a level
 #   on. They never name a cause of a fault exercise; leak checks run on every phrased text anyway.
+  C-HEAT-BALANCE:
+    title: הספק, חום וטמפרטורה
+    card: K-HEAT
+    requires: [C-ENERGY-PATH]
+    checks:
+      - question: גוף חימום מקבל 30 W ומתקרר לאוויר. הטמפרטורה שלו כבר לא משתנה. כמה חום בשנייה הוא מוסר לאוויר?
+        choices: ["פחות מ־30 W", "30 W", "יותר מ־30 W"]
+        answer: 1
 cards:
   K-00:
     aspects: [1]          # rubric aspects this card supports (class view mastery, round 2 6.1)
@@ -139,6 +147,17 @@ cards:
 # explain: one plain sentence for the "i" next to the option on the tablet (student-facing: no leak terms).
 # concepts: what a group must know to explain it. confusions: when THIS is the true cause,
 # which wrong hypothesis shows which misconception.
+  K-HEAT:
+    aspects: [0, 3]
+    title: הספק, חום וטמפרטורה
+    simple: "גוף חימום הופך חשמל לחום. הלוח מתחמם עד שהוא מוסר לאוויר בכל שנייה בדיוק את החום שהוא מקבל. מאוורר עוזר ללוח למסור חום, ולכן באותו הספק הלוח נשאר קר יותר."
+    body: הספק חשמלי הוא אנרגיה בשנייה. בגוף חימום כל ההספק הופך לחום. הלוח מתחמם עד שהחום שהוא
+      מוסר לאוויר בשנייה שווה להספק. כמה מעלות מעל החדר צריך בשביל זה, תלוי בקירור. עם מאוורר מספיק
+      הפרש קטן יותר. לכן אותה טמפרטורה יכולה לנבוע מהספק אחר או מקירור אחר.
+    facts:
+      - {text: "בגוף חימום, ההספק שווה למתח כפול הזרם.", from: G9}
+      - {text: "כשהטמפרטורה כבר לא משתנה, החום שהלוח מוסר בשנייה שווה להספק שהוא מקבל.", from: G9}
+
 hypotheses:
   H-FREQ:
     label: הווסת שלח למנוע תדר אחר (תדר היציאה)
@@ -198,6 +217,22 @@ hypotheses:
     concepts: [C-MEAS-QUALITY, C-FREQ-SPEED]
     leak_terms: [קריאה ישנה, המהירות קפואה, ערך קפוא, לא התעדכנה, לא מתעדכנת]
     confusions: {H-LOAD: M-03, H-FREQ: M-03}
+  H-HEAT-POWER:
+    label: ההספק לגוף החימום השתנה
+    phrases: [הספק, ההספק, הספק החימום, חימום חזק, זרם בגוף החימום, הגבירו את החימום]   # free-text hypotheses map to this code
+    explain: "גוף החימום קיבל יותר או פחות אנרגיה בשנייה מקודם."
+    kind: change
+    concepts: [C-HEAT-BALANCE]
+    leak_terms: [ההספק עלה, ההספק ירד, הגבירו את ההספק, שינוי ההספק]
+    confusions: {H-COOLING: M-HEAT-01}
+  H-COOLING:
+    label: הקירור של הלוח השתנה
+    phrases: [מאוורר, המאוורר, קירור, הקירור, אוויר, זרימת אוויר, נושב]   # free-text hypotheses map to this code
+    explain: "הלוח מוסר לאוויר יותר או פחות חום מקודם, באותו הספק."
+    kind: change
+    concepts: [C-HEAT-BALANCE]
+    leak_terms: [המאוורר כבה, המאוורר הופסק, כיבוי המאוורר, המאוורר לא פועל, הפסקת הקירור]
+    confusions: {H-HEAT-POWER: M-HEAT-01}
   H-MOTOR-FAULT:
     label: תקלה ברכיב
     phrases: [תקלה, התקלקל, מקולקל, שבור, שרוף, פגום, בעיה במנוע, תקלה במנוע]   # free-text hypotheses map to this code
@@ -270,3 +305,8 @@ misconceptions:
     text: זרם הרשת שווה לזרם המנוע
     concept: C-ENERGY-PATH
     redirect: זרם הרשת נמדד בכניסת הווסת. איזה ערוץ מודד את הזרם שמגיע למנוע?
+  M-HEAT-01:
+    short: טמפרטורה עולה רק כשמחממים יותר
+    text: אם הטמפרטורה עלתה, בטוח שההספק עלה
+    concept: C-HEAT-BALANCE
+    redirect: לפני שמסיקים שההספק עלה, כדאי לבדוק מה מראה הזרם בגוף החימום. האם הוא השתנה?

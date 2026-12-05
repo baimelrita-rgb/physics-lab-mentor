@@ -463,7 +463,7 @@ function HypothesesPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolea
 function ValuePicker({ a, value, onChange }: { a: TestAction; value: string; onChange: (v: string) => void }) {
   if (a.kind === "level" && a.values) {
     return <div className="s2-chips" role="group" aria-label="ערך">{a.values.map((x) => (
-      <button key={x} type="button" className={`s2-cite ${value === x ? "on" : ""}`} aria-pressed={value === x} onClick={() => onChange(x)}>{x}</button>))}</div>;
+      <button key={x} type="button" className={`s2-cite ${value === x ? "on" : ""}`} aria-pressed={value === x} onClick={() => onChange(x)}>{a.labels?.[x] ?? x}</button>))}</div>;
   }
   return <label className="sm">ערך חדש ({a.range?.[0]}–{a.range?.[1]} {a.unit})
     <input type="number" dir="ltr" min={a.range?.[0]} max={a.range?.[1]} step={a.step ?? "any"} value={value} onChange={(e) => onChange(e.target.value)} /></label>;

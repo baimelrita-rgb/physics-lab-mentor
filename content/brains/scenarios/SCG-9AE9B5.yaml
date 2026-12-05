@@ -1,0 +1,19 @@
+# נוצר במחולל התרגילים (docs/21, סעיף 2.5)
+id: SCG-9AE9B5
+station: ST-HEATER
+title: 'נוצר במחולל: המאוורר פועל → כבוי'
+seed: 52373
+duration_s: 180
+dt: 1.0
+initial:
+  power: 60.0
+  fan: 'on'
+events:
+- id: EV-CHANGE
+  when:
+    after: baseline_saved
+    delay_s: 3
+  set:
+    fan: 'off'
+  log: המאוורר שונה
+  visible_to: student

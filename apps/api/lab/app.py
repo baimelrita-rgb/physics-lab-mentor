@@ -1080,9 +1080,11 @@ def trend_report(year: str | None = None, user: str = Depends(require_teacher)):
 
 @app.get("/api/teacher/prep/stations")
 def prep_stations(user: str = Depends(require_teacher)):
-    """Stations a lesson can run on. MVP: the recorded station; live stations are listed for information."""
+    """Stations a lesson can run on: recorded and simulated stations of brain 2; live stations are listed for information."""
     # The recorded stations come from brain 2 (each station type lists its instances).
-    out = [{**i, "usable": i.get("mode") == "recording"} for st in brains.stations().values() for i in st.get("instances", [])]
+    # A recorded or simulated station can run a lesson; the default station type comes first.
+    order = sorted(brains.stations().values(), key=lambda st: not st.get("default"))
+    out = [{**i, "station_type": st["id"], "usable": i.get("mode") in ("recording", "sim")} for st in order for i in st.get("instances", [])]
     for k, v in STATIONS.items():
         if not _sees_station(user, k):
             continue
@@ -1739,8 +1741,9 @@ def generator2_options(user: str = Depends(require_teacher)):
     """What can be generated: archetypes, stations with their controls (brain 2), levels."""
     from .flow import archetypes
     return {"archetypes": [{"id": k, "title": a["title"], "question": a["question"]} for k, a in archetypes().items()],
-            "stations": [{"id": k, "title": st["title"], "role_names": st.get("role_names", {}), "controls": [{"key": c, "label": v.get("label", c)}
-                          for c, v in (st.get("controls") or {}).items() if v.get("cause")]} for k, st in brains.stations().items()],
+            "stations": [{"id": k, "title": st["title"], "role_names": st.get("role_names", {}), "controls": [{"key": c, "label": v.get("label", c), "labels": v.get("labels") or {}}
+                          for c, v in (st.get("controls") or {}).items() if v.get("cause")]}
+                         for k, st in sorted(brains.stations().items(), key=lambda kv: not kv[1].get("default"))],
             "levels": [{"id": l["id"], "label": l["label"]} for l in brains.levels()]}
 
 

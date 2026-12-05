@@ -1,0 +1,104 @@
+# Brain 2 · station type: a heating element on an aluminium plate, with a fan (genericity test 3,
+# docs/21 section 17; docs/23 stage 9). A second station that shares nothing with the motor: its own
+# roles, channels, controls, model and envelope, and no line of code that names it.
+# The element is a 12 Ω resistor fed from 24 V through a switch that is on for a share of each cycle (the
+# power command, in percent): mean current = share × 2 A, mean power = share × 48 W. The plate settles where
+# the heat it loses to the air equals the power: plate = ambient + power × thermal resistance, and the fan
+# lowers the thermal resistance (measured on a bench plate: 1.9 K/W still air, 0.8 K/W with the fan).
+id: ST-HEATER
+title: עמדת גוף חימום
+short: גוף חימום עם מאוורר
+describe: עמדה של גוף חימום על לוח אלומיניום, עם מאוורר ומד טמפרטורה
+envelope: content/envelope-heater.yaml
+
+instances:
+  - id: ST-HEATER-1
+    name: עמדה 2 · גוף חימום עם מאוורר
+    mode: sim
+    status: סימולציה בלבד
+    components: [ספק 24 וולט, גוף חימום 12 אוהם, לוח אלומיניום, מאוורר, מד טמפרטורה]
+
+path:
+  - {id: supply, name: ספק, sub: 24 וולט, groups: []}
+  - {id: element, name: גוף חימום, sub: זרם · הספק, groups: []}
+  - {id: plate, name: לוח, sub: טמפרטורה, groups: []}
+  - {id: air, name: אוויר, sub: מאוורר, groups: []}
+
+role_names:
+  power_command: הספק מבוקש
+  heater_current: זרם בגוף החימום
+  heater_power: הספק בגוף החימום
+  plate_temperature: טמפרטורת הלוח
+  ambient_temperature: טמפרטורת החדר
+  fan_command: מצב המאוורר
+
+roles:
+  power_command: [heat_set_pct]
+  heater_current: [heat_i_a]
+  heater_power: [heat_p_w]
+  plate_temperature: [plate_t_c]
+  ambient_temperature: [amb_t_c]
+  fan_command: [fan_cmd]
+
+extra_channels:
+  - {key: heat_set_pct, name: הספק מבוקש, unit: "%", source: command, kind: continuous,
+     info: "כמה מכל מחזור הספק מחבר את גוף החימום, באחוזים. זו בקשה, לא מדידה."}
+  - {key: heat_i_a, name: זרם בגוף החימום, unit: A, source: station, kind: continuous,
+     info: "הזרם הממוצע שעובר בגוף החימום, באמפר."}
+  - {key: heat_p_w, name: הספק בגוף החימום, unit: W, source: station, kind: continuous,
+     info: "כמה אנרגיה בשנייה גוף החימום הופך לחום, בוואט."}
+  - {key: plate_t_c, name: טמפרטורת הלוח, unit: °C, source: station, kind: continuous, gender: f,
+     info: "הטמפרטורה של לוח האלומיניום שעליו גוף החימום, במעלות צלזיוס."}
+  - {key: amb_t_c, name: טמפרטורת החדר, unit: °C, source: station, kind: continuous, gender: f,
+     info: "טמפרטורת האוויר ליד העמדה, במעלות צלזיוס."}
+  - {key: fan_cmd, name: מצב המאוורר, unit: "", source: command, kind: step,
+     info: "האם המאוורר שמעל הלוח פועל."}
+
+safety:
+  briefing:
+    - {icon: "♨", text: "הלוח וגוף החימום חמים. לא נוגעים בהם בזמן הניסוי ועד שהמורה אומר/ת שהתקררו.",
+       why: "הלוח יכול להגיע לכ־80 מעלות, ומגע של שנייה אחת שורף."}
+    - {icon: "⏻", text: "משנים הספק ומאוורר רק מהטאבלט או מהבקר. ריח, עשן או צבע חריג: מתרחקים וקוראים למורה.",
+       why: "בצד המסך יש כפתור אדום ״בעיה בעמדה״. לחיצה עליו עוצרת את העבודה ושולחת למורה התראה."}
+  hazard_words: [הלוח חם מאוד, ריח שרוף, עשן מהלוח]
+  teacher_suggest:
+    limit: "בעמדה חיה: הורידו את ההספק לאפס והפעילו את המאוורר לפני שממשיכים."
+    hazard: "גשו לעמדה עכשיו. ודאו שההספק אפס ושאיש לא נוגע בלוח. רק אחרי בדיקה לחצו ״בדקתי, אפשר להמשיך״."
+
+symptom_roles: [plate_temperature]
+guard_roles: [heater_power]
+decisive_roles: [heater_current]
+
+controls:
+  power: {channel: heat_set_pct, label: ההספק המבוקש, unit: "%", kind: continuous, range: [0, 100], step: 5, cause: H-HEAT-POWER}
+  fan: {channel: fan_cmd, label: המאוורר, kind: level, values: ["on", "off"], labels: {"on": פועל, "off": כבוי}, cause: H-COOLING}
+
+model:
+  kind: table+expr
+  params: {supply_v: 24, element_ohm: 12, ambient_c: 25}
+  table:
+    - {when: {fan: "on"}, set: {r_th: 0.8}}
+    - {when: {fan: "off"}, set: {r_th: 1.9}}
+  expr:
+    full_current: "supply_v / element_ohm"
+    share: "power / 100.0"
+    watts: "share * supply_v * full_current"
+  roles:
+    power_command: power
+    heater_current: "share * full_current"
+    heater_power: watts
+    plate_temperature: "ambient_c + watts * r_th"
+    ambient_temperature: ambient_c
+    fan_command: fan
+  dynamics: {default_tau_s: 0.5, by_role: {plate_temperature: 6.0}}
+
+sensors:
+  by_role:
+    power_command: {noise: 0, stable_band: 0.5, stable_slope: 0.1, resolution: 1}
+    heater_current: {noise: 0.01, stable_band: 0.05, stable_slope: 0.01, resolution: 0.01}
+    heater_power: {noise: 0.1, stable_band: 0.5, stable_slope: 0.1, resolution: 0.1}
+    plate_temperature: {noise: 0.1, stable_band: 0.6, stable_slope: 0.15, resolution: 0.1}
+    ambient_temperature: {noise: 0.05, stable_band: 0.3, stable_slope: 0.05, resolution: 0.1}
+
+faults:
+  allowed: [offset, missing, stale, freeze]

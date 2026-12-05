@@ -924,7 +924,7 @@ class FlowSession:
         return out
 
     def _value_labels(self, channel: str) -> dict:
-        return next(((sp.get("labels") or {}) for sp in (self.station.get("states") or {}).values() if sp["channel"] == channel), {})
+        return measure.value_labels(self.station, channel)
 
     def _reveals_view(self) -> list[dict]:
         out = []

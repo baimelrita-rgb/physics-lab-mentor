@@ -1,0 +1,49 @@
+# נוצר במחולל התרגילים (docs/21, סעיף 2.5)
+id: EXG-9AE9B5
+archetype: A-INTERVENE
+station: ST-HEATER
+status: draft
+source:
+  kind: sim
+  scenario: SCG-9AE9B5
+concepts:
+- C-HEAT-BALANCE
+title: ניסוי · טמפרטורת הלוח
+signals:
+  required:
+  - heater_power
+  - plate_temperature
+  suggested:
+  - fan_command
+  - power_command
+change:
+  by: scripted
+  event: EV-CHANGE
+actions:
+  allow:
+  - set_control:power
+  - set_control:fan
+acceptance:
+  hold:
+  - heater_power
+hypotheses:
+  codes:
+  - H-COOLING
+  - H-HEAT-POWER
+  - H-INSUFFICIENT
+  min_count: 2
+texts:
+  task: 'טמפרטורת הלוח עשויה להשתנות במהלך המשימה. המטרה: לזהות מה מסביר את השינוי,
+    ולבדוק את ההסבר בפעולה אחת שאפשר לחזור עליה.'
+key:
+  cause: H-COOLING
+  control: fan
+  conclusion: כשהמאוורר השתנה מ־פועל ל־כבוי, טמפרטורת הלוח השתנתה, והחזרת המאוורר
+    לערך ההתחלתי החזירה את טמפרטורת הלוח לקרבת הבסיס.
+generated_by:
+  archetype: A-INTERVENE
+  station: ST-HEATER
+  control: fan
+  level: G10
+  at: 2026-12-05 10:49
+level: G10

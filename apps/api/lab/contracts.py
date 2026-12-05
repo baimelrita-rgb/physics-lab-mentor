@@ -69,7 +69,8 @@ def station_schema() -> dict:
                                "instance": _STR, "value_kind": {"enum": ["rms", "peak", "mean", "instant"]}}}},
             "controls": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel"], "properties": {
                 "channel": _STR, "label": _STR, "unit": {"type": "string"}, "kind": {"enum": ["continuous", "level"]}, "cause": _STR, "gender": {"enum": ["m", "f", "mpl", "fpl"]},
-                "range": {"type": "array", "items": _NUM, "minItems": 2, "maxItems": 2}, "step": _NUM, "values": _STRS}}},
+                "range": {"type": "array", "items": _NUM, "minItems": 2, "maxItems": 2}, "step": _NUM, "values": _STRS,
+                "labels": {"type": "object", "additionalProperties": _STR}}}},
             "states": {"type": "object", "additionalProperties": {"type": "object", "required": ["channel", "values"]}},
             "model": {"type": "object", "required": ["kind"], "properties": {
                 "kind": _enum("model"), "params": {"type": "object"},

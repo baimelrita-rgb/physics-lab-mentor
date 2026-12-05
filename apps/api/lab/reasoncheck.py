@@ -22,7 +22,7 @@ import yaml
 from . import brains, content
 
 PREFIX = "והשבלכמ"
-TOKEN = re.compile(r"[א-ת״\"']+|[A-Za-z·]+|\d+(?:[.,]\d+)*|[,.;:!?]")
+TOKEN = re.compile(r"°[A-Za-z]+|%|[א-ת״\"']+|[A-Za-z·]+|\d+(?:[.,]\d+)*|[,.;:!?]")   # °C and % are units
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 PUNCT = {",", ".", ";", ":", "!", "?"}
 

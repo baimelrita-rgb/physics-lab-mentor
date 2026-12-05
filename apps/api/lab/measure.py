@@ -57,6 +57,21 @@ def decimals(station: dict, channel: str) -> int:
     return max(0, -int(math.floor(math.log10(float(res)) + 1e-9)))
 
 
+def value_labels(station: dict, channel: str) -> dict:
+    """How the values of a level or state channel are called (brain 2: `labels` of a state or of a control)."""
+    for spec in [*(station.get("states") or {}).values(), *(station.get("controls") or {}).values()]:
+        if spec.get("channel") == channel and spec.get("labels"):
+            return dict(spec["labels"])
+    return {}
+
+
+def value_text(station: dict, channel: str, v) -> str:
+    """A reading in words: a number with its unit, or a level by its name."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return fmt(station, channel, v)
+    return "—" if v is None else value_labels(station, channel).get(str(v), str(v))
+
+
 def fmt(station: dict, channel: str, v: float | None, signed: bool = False) -> str:
     if v is None:
         return "—"
@@ -216,7 +231,7 @@ def table(station: dict, rows: list[Window | Snapshot], channels: list[str]) -> 
             b = value(base, ch) if base is not None else None
             diff = (v - b) if r is not base and isinstance(v, (int, float)) and isinstance(b, (int, float)) else None
             sd = r.channels[ch].sd if isinstance(r, Window) and ch in r.channels else None
-            cells.append({"channel": ch, "value": v, "text": fmt(station, ch, v) if isinstance(v, (int, float)) else (v if v is not None else "—"),
+            cells.append({"channel": ch, "value": v, "text": value_text(station, ch, v),
                           "sd": sd, "diff": diff, "diff_text": fmt(station, ch, diff, signed=True) if diff is not None else ""})
         label = r.role if isinstance(r, Window) else r.label
         when = f"{round(r.t0, 1):g}–{round(r.t1, 1):g}" if isinstance(r, Window) else f"{round(r.t, 1):g}"

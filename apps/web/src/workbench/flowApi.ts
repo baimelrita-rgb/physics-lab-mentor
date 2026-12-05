@@ -28,7 +28,7 @@ export type Instance = { instance: string; channel: string; station_channel: str
 export type Reveal = { name: string; station_name: string; t: number; instance: string; text: string; station_text: string; prediction: string; recheck: boolean; record?: boolean; categories?: { id: string; name: string }[] };
 export type TestAction = {
   ref: string; type: string; label: string; control?: string; kind?: "continuous" | "level";
-  values?: string[] | null; range?: [number, number] | null; step?: number | null; unit?: string; role?: string | null;
+  values?: string[] | null; labels?: Record<string, string>; range?: [number, number] | null; step?: number | null; unit?: string; role?: string | null;
   instrument?: string; instances?: Instance[];
   reference?: string; entries?: { id: string; name: string; unit: string }[];   // a reference document (nameplate)
   run?: string; text?: string;                                                 // the next run of the exercise

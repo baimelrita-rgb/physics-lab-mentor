@@ -14,7 +14,14 @@ from . import content
 
 @lru_cache
 def _base() -> list[dict]:
-    return yaml.safe_load((content.CONTENT / "envelope.yaml").read_text(encoding="utf-8"))["rules"]
+    """Every station type's rules (brain 2 `envelope`: a file per station type). A rule names its own
+    channels, so the rules of one station never apply to another's readings."""
+    files = [content.CONTENT / "envelope.yaml"]
+    for st in sorted((content.CONTENT / "brains" / "stations").glob("*.yaml")):
+        rel = (yaml.safe_load(st.read_text(encoding="utf-8")) or {}).get("envelope")
+        if rel and (content.ROOT / rel) not in files:
+            files.append(content.ROOT / rel)
+    return [r for f in files if f.exists() for r in yaml.safe_load(f.read_text(encoding="utf-8"))["rules"]]
 
 
 def rules() -> list[dict]:

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 type Options = {
   archetypes: { id: string; title: string; question: string }[];
-  stations: { id: string; title: string; role_names: Record<string, string>; controls: { key: string; label: string }[] }[];
+  stations: { id: string; title: string; role_names: Record<string, string>; controls: { key: string; label: string; labels?: Record<string, string> }[] }[];
   levels: { id: string; label: string }[];
 };
 type Proposal = {
@@ -57,16 +57,17 @@ export function InquiryGenerator({ onAdded }: { onAdded?: (id: string) => void }
         {added && <div className="note ok" role="status">✓ התרגיל {added} נוסף לספרייה כטיוטה. אפשר לבחור אותו בהכנת שיעור.</div>}
       </section>
       {list.map((p) => <ProposalView key={p.id} p={p} names={opts.stations.find((s) => s.id === p.exercise.station)?.role_names ?? {}}
-        controls={Object.fromEntries((opts.stations.find((s) => s.id === p.exercise.station)?.controls ?? []).map((c) => [c.key, c.label]))}
+        controls={Object.fromEntries((opts.stations.find((s) => s.id === p.exercise.station)?.controls ?? []).map((c) => [c.key, c]))}
         onDone={async (id) => { setAdded(id); await load(); onAdded?.(id); }} onDrop={load} />)}
     </div>
   );
 }
 
-function ProposalView({ p, names, controls, onDone, onDrop }: { p: Proposal; names: Record<string, string>; controls: Record<string, string>; onDone: (id: string) => void; onDrop: () => void }) {
+function ProposalView({ p, names, controls, onDone, onDrop }: { p: Proposal; names: Record<string, string>; controls: Record<string, { label: string; labels?: Record<string, string> }>; onDone: (id: string) => void; onDrop: () => void }) {
   const ok = p.report.every((r) => r.ok);
   const [err, setErr] = useState<string | null>(null);
   const n = (r: string) => names[r] ?? r;
+  const cv = ([k, v]: [string, unknown]) => `${controls[k]?.label ?? k}: ${controls[k]?.labels?.[String(v)] ?? v}`;
   return (
     <section className="panel t-section gen2-prop">
       <div className="t-head-row"><div className="t-h">{p.exercise.title}</div><span className={`chip ${ok ? "okc" : "draft"}`}>{ok ? "עבר את כל הבדיקות" : "לא עבר"}</span></div>
@@ -78,7 +79,7 @@ function ProposalView({ p, names, controls, onDone, onDrop }: { p: Proposal; nam
         </div>
         <div>
           <div className="muted sm">למורה בלבד</div>
-          <p className="sm"><b>התרחיש:</b> {Object.entries(p.scenario.initial).map(([k, v]) => `${controls[k] ?? k}: ${v}`).join(", ")} ← אחרי מדידת הבסיס: {p.scenario.events.map((e) => Object.entries(e.set ?? {}).map(([k, v]) => `${controls[k] ?? k}: ${v}`).join(", ")).join("; ")}</p>
+          <p className="sm"><b>התרחיש:</b> {Object.entries(p.scenario.initial).map(cv).join(", ")} ← אחרי מדידת הבסיס: {p.scenario.events.map((e) => Object.entries(e.set ?? {}).map(cv).join(", ")).join("; ")}</p>
           <p className="sm"><b>במפתח:</b> {p.exercise.key.conclusion}</p>
         </div>
       </div>

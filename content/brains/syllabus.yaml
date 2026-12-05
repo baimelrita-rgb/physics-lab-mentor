@@ -95,6 +95,10 @@ topics:
     title: "הספק ואנרגיה מכנית"
     syllabus: "מכניקה · עבודה, הספק ומומנט"
     concepts: {C-EVIDENCE-INDEP: G11-3}
+  T-HEAT:
+    title: "חום וטמפרטורה"
+    syllabus: "חשמל וחום · הספק, מעבר חום ושיווי משקל תרמי"
+    concepts: {C-HEAT-BALANCE: G9}
   T-INQUIRY:
     title: "מדידה וחקר"
     syllabus: "מעבדה וחקר · איכות מדידה, ראיה ומסקנה"

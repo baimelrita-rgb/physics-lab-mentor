@@ -43,7 +43,7 @@ def actions_for(ex: dict, station: dict) -> list[dict]:
         if kind == "set_control":
             c = (station.get("controls") or {}).get(param, {})
             bv = branch_values(ex, param)
-            out.append({"ref": ref, "type": kind, "control": param, "label": f"שינוי {c.get('label', param)}",
+            out.append({"ref": ref, "type": kind, "control": param, "label": f"שינוי {c.get('label', param)}", "labels": c.get("labels") or {},
                         "kind": "level" if bv is not None else c.get("kind", "continuous"),
                         "values": bv if bv is not None else c.get("values"), "range": None if bv is not None else c.get("range"),
                         "step": c.get("step"), "unit": c.get("unit", ""), "role": role_of_control(station, param)})
@@ -284,7 +284,7 @@ def _hold_items(flow, hold: list[str], base: dict | None) -> list[dict]:
         bv = _stat(base, hc)
         if meta.get("kind") != "continuous" or not isinstance(bv, (int, float)):
             out.append({"role": r, "channel": hc, "kind": "equals", "value": bv,
-                        "text": f"{meta['name']}: {bv if bv is not None else '—'} (כמו ב{flow.row_label('baseline')})"})
+                        "text": f"{meta['name']}: {measure.value_text(st, hc, bv)} (כמו ב{flow.row_label('baseline')})"})
         else:
             t = float(tol.get(r) or measure.sensor(st, hc).get("stable_band") or 0.0)
             out.append({"role": r, "channel": hc, "kind": "range", "lo": bv - t, "hi": bv + t,
@@ -624,7 +624,7 @@ def build(flow, data: dict) -> dict:
     if action["type"] == "set_control" and action.get("role") and recorded(flow, first_channel(st, action["role"])):
         rc = first_channel(st, action["role"])
         card.append({"role": action["role"], "channel": rc, "kind": "equals", "value": changes[action["control"]],
-                     "text": f"{label(action['role'], rc)}: {changes[action['control']]}"})
+                     "text": f"{label(action['role'], rc)}: {measure.value_text(st, rc, changes[action['control']])}"})
     meta = {**measure.channel_meta(st, ch), "name": label(role, ch)}
     card.append({"role": role, "channel": ch, "kind": "target", "lo": center - half, "hi": center + half,
                  "text": f"{meta['name']} לאימות: {measure.fmt(st, ch, center - half)} עד {measure.fmt(st, ch, center + half)}"})
@@ -644,7 +644,7 @@ def verdict(flow, plan: dict, window: dict) -> dict:
             ok = v is not None and (item["kind"] == "equals" and v == item["value"] or
                                     item["kind"] == "range" and item["lo"] - 1e-9 <= v <= item["hi"] + 1e-9)
             name = measure.channel_meta(st, item["channel"])["name"]
-            checks.append({"ok": ok, "text": f"{name}: {LTR + measure.fmt(st, item['channel'], v) + PDI if isinstance(v, (int, float)) else (v if v is not None else 'חסר')}",
+            checks.append({"ok": ok, "text": f"{name}: {LTR + measure.fmt(st, item['channel'], v) + PDI if isinstance(v, (int, float)) else (measure.value_text(st, item['channel'], v) if v is not None else 'חסר')}",
                            "condition": True, "missing": v is None})
     missing = [c for c in checks if c["missing"]]
     if missing:

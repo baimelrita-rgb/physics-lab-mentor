@@ -109,3 +109,46 @@ def test_generator_api(content_copy):
     assert p["id"] in [x["id"] for x in t.get("/api/teacher/generator2/proposals").json()]
     assert t.post(f"/api/teacher/generator2/{p['id']}/accept").json()["exercise_id"] == p["id"]
     assert t.post("/api/teacher/generator2", json={"archetype": "A-INTERVENE", "station": "ST-MOT-VFD", "control": "x"}).status_code == 422
+
+
+# ---------------------------------------------------------------- genericity test 3 (docs/23, stage 9)
+def test_3b_a_second_station_runs_without_code():
+    """ST-HEATER shares nothing with the motor: its own roles, channels, controls, `expr` model and
+    envelope. Its exercise came out of the generator; it is valid, solvable and discriminating."""
+    from lab import brains, envelope
+    st = brains.station("ST-HEATER")
+    assert not set(st["roles"]) & set(brains.station("ST-MOT-VFD")["roles"])
+    ex = next(d for d in loader.exercises().values() if d["station"] == "ST-HEATER")
+    assert ex["generated_by"]["station"] == "ST-HEATER"
+    assert not [p for p in contracts.check_content() if "HEAT" in p or ex["id"] in p]
+    r = solve(ex)
+    assert r["ended"] == "done" and r["verdict"] == "matches"
+    assert solve(ex, wrong=True)["verdict"] != "matches"
+    assert {"R-HEAT-01", "R-MOT-01"} <= {r["id"] for r in envelope.rules()}       # each station's envelope
+
+
+def test_3c_the_heater_in_the_generator_a_lesson_and_the_tablet(content_copy):
+    from lab import run
+    prop = generator2.generate("A-INTERVENE", "ST-HEATER", "power", "G10")
+    assert all(r["ok"] for r in prop["report"]), prop["report"]
+    generator2.save(prop)
+    xid = generator2.accept(prop["id"])
+    t = TestClient(appmod.app)
+    st = t.get("/api/teacher/prep/stations").json()
+    assert st[0]["station_type"] == "ST-MOT-VFD" and any(s["station_type"] == "ST-HEATER" and s["usable"] for s in st)
+    live = t.post("/api/teacher/lessons", json={"exercise_id": xid, "setup_ack": True, "safety_briefing": False}).json()
+    v = TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצת חימום"}).json()
+    names = {s["name"] for s in v["signals"]["available"]}
+    assert {"טמפרטורת הלוח", "הספק בגוף החימום", "מצב המאוורר"} <= names and "מהירות ציר" not in names
+    from lab import brains, tests_plan
+    fan = next(a for a in tests_plan.actions_for(loader.exercise(xid), brains.station("ST-HEATER")) if a.get("control") == "fan")
+    assert fan["values"] == ["on", "off"] and fan["labels"] == {"on": "פועל", "off": "כבוי"}
+    appmod.FLOWS.pop(v["id"], None)
+    appmod.LESSONS.pop(live["lesson"]["id"], None)
+
+
+def test_3d_a_level_is_shown_by_its_name_and_a_fan_is_not_feminine():
+    from lab import brains, measure
+    st = brains.station("ST-HEATER")
+    assert measure.value_text(st, "fan_cmd", "off") == "כבוי" and measure.value_text(st, "plate_t_c", 44.21) == "44.2 °C"
+    assert generator2.generate("A-INTERVENE", "ST-HEATER", "fan")["scenario"]["events"][0]["log"] == "המאוורר שונה"

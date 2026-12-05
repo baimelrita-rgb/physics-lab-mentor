@@ -1,0 +1,20 @@
+# Safety envelope for station type ST-HEATER (genericity test 3). status: proposed, nothing approved yet.
+station_type: ST-HEATER
+rules:
+  - id: R-HEAT-01
+    title: טמפרטורת הלוח גבוהה
+    channels: [plate_t_c]
+    max: 90
+    warn_ratio: 0.9
+    hold_s: 3
+    severity: stop
+    source: "מוצע: מתחת לטמפרטורה שבה הבידוד של החוטים מתחיל להתרכך"
+    status: proposed
+  - id: R-HEAT-02
+    title: זרם בגוף החימום מעל הנקוב
+    channels: [heat_i_a]
+    max: 2.1
+    hold_s: 2
+    severity: stop
+    source: "24 V על 12 Ω: 2 A"
+    status: proposed

@@ -97,14 +97,15 @@ def generate(archetype_id: str, station_id: str, control: str | None = None, lev
     verb = {"f": "השתנתה", "fpl": "השתנו", "mpl": "השתנו"}
     changed, symptom_changed = verb.get(spec.get("gender", "m"), "השתנה"), verb.get(gender, "השתנה")
     slots = {"symptom": names.get(symptom, symptom), "control": spec.get("label", control), "may_change": may, "changed": changed, "symptom_changed": symptom_changed,
-             "from": f"{initial[control]}{unit}", "to": f"{to}{unit}"}
+             "from": f"{(spec.get('labels') or {}).get(initial[control], initial[control])}{unit}",
+             "to": f"{(spec.get('labels') or {}).get(to, to)}{unit}"}
     tpl = a.get("generator") or {}
     digest = hashlib.sha256(f"{archetype_id}|{station_id}|{control}|{initial}|{to}|{level}".encode()).hexdigest()[:6].upper()
     xid, sid = f"EXG-{digest}", f"SCG-{digest}"
     scenario = {"id": sid, "station": station_id, "title": f"נוצר במחולל: {slots['control']} {slots['from']} → {slots['to']}",
                 "seed": int(digest, 16) % 100000, "duration_s": 180, "dt": 1.0, "initial": initial,
                 "events": [{"id": "EV-CHANGE", "when": {"after": "baseline_saved", "delay_s": 3}, "set": {control: to},
-                            "log": f"{spec.get('label', control)} השתנתה".replace("השתנתה", "השתנה") if spec.get("kind") != "level" else f"{spec.get('label', control)} שונתה",
+                            "log": f"{spec.get('label', control)} השתנתה".replace("השתנתה", "השתנה") if spec.get("kind") != "level" else f"{spec.get('label', control)} {'שונתה' if spec.get('gender') == 'f' else 'שונו' if spec.get('gender') in ('mpl', 'fpl') else 'שונה'}",
                             "visible_to": "student"}]}
     exercise = {"id": xid, "archetype": archetype_id, "station": station_id, "status": "draft",
                 "source": {"kind": "sim", "scenario": sid}, "concepts": list(hyps.get(cause, {}).get("concepts", [])),

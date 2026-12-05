@@ -21,7 +21,8 @@ ALLOW = {
     "apps/api/lab/ai_provider.py": "the simulated provider imitates a model; its heuristics stand in for the model",
 }
 # "מנוע" alone is also "engine" (מנוע ההרצה, מנוע האבחון), so the motor is caught by its other words.
-DOMAIN_WORDS = ["ווסת", "וסת", "בלם", "תלת־פאזי", "סל״ד", "מנוע השראה", "המנוע"]
+DOMAIN_WORDS = ["ווסת", "וסת", "בלם", "תלת־פאזי", "סל״ד", "מנוע השראה", "המנוע",
+                "גוף חימום", "גוף החימום", "מאוורר", "לוח האלומיניום"]      # the second station (genericity test 3)
 
 
 def _content_names() -> set[str]:
