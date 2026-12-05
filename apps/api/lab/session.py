@@ -521,7 +521,7 @@ class Session:
             self._log("student.asked", **entry, failures=[])
             return entry
         from . import dictionary
-        known = dictionary.reply(text, self.state, list(self.key.get("leak_terms", [])))
+        known = dictionary.reply(text, self.state, list(self.key.get("leak_terms", [])), self.level)
         if known:                                      # a definition or "we did not understand": from data, no model
             reply = {"text": known["text"], "chips": known["chips"], "source": "static", "intent": known["intent"], "failures": []}
         elif self.tutor:
@@ -904,7 +904,7 @@ class Session:
                            if self.reflection and self.state == "CLOSED" else None),
             "extension": self.extension(),
             "simple": self.simple,
-            "glossary": content.glossary(),
+            "glossary": [g for g in brains.glossary_for(self.level) if g["taught"]],      # docs/20: the level's words
             "station": _station_view(ex),
             "held": self.pace_limit >= 0 and STEP_OF[self.state] >= self.pace_limit and self.state in NEXT_BY_ADVANCE,
             "mentor_reply": self.mentor_reply,

@@ -818,7 +818,7 @@ class FlowSession:
                 answer = f"{brains.explain('answer_request')['why']} {e.reasons[0]}"
             move = "answer_request"
         else:
-            r = dictionary.reply(text, self._dict_state(), leaks)
+            r = dictionary.reply(text, self._dict_state(), leaks, self.level)
             answer, move = (r["text"], r["intent"]) if r else (self._fill(self.phase_cfg(self.phase).get("prompt", "")), "probe")
         self.rec.setdefault("chat", []).append({"q": text, "a": answer, "move": move, "t_run": self.engine.now()})
         self.rec["chat"] = self.rec["chat"][-6:]
@@ -1026,7 +1026,10 @@ class FlowSession:
             "capture": self.step_config("capture") if "capture" in self.step_types() else None,
             "needs": self.needs(),
             "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},
-            "modules": {k: self.module(k) for k in ("read_aloud", "large_text", "ai_why", "free_question", "hand")},
+            "modules": {k: self.module(k) for k in ("read_aloud", "large_text", "ai_why", "free_question", "hand", "glossary")},
+            # docs/20: the terms taught at the lesson's level, in its words (the tablet marks them)
+            "glossary": [{"term": g["term"], "def": g["def"]} for g in brains.glossary_for(self.level) if g["taught"]]
+            if self.module("glossary") else [],
             "now": round(now, 3), "holding": self.engine.holding,
             "hand": self.rec.get("hand"), "problem": self.rec.get("problem"), "paused": bool(self.rec.get("paused")),
             "hints": {"used": self.hints_used(), "left": max(0, min(self.hint_quota, len(self.hints)) - self.hints_used()),

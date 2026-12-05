@@ -48,7 +48,7 @@ def test_the_tablet_follows_the_lesson():
     g = TestClient(appmod.app)
     v = g.post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה מ"}).json()
     fid = v["id"]
-    assert v["modules"] == {"read_aloud": False, "large_text": True, "ai_why": False, "free_question": False, "hand": False}
+    assert v["modules"] == {"read_aloud": False, "large_text": True, "ai_why": False, "free_question": False, "hand": False, "glossary": True}
     assert g.post(f"/api/flows/{fid}/ask", json={"text": "מה זה זרם?"}).status_code == 409
     assert g.post(f"/api/flows/{fid}/hand", json={"raised": True}).status_code == 409
     assert g.post(f"/api/flows/{fid}/hint", json={}).status_code == 200

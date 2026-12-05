@@ -17,6 +17,11 @@ modules:
     title: כפתור אותיות גדולות
     what: הקבוצה יכולה להגדיל את הטקסט במסך.
     default: on
+  glossary:
+    group: tablet
+    title: מונחים מסומנים
+    what: מונחים מהמילון מסומנים בקו מנוקד בדברי המנטור ובמשימה. הקשה מציגה הגדרה בנוסח של רמת הכיתה.
+    default: on
   simple_view:
     group: tablet
     title: תצוגה פשוטה לכל הקבוצות

@@ -2,6 +2,7 @@
 // One screen for every exercise: what is on it comes from the view (phases, signals, actions, records);
 // the current step only changes the action panel and the mentor's question. No channel, control or
 // station is named in this file.
+import { withTerms, type GlossaryTerm } from "../terms";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomeLink } from "../HomeLink";
 import { ReadAloud } from "../Station";
@@ -127,7 +128,7 @@ export function Workbench({ id }: { id: string }) {
         </aside>
 
         <main className="wb-main">
-          {v.exercise.task && v.phase === v.phases[0]?.key && <p className="wb-task">{v.exercise.task}</p>}
+          {v.exercise.task && v.phase === v.phases[0]?.key && <p className="wb-task">{withTerms(v.exercise.task, v.glossary ?? [])}</p>}
           {chosen.length > 0 && (
             <>
               <SyncGraphs signals={chosen} series={series} xmax={xmax} upto={upto} windowS={v.exercise.window_s}
@@ -178,7 +179,7 @@ export function Workbench({ id }: { id: string }) {
           <div className="wb-side-k">המנטור</div>
           {v.chat.length > 0 && <div className="wb-chat">{v.chat.slice(0, -1).map((c, i) => <p key={i} className="s2-chat-old"><b>{c.q}</b><br />{c.a}</p>)}
             <p className="s2-chat-q">{v.chat[v.chat.length - 1].q}</p></div>}
-          {v.mentor && <Mentor m={v.mentor} aloud={v.modules?.read_aloud !== false} />}
+          {v.mentor && <Mentor m={v.mentor} aloud={v.modules?.read_aloud !== false} glossary={v.glossary ?? []} />}
           {!v.ended && <AskBox v={v} act={act} busy={busy} />}
           <HelpButtons v={v} act={act} />
           <details className="wb-log" open={v.events.length > 0}>
@@ -206,12 +207,12 @@ export function Workbench({ id }: { id: string }) {
   );
 }
 
-function Mentor({ m, aloud }: { m: NonNullable<FlowView["mentor"]>; aloud: boolean }) {
+function Mentor({ m, aloud, glossary }: { m: NonNullable<FlowView["mentor"]>; aloud: boolean; glossary: GlossaryTerm[] }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={`wb-mentor ${m.trigger === "teacher" ? "from-teacher" : ""}`}>
       {m.trigger === "teacher" && <div className="wb-from sm">👩‍🏫 {m.label || "הודעה מהמורה"}</div>}
-      <p className="s2-bubble">{m.text}</p>
+      <p className="s2-bubble">{withTerms(m.text, glossary)}</p>
       {aloud && <ReadAloud text={m.text} />}
       {m.why && <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>למה המנטור שואל את זה?</button>}
       {open && <p className="s2-why-text">{m.why}</p>}

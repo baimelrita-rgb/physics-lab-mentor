@@ -1,7 +1,7 @@
 """Questions a student asks that the mentor can answer from data, with no model (improvement plan A5, L3).
 
     definition  "מה זה החלקה?", "מה פירוש מומנט", or a glossary term with a question mark
-                -> the simple definition from content/glossary.yaml
+                -> the definition from content/glossary.yaml, in the words of the lesson's level
     confusion   "לא הבנו", "מה עושים", "תקועים"
                 -> one sentence about what to do now in this step, and an offer of a hint
 
@@ -92,7 +92,18 @@ def intent_of(text: str) -> str | None:
     return None
 
 
-def reply(text: str, state: str, leak_terms: list[str]) -> dict | None:
+def definition(g: dict, level: str | None) -> str:
+    """docs/20: the definition in the words of the lesson's level. A term that is not taught yet at that level
+    gets the simplest words, with a note that it comes later (decision 1)."""
+    from . import brains
+    if brains.term_taught(g, level):
+        v = brains.pick_version(g.get("by_level"), level)
+        return (g["by_level"][v].get("def") if v else None) or g["def"]
+    young = brains.pick_version(g.get("by_level"), brains.level_ids()[0])
+    return "זה מושג שתלמדו בהמשך. בינתיים: " + ((g["by_level"][young].get("def") if young else None) or g["def"])
+
+
+def reply(text: str, state: str, leak_terms: list[str], level: str | None = None) -> dict | None:
     """{intent, text, chips, term} or None when this question is not a definition or a confusion."""
     intent = intent_of(text)
     graph = state in ("OBSERVE", "HYPOTHESIZE", "EVIDENCE", "REASON", "RECHECK")
@@ -103,7 +114,7 @@ def reply(text: str, state: str, leak_terms: list[str]) -> dict | None:
         hit = None if find_term(text) else _tr_term(text)
         g = hit[0] if hit else find_term(text)
         word = f" (בשפה שלכם: {g['tr'][hit[1]]})" if hit else ""
-        out = f"{g['term']}{word}: {g['def']} איך זה קשור למה שאתם בודקים?"
+        out = f"{g['term']}{word}: {definition(g, level)} איך זה קשור למה שאתם בודקים?"
         return None if _leaks(out, leak_terms) else {"intent": "definition", "text": out, "term": g["term"],
                                                      "chips": ["חזרה לגרף"] if graph else []}
     if intent == "confusion":

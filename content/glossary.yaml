@@ -4,6 +4,11 @@
 # Definitions only: never how a quantity behaves in an exercise. A test blocks every leak term.
 # tr: the word in Arabic, Russian, Amharic or English (round 3, docs/18): a question in that language finds
 #     the term, and the answer gives the word in the student's language next to the Hebrew one.
+# from: the level from which the term is taught (docs/20; the youngest level when absent). Below it the tablet
+#     does not mark the term, and "what is ..." answers in the simplest words with "you will learn it later".
+# by_level: the definition in the words of a level. `def` is written for the default level; a younger version
+#     is read below it, an older one from its level up (brains.pick_version, as for the cards). A definition
+#     never uses a term that is not taught yet at its level (brains.problems checks it).
 terms:
   - term: תדר
     aka: [frequency]
@@ -13,22 +18,35 @@ terms:
     tr: {ar: محول التردد, ru: частотный преобразователь, en: frequency drive}
     aka: [וסת, ווסת, VFD, ממיר תדר]
     def: מכשיר שממיר את מתח הרשת למתח בתדר משתנה, וכך קובע את מהירות המנוע.
+    by_level:
+      G9: {def: "מכשיר שקובע באיזה קצב המנוע יסתובב: הוא משנה את התדר של החשמל שמגיע למנוע."}
   - term: תדר רשת
     def: תדר המתח שמגיע מהרשת, 50 הרץ. הוא לא משתנה כשהווסת משנה את מהירות המנוע.
   - term: תדר בפועל
     aka: [תדר יציאה, תדר היציאה]
     def: התדר שהווסת מספק למנוע. הוא קובע את מהירות השדה המסתובב.
+    by_level:
+      G9: {def: "התדר שהווסת שולח למנוע ברגע הזה, כפי שהווסת מדווח עליו."}
   - term: מהירות סינכרונית
     aka: [סינכרוני, סינכרונית]
+    from: G10
     def: מהירות השדה המסתובב במנוע, בסל״ד. במנוע בעל ארבעה קטבים היא 30 כפול התדר.
+    by_level:
+      G9: {def: "כמה מהר מסתובב השדה המגנטי בתוך המנוע. במנוע שלנו: 30 כפול התדר, בסיבובים לדקה."}
+      G11-5: {def: "מהירות השדה המגנטי המסתובב: n_s = 120·f/p, כאשר f התדר ו־p מספר הקטבים. במנוע בעל ארבעה קטבים: 30 כפול התדר, בסל״ד."}
   - term: החלקה
     tr: {ar: انزلاق, ru: скольжение, am: መንሸራተት, en: slip}
     aka: [slip]
     def: ההפרש היחסי בין מהירות השדה המסתובב למהירות הציר, באחוזים.
+    by_level:
+      G9: {def: "כמה הציר מסתובב לאט יותר מהשדה המגנטי שמסתובב בתוך המנוע."}
+      G11-5: {def: "s = (n_s − n) / n_s: ההפרש היחסי בין מהירות השדה המסתובב (n_s) למהירות הציר (n), באחוזים."}
   - term: מומנט
     tr: {ar: عزم الدوران, ru: крутящий момент, am: ሞመንት, en: torque}
     aka: [מומנט בלימה]
     def: הכוח הסיבובי על הציר, ביחידות ניוטון־מטר.
+    by_level:
+      G9: {def: "כמה חזק מסובבים את הציר. מודדים אותו בניוטון־מטר."}
   - term: עומס
     tr: {ar: حمل, ru: нагрузка, am: ጭነት, en: load}
     def: המומנט שהבלם דורש מהמנוע, ביחידות ניוטון־מטר.
@@ -39,9 +57,13 @@ terms:
   - term: דגימה חסרה
     aka: [ערוץ ריק, ערך חסר]
     def: רגע שבו לא נמדד ערך. היא מסומנת באפור בגרף, והיא לא אפס.
+    by_level:
+      G9: {def: "רגע שבו המכשיר לא רשם ערך. בגרף רואים שם רווח אפור. זה לא אפס."}
   - term: ערך ישן
     aka: [ערך קפוא, נתון ישן]
     def: ערך שמוצג שוב אבל נמדד ברגע מוקדם יותר. הוא מתאר את העבר, לא את הרגע הנוכחי.
+    by_level:
+      G11-5: {def: "ערך שנמדד לפני הרגע שבו הוא מוצג. הפרש הזמנים (גיל הערך) מוסיף אי־ודאות בזמן, ולכן לא משווים אותו לערכים שנמדדו באותו רגע."}
   - term: חלון יציב
     aka: [חלון, חלון מדידה, חלון זמן]
     def: קטע זמן בגרף שבו הערכים כמעט לא משתנים, רק רעש קטן. ממוצע של חלון יציב מתאר מצב, ולא מעבר בין מצבים.

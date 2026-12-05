@@ -117,19 +117,44 @@ def _card_concept(card_id: str) -> str | None:
     return next((c for c, v in knowledge().get("concepts", {}).items() if v.get("card") == card_id), None)
 
 
+def pick_version(versions: dict | None, level_id: str | None) -> str | None:
+    """Which level version of a text a level reads (docs/20, A1): the version of that level or the nearest
+    lower one. The text's own fields are written for the default level, so a version of a younger level is
+    used only below the default level, and an older one from its level up. One rule for cards, comprehension
+    questions and the glossary."""
+    versions = versions or {}
+    r, base = _rank(level_id), _rank(level(None)["id"])
+    best = max((lid for lid in versions if lid in level_ids() and _rank(lid) <= r), key=_rank, default=None)
+    if best and base <= r and _rank(best) < base:
+        return None
+    return best
+
+
+def term_taught(entry: dict, level_id: str | None) -> bool:
+    """A glossary term is taught from its `from` level (the youngest level when it names none)."""
+    return _rank(entry.get("from") or level_ids()[0]) <= _rank(level(level_id)["id"])
+
+
+def glossary_for(level_id: str | None) -> list[dict]:
+    """The glossary in the words of a level (docs/20, A2): {term, def, taught}. Aliases, translations and
+    the other versions stay on the server."""
+    from . import content
+    out = []
+    for g in content.glossary_full():
+        v = pick_version(g.get("by_level"), level_id)
+        out.append({"term": g["term"], "def": (g["by_level"][v].get("def") if v else None) or g["def"],
+                    "taught": term_taught(g, level_id)})
+    return out
+
+
 def card_for(card_id: str, card: dict, level_id: str | None, simple: bool = False) -> dict:
     """The student-facing card for a level: the version written for that level (or the nearest lower
     one), then the simple wording if the display is simple. Facts and versions never reach the tablet."""
     r = _rank(level_id)
     out = {k: card[k] for k in ("title", "body", "formula", "formula_note", "aspects") if k in card}
     versions = card.get("by_level") or {}
-    # The card's own fields are written for the default level; a version is used from its level up,
-    # until a higher version or the default level takes over.
     base = _rank(level(None)["id"])
-    cands = [lid for lid in versions if lid in level_ids() and _rank(lid) <= r]
-    best = max(cands, key=_rank, default=None)
-    if best and base <= r and _rank(best) < base:
-        best = None
+    best = pick_version(versions, level_id)
     if best:
         out.update({k: v for k, v in versions[best].items() if k in ("title", "body", "formula", "formula_note")})
     if simple and card.get("simple") and not (best and "body" in versions[best] and _rank(best) < base):
@@ -150,10 +175,7 @@ def check_for(check: dict, level_id: str | None) -> dict:
     """An exercise's comprehension question in the words of a level (docs/19). Only question, choices and
     explain may change; the order of the choices stays, so the answer key holds for every level."""
     versions = check.get("by_level") or {}
-    r, base = _rank(level_id), _rank(level(None)["id"])
-    best = max((lid for lid in versions if lid in level_ids() and _rank(lid) <= r), key=_rank, default=None)
-    if best and base <= r and _rank(best) < base:
-        best = None
+    best = pick_version(versions, level_id)
     out = {k: v for k, v in check.items() if k != "by_level"}
     if best:
         out.update({k: v for k, v in versions[best].items() if k in ("question", "choices", "explain")})
@@ -342,6 +364,46 @@ def solvability(recordings: dict | None = None) -> list[str]:
     return out
 
 
+def _mentions(text: str, entry: dict) -> bool:
+    return any(w and w in text for w in [entry["term"], *(entry.get("aka") or [])])
+
+
+def glossary_problems(terms: list[dict] | None = None) -> list[str]:
+    """docs/20, A4: levels named in the glossary exist; no definition, in any level's words, uses a term that
+    is not taught yet at that level; and no card, in a level's words, uses one (unless the card lists it in
+    `explains`: the card is where the term is introduced)."""
+    from . import content
+    terms = content.glossary_full() if terms is None else terms
+    ids, out = level_ids(), []
+    for g in terms:
+        for lid in [g.get("from"), *(g.get("by_level") or {})]:
+            if lid and lid not in ids:
+                out.append(f"glossary {g['term']}: unknown level {lid}")
+    if out:
+        return out
+    for g in terms:
+        for lid in ids:
+            v = pick_version(g.get("by_level"), lid)
+            text = (g["by_level"][v].get("def") if v else None) or g["def"]
+            for other in terms:
+                if other is not g and not term_taught(other, lid) and _mentions(text, other):
+                    out.append(f"glossary {g['term']}: the definition at {lid} uses {other['term']}, taught from {other.get('from')}")
+    kn = knowledge()
+    for cid, c in kn.get("concepts", {}).items():
+        card = kn.get("cards", {}).get(c.get("card"))
+        if not card:
+            continue
+        explains = set(card.get("explains") or [])
+        for lid in ids:
+            if concept_level(cid) and _rank(concept_level(cid)) > _rank(lid):
+                continue                                   # the card is not read at this level
+            body = card_for(c["card"], card, lid)["body"]
+            for other in terms:
+                if other["term"] not in explains and not term_taught(other, lid) and _mentions(body, other):
+                    out.append(f"card {c['card']}: at {lid} uses {other['term']}, taught from {other.get('from')}")
+    return sorted(set(out))
+
+
 def problems(recordings: dict | None = None) -> list[str]:
     """Cross-checks of the three brains. Empty list = all consistent."""
     k, out = knowledge(), []
@@ -394,6 +456,7 @@ def problems(recordings: dict | None = None) -> list[str]:
     for c in concepts:
         if placed.get(c, 0) != 1:
             out.append(f"concept {c}: must be in exactly one syllabus topic")
+    out += glossary_problems()
     leaks = {t for k in content.answer_key().values() for t in k.get("leak_terms", [])}
     for cid, card in cards.items():
         for lid in (card.get("by_level") or {}):
