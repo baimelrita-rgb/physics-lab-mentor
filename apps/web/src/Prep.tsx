@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { countF, countM } from "./texts";
 import { InquiryPreviewView, InquirySettings } from "./PrepInquiry";
-import { ApiError, teacherApi, type InquiryPreview, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level } from "./api";
+import { ApiError, teacherApi, type InquiryPreview, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level, type LessonModule } from "./api";
 import { TeacherHeader } from "./Teacher";
 import { EnvelopeCheck, ExerciseFlow, Scenario, StationSetup } from "./PrepVisual";
 
-const STEPS = ["כיתה ועמדות", "תרגיל", "תצוגה מקדימה", "הגדרה ובטיחות", "עזרה וציון"];
+const STEPS = ["כיתה ועמדות", "תרגיל", "תצוגה מקדימה", "הגדרה ובטיחות", "מה פעיל בשיעור", "עזרה וציון"];
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function LessonPrep() {
@@ -17,6 +17,7 @@ export function LessonPrep() {
   const [err, setErr] = useState<string | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
   const [levels, setLevels] = useState<Level[]>([]);
+  const [mods, setMods] = useState<LessonModule[]>([]);
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
     hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false, safety_briefing: true,
@@ -40,6 +41,13 @@ export function LessonPrep() {
   useEffect(() => {
     if (s.exercise_id) teacherApi.preview(s.exercise_id).then(setPreview);
   }, [s.exercise_id]);
+  // docs/21 section 15: the modules, with their defaults for this exercise (its source) and the class level
+  useEffect(() => {
+    if (s.exercise_id) teacherApi.modules(s.exercise_id, s.level ?? "").then((r) => setMods(r.modules)).catch(() => {});
+  }, [s.exercise_id, s.level]);
+  const modOn = (m: LessonModule) => m.locked || (s.modules?.[m.id] ?? m.default);
+  const allMods = () => Object.fromEntries(mods.map((m) => [m.id, modOn(m)]));
+  const askOn = mods.length ? modOn(mods.find((m) => m.id === "free_question") ?? { default: true } as LessonModule) : s.allow_ask;
 
   const inq = preview?.kind === "inquiry" ? preview : null;       // docs/23, stage 8: an inquiry exercise
   const canNext = [
@@ -47,12 +55,13 @@ export function LessonPrep() {
     !!s.exercise_id,
     !!preview,
     s.setup_ack,
+    mods.length > 0,
     true,
   ][step];
 
   const finish = async (planned: boolean) => {
     try {
-      const l = await teacherApi.createLesson({ ...s, planned });
+      const l = await teacherApi.createLesson({ ...s, planned, modules: allMods() });
       location.href = planned ? "/teacher" : `/teacher/${l.lesson.id}`;
     } catch (e) { setErr(e instanceof ApiError ? e.message : "שגיאה"); }
   };
@@ -157,14 +166,7 @@ export function LessonPrep() {
                 <input type="checkbox" checked={s.setup_ack} onChange={(e) => set({ setup_ack: e.target.checked })} />
                 עברתי על ההגדרה והבטיחות
               </label>
-              <label className="prep-check">
-                <input type="checkbox" checked={s.safety_briefing !== false} onChange={(e) => set({ safety_briefing: e.target.checked })} />
-                הקבוצות יאשרו תדריך בטיחות קצר בטאבלט לפני שמתחילים
-              </label>
-              <label className="prep-check">
-                <input type="checkbox" checked={!!s.simple_view} onChange={(e) => set({ simple_view: e.target.checked })} />
-                תצוגה פשוטה לכל הקבוצות: אותיות גדולות יותר, ניסוח קצר וברור
-              </label>
+              <p className="muted sm">תדריך הבטיחות, בדיקת העמדה והתצוגה הפשוטה נמצאים בשלב הבא, ״מה פעיל בשיעור״.</p>
             </section>
           </>
         )}
@@ -208,30 +210,34 @@ export function LessonPrep() {
                 <input type="checkbox" checked={s.setup_ack} onChange={(e) => set({ setup_ack: e.target.checked })} />
                 עברתי על ההגדרה והבטיחות
               </label>
-              <label className="prep-check">
-                <input type="checkbox" checked={s.safety_briefing !== false} onChange={(e) => set({ safety_briefing: e.target.checked })} />
-                הקבוצות יאשרו תדריך בטיחות קצר בטאבלט לפני שמתחילים
-              </label>
-              <label className="prep-check">
-                <input type="checkbox" checked={!!s.simple_view} onChange={(e) => set({ simple_view: e.target.checked })} />
-                תצוגה פשוטה לכל הקבוצות: אותיות גדולות יותר, ניסוח קצר וברור, ופחות ערוצים על המסך
-              </label>
-              <label className="prep-check">
-                <input type="checkbox" checked={!!s.station_check} onChange={(e) => set({ station_check: e.target.checked })} />
-                בדיקת עמדה: הקבוצות משוות את צגי העמדה להגדרה לפני שמתחילים. רק כשהעמדה פועלת בשיעור. בשיעור על הקלטה השאירו כבוי.
-              </label>
+              <p className="muted sm">תדריך הבטיחות, בדיקת העמדה והתצוגה הפשוטה נמצאים בשלב הבא, ״מה פעיל בשיעור״.</p>
             </section>
           </>
         )}
 
         {step === 4 && (
           <section className="panel t-section">
+            <div className="t-h">מה פעיל בשיעור</div>
+            <p className="muted sm">ברירות המחדל נקבעות לפי התרגיל ({inq ? (inq.source === "sim" ? "סימולציה" : inq.source === "recording" ? "הקלטה" : "עמדה חיה") : "הקלטה"}) ולפי רמת הכיתה. אפשר לשנות לשיעור הזה בלבד.</p>
+            {[...new Set(mods.map((m) => m.group))].map((g) => (
+              <fieldset key={g} className="prep-mods">
+                <legend>{mods.find((m) => m.group === g)?.group_title}</legend>
+                {mods.filter((m) => m.group === g).map((m) => (
+                  <label key={m.id} className={`prep-check prep-mod ${m.locked ? "locked" : ""}`}>
+                    <input type="checkbox" checked={modOn(m)} disabled={m.locked}
+                      onChange={(e) => set({ modules: { ...(s.modules ?? {}), [m.id]: e.target.checked } })} />
+                    <span><span className="prep-mod-head"><b>{m.title}</b>{m.locked ? <span className="chip okc">תמיד פעיל</span> : modOn(m) !== m.default ? <span className="chip draft">שונה מברירת המחדל</span> : null}</span>
+                      <span className="muted sm">{m.what}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </section>
+        )}
+
+        {step === 5 && (
+          <section className="panel t-section">
             <div className="t-h">עזרה וציון</div>
-            <div className="t-h sm2">עזרה לתלמיד</div>
-            <div className="chips">
-              <button className={`chip-btn ${s.allow_ask ? "sel" : ""}`} onClick={() => set({ allow_ask: true })}>כפתור רמז ושאלה פתוחה</button>
-              <button className={`chip-btn ${!s.allow_ask ? "sel" : ""}`} onClick={() => set({ allow_ask: false })}>כפתור רמז בלבד</button>
-            </div>
             <div className="t-h sm2">מכסת רמזים</div>
             <div className="chips">
               {[0, 1, 2, 3].map((n) => (
@@ -248,7 +254,7 @@ export function LessonPrep() {
             <div className="prep-summary">
               <b>סיכום:</b> {s.class_name || "כיתה לא צוינה"} · {s.date} · {countF(s.stations, "קבוצה", "קבוצות")} ·{" "}
               {exercises.find((e) => e.id === s.exercise_id)?.number} · {countM(s.hint_quota, "רמז", "רמזים")} ·{" "}
-              {s.allow_ask ? "עם שאלה פתוחה" : "רמז בלבד"} · {s.deduction === "none" ? "ללא ניכוי" : "ניכוי לכל רמז"}
+              {askOn ? "עם שאלה פתוחה" : "רמז בלבד"} · {s.deduction === "none" ? "ללא ניכוי" : "ניכוי לכל רמז"}
             </div>
             <div className="prep-finish">
               <button className="primary" onClick={() => finish(false)}>פתיחת השיעור עכשיו</button>
@@ -258,11 +264,11 @@ export function LessonPrep() {
           </section>
         )}
 
-        {step < 4 && (
+        {step < 5 && (
           <div className="prep-nav">
             {step > 0 && <button className="secondary auto" onClick={() => setStep(step - 1)}>הקודם</button>}
             <button className="primary" disabled={!canNext} onClick={() => setStep(step + 1)}>הבא</button>
-            {!canNext && <span className="muted sm" role="status">{["בחרו כמה קבוצות", "בחרו תרגיל כדי להמשיך", "טוען את התצוגה המקדימה…", "סמנו ״עברתי על ההגדרה והבטיחות״ כדי להמשיך", ""][step]}</span>}
+            {!canNext && <span className="muted sm" role="status">{["בחרו כמה קבוצות", "בחרו תרגיל כדי להמשיך", "טוען את התצוגה המקדימה…", "סמנו ״עברתי על ההגדרה והבטיחות״ כדי להמשיך", "טוען…", ""][step]}</span>}
           </div>
         )}
       </div>

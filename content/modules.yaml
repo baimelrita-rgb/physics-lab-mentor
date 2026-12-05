@@ -1,0 +1,70 @@
+# What a lesson turns on beyond the requirement documents (docs/21, section 15): each module is on or off for a
+# lesson, and the teacher sees them all on one prep screen. A module that is a setting the lesson already had
+# names it in `lesson_field` (one source of truth). `default` is on / off, or by the exercise's source
+# (`by_source`), or by the class level (`by_level`: the level's simple_default). `locked`: always on.
+groups:
+  tablet: מה הקבוצה רואה בטאבלט
+  help: עזרה מהמנטור
+  safety: בטיחות ותפעול
+modules:
+  read_aloud:
+    group: tablet
+    title: הקראה בקול
+    what: כפתור שמקריא את דברי המנטור בקול הדפדפן.
+    default: on
+  large_text:
+    group: tablet
+    title: כפתור אותיות גדולות
+    what: הקבוצה יכולה להגדיל את הטקסט במסך.
+    default: on
+  simple_view:
+    group: tablet
+    title: תצוגה פשוטה לכל הקבוצות
+    what: אותיות גדולות יותר וניסוח קצר וברור. ברמות הצעירות מופעלת מראש.
+    default: by_level
+    lesson_field: simple_view
+  ai_why:
+    group: help
+    title: "\"למה המנטור שואל את זה?\""
+    what: מתחת לכל שאלה של המנטור, הסבר קצר למה היא נשאלת עכשיו.
+    default: on
+  free_question:
+    group: help
+    title: שאלה פתוחה למנטור
+    what: הקבוצה יכולה לכתוב שאלה משלה. כשכבוי, נשאר רק כפתור הרמז.
+    default: on
+    lesson_field: allow_ask
+  hint_gap:
+    group: help
+    title: השהיה של 45 שניות בין רמזים
+    what: אחרי רמז, הרמז הבא נפתח רק אחרי 45 שניות, כדי שהקבוצה תנסה קודם בעצמה.
+    default: on
+  hand:
+    group: safety
+    title: כפתור "צריכים את המורה"
+    what: הקבוצה מרימה יד מהטאבלט, והבקשה מופיעה במסך המורה.
+    default: on
+  problem:
+    group: safety
+    title: כפתור "בעיה בעמדה"
+    what: דיווח על סכנה עוצר את ההרצה ומתריע למורה.
+    default: on
+    locked: true
+  wellbeing:
+    group: safety
+    title: רווחה, בטיחות ושפה פוגענית
+    what: מילים של מצוקה, סכנה או פגיעה בטקסט של הקבוצה מגיעות למורה.
+    default: on
+    locked: true
+  safety_briefing:
+    group: safety
+    title: תדריך בטיחות בטאבלט
+    what: הקבוצות מאשרות תדריך בטיחות קצר לפני שמתחילים. נחוץ כשעובדים מול עמדה פועלת.
+    default: {by_source: {sim: off, recording: off, live: on}}
+    lesson_field: safety_briefing
+  station_check:
+    group: safety
+    title: בדיקת עמדה לפני שמתחילים
+    what: הקבוצות משוות את צגי העמדה להגדרה. רק כשהעמדה פועלת בשיעור.
+    default: {by_source: {sim: off, recording: off, live: on}}
+    lesson_field: station_check

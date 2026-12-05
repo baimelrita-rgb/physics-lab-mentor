@@ -76,6 +76,7 @@ export type TeacherExercise = ExerciseItem & { title: string; subtitle: string; 
   kind?: "inquiry"; source?: "sim" | "recording" | "live"; archetype?: string; archetype_title?: string; station_title?: string; generated?: boolean;
   scaffold_keys?: string[]; scaffolds_by_level?: Record<string, string[]> };
 export type Level = { id: string; grade: string; units: number | null; label: string; simple_default: boolean };
+export type LessonModule = { id: string; title: string; what: string; group: string; group_title: string; default: boolean; locked: boolean };
 export type LessonSettings = {
   exercise_id: string; class_name: string; date: string; stations: number;
   hint_quota: number; allow_ask: boolean; deduction: "none" | "per_hint"; planned: boolean; setup_ack: boolean;
@@ -83,6 +84,7 @@ export type LessonSettings = {
   station_check?: boolean;
   simple_view?: boolean;
   level?: string;
+  modules?: Record<string, boolean>;
   run_speed?: number;                 // inquiry exercises: 1, 2 or 4 times real time
   scaffolds?: Record<string, boolean>; // inquiry exercises: the teacher's scaffold override
 };
@@ -295,6 +297,8 @@ export const teacherApi = {
   contentAction: (id: string, action: "approve" | "revert") => call<ContentDoc>("POST", `/teacher/content/${id}/${action}`),
   roster: (class_name: string) => call<RosterStudent[]>("GET", `/teacher/roster?class_name=${encodeURIComponent(class_name)}`),
   levels: () => call<{ levels: Level[]; default: string }>("GET", "/teacher/levels"),
+  modules: (exercise_id: string, level: string) => call<{ groups: Record<string, string>; modules: LessonModule[] }>("GET",
+    `/teacher/modules?exercise_id=${encodeURIComponent(exercise_id)}&level=${encodeURIComponent(level)}`),
   demoClass: () => call<{ class_name: string; students: number; lessons: number }>("POST", "/teacher/demo-class"),
   rosterAdd: (class_name: string, names: string[]) =>
     call<{ students: RosterStudent[]; skipped: string[] }>("POST", "/teacher/roster", { class_name, names }),

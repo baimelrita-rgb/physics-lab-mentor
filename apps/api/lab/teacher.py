@@ -66,6 +66,7 @@ class Lesson:
     station_check: bool = False   # groups compare the station's displays with the expected values first
     run_speed: float = 1.0        # inquiry exercises (docs/23, stage 8): how fast the simulated run goes (1 = real time)
     scaffolds: dict = field(default_factory=dict)   # inquiry exercises: the teacher's scaffold override for every group
+    modules: dict = field(default_factory=dict)     # docs/21 section 15: what the lesson turns on (content/modules.yaml)
     extended_s: float = 0.0       # extra time the teacher gave before the automatic close
     handoff_note: str = ""        # a note for the regular teacher, written by a substitute (plan U9)
     handoff_by: str = ""

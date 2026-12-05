@@ -83,7 +83,8 @@ def _teacher_ok(rule, f) -> bool:
 
 
 def _module_on(rule, f) -> bool:
-    return rule["module_on"] in (f.modules or [])
+    mods = f.modules or {}
+    return bool(mods.get(rule["module_on"])) if isinstance(mods, dict) else rule["module_on"] in mods
 
 
 PREDICATES = {"saved": _saved, "count": _count, "has": _has, "verdict": _verdict, "stable": _stable,

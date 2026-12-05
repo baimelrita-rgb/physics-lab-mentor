@@ -46,6 +46,8 @@ export type FlowView = {
   capture: { kind?: "window" | "snapshot"; role?: string; label?: string; while_running?: boolean } | null;
   needs: { ok: boolean; text: string }[];
   mentor: { text: string; trigger: string | null; move: string; why: string; label: string } | null;
+  /** docs/21 section 15: what the lesson turned on (content/modules.yaml) */
+  modules?: { read_aloud: boolean; large_text: boolean; ai_why: boolean; free_question: boolean; hand: boolean };
   now: number; holding: boolean;
   hand: { raised: boolean; reason: string } | null;
   paused: boolean;

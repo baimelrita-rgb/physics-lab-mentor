@@ -88,7 +88,7 @@ export function Workbench({ id }: { id: string }) {
     .map((m) => ({ label: m.label, t0: m.t, t1: m.t }));
 
   return (
-    <div className={`station wb ${big ? "s2-big-text" : ""}`}>
+    <div className={`station wb ${big && v.modules?.large_text !== false ? "s2-big-text" : ""}`}>
       <header className="wb-top">
         <div className="wb-top-row">
           <HomeLink />
@@ -96,7 +96,7 @@ export function Workbench({ id }: { id: string }) {
           <span className="wb-tag">{v.exercise.source === "sim" ? "סימולציה" : v.exercise.source === "recording" ? "הקלטה" : "עמדה חיה"}</span>
           <span className="wb-run">{v.exercise.run} · שנייה {Math.floor(v.now)}{v.paused ? " · המורה עצר/ה את הניסוי" : v.holding ? " · ההרצה ממתינה" : ""}</span>
           <span className={`net ${offline ? "off" : ""}`} aria-hidden="true" /><span className="net-text sm">{offline ? "אין חיבור" : "מחובר"}</span>
-          <button type="button" className="s2-ghost sm" aria-pressed={big} onClick={toggleBig}>{big ? "אותיות רגילות" : "אותיות גדולות"}</button>
+          {v.modules?.large_text !== false && <button type="button" className="s2-ghost sm" aria-pressed={big} onClick={toggleBig}>{big ? "אותיות רגילות" : "אותיות גדולות"}</button>}
         </div>
         <nav className="wb-steps" aria-label="שלבי הניסוי">
           {v.phases.map((p, i) => (
@@ -178,7 +178,7 @@ export function Workbench({ id }: { id: string }) {
           <div className="wb-side-k">המנטור</div>
           {v.chat.length > 0 && <div className="wb-chat">{v.chat.slice(0, -1).map((c, i) => <p key={i} className="s2-chat-old"><b>{c.q}</b><br />{c.a}</p>)}
             <p className="s2-chat-q">{v.chat[v.chat.length - 1].q}</p></div>}
-          {v.mentor && <Mentor m={v.mentor} />}
+          {v.mentor && <Mentor m={v.mentor} aloud={v.modules?.read_aloud !== false} />}
           {!v.ended && <AskBox v={v} act={act} busy={busy} />}
           <HelpButtons v={v} act={act} />
           <details className="wb-log" open={v.events.length > 0}>
@@ -206,13 +206,13 @@ export function Workbench({ id }: { id: string }) {
   );
 }
 
-function Mentor({ m }: { m: NonNullable<FlowView["mentor"]> }) {
+function Mentor({ m, aloud }: { m: NonNullable<FlowView["mentor"]>; aloud: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={`wb-mentor ${m.trigger === "teacher" ? "from-teacher" : ""}`}>
       {m.trigger === "teacher" && <div className="wb-from sm">👩‍🏫 {m.label || "הודעה מהמורה"}</div>}
       <p className="s2-bubble">{m.text}</p>
-      <ReadAloud text={m.text} />
+      {aloud && <ReadAloud text={m.text} />}
       {m.why && <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>למה המנטור שואל את זה?</button>}
       {open && <p className="s2-why-text">{m.why}</p>}
     </div>
@@ -226,10 +226,10 @@ function AskBox({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
     <div className="wb-ask">
       <button type="button" className="s2-ghost" disabled={busy || v.hints.left <= 0 || v.hints.wait > 0} onClick={() => act("hint")}>
         רמז · {v.hints.left <= 0 ? "אין רמזים נוספים" : v.hints.wait > 0 ? `הרמז הבא בעוד ${v.hints.wait} שניות` : `נשארו ${v.hints.left}`}</button>
-      <form className="s2-pair" onSubmit={async (e) => { e.preventDefault(); if (q.trim() && await act("ask", { text: q })) setQ(""); }}>
+      {v.modules?.free_question !== false && <form className="s2-pair" onSubmit={async (e) => { e.preventDefault(); if (q.trim() && await act("ask", { text: q })) setQ(""); }}>
         <input className="wb-ask-in" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="שאלה למנטור" aria-label="שאלה למנטור" />
         <button type="submit" className="s2-ghost" disabled={busy || !q.trim()}>שאלו</button>
-      </form>
+      </form>}
     </div>
   );
 }
@@ -242,8 +242,8 @@ function HelpButtons({ v, act }: { v: FlowView; act: Act }) {
   const raised = !!v.hand?.raised;
   return (
     <div className="wb-help">
-      <button type="button" className={`hand-btn ${raised ? "on" : ""}`} aria-pressed={raised} onClick={() => act("hand", { raised: !raised })}>
-        ✋ {raised ? "המורה בדרך · ביטול" : "צריכים את המורה"}</button>
+      {(v.modules?.hand !== false || raised) && <button type="button" className={`hand-btn ${raised ? "on" : ""}`} aria-pressed={raised} onClick={() => act("hand", { raised: !raised })}>
+        ✋ {raised ? "המורה בדרך · ביטול" : "צריכים את המורה"}</button>}
       {v.problem?.kind === "danger" && <div className="s2-alert warn" role="alert"><b>העבודה נעצרה</b><p>התרחקו מהעמדה. המורה קיבל/ה הודעה.</p></div>}
       {!problem ? <button type="button" className="problem-btn" onClick={() => setProblem(true)}>⚠ בעיה בעמדה</button> : (
         <div className="wb-problem">

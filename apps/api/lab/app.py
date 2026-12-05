@@ -83,6 +83,11 @@ def _set_flow_cookie(resp, f):
     return resp
 
 
+def modules_of(lesson) -> dict:
+    from . import modules
+    return modules.lesson_modules(lesson)
+
+
 def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, members: list[str] | None = None):
     """An inquiry session on the flow skeleton (docs/21, section 6)."""
     from .flow import FlowSession
@@ -92,6 +97,7 @@ def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, member
                     scaffold_override=dict(getattr(lesson, "scaffolds", {}) or {}) if lesson else None,
                     level=getattr(lesson, "level", "") if lesson else "", simple=bool(lesson and lesson.simple_view),
                     hint_quota=lesson.hint_quota if lesson else 3,
+                    modules=modules_of(lesson) if lesson else None,
                     # faded scaffolding: "first exercise" until one of the members has finished an inquiry exercise
                     first_exercise=not any(set(members or []) & set(x.members) and x.rec.get("ended") == "done"
                                            for x in FLOWS.values()))
@@ -235,6 +241,7 @@ class NewLesson(BaseModel):
     station_check: bool = False          # groups compare the station's displays before step 1 (the wizard sets it)
     run_speed: float = 1.0               # inquiry exercises: 1, 2 or 4 times real time (simulated runs only)
     scaffolds: dict[str, bool] = {}      # inquiry exercises: the teacher's scaffold override
+    modules: dict[str, bool] = {}        # docs/21 section 15: the prep screen's modules (over the old fields above)
 
 
 class Scores(BaseModel):
@@ -669,16 +676,30 @@ def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
         raise HTTPException(422, "unknown level")
     if body.run_speed not in (1.0, 2.0, 4.0):
         raise HTTPException(422, "run speed must be 1, 2 or 4")
+    from . import modules
+    unknown = [k for k in body.modules if k not in modules.registry()]
+    if unknown:
+        raise HTTPException(422, f"unknown module {unknown[0]}")
+    fields = {"allow_ask": body.allow_ask, "safety_briefing": body.safety_briefing, "station_check": body.station_check,
+              "simple_view": body.simple_view, **modules.lesson_fields(body.modules)}
     lesson = Lesson(body.exercise_id, owner=user if user not in (DEMO_USER, "script") else "",
                     class_name=body.class_name.strip()[:40], date=body.date[:10], stations=body.stations,
-                    hint_quota=body.hint_quota, allow_ask=body.allow_ask, deduction=body.deduction,
-                    safety_briefing=body.safety_briefing, station_check=body.station_check, simple_view=body.simple_view,
+                    hint_quota=body.hint_quota, deduction=body.deduction, **fields,
                     level=body.level, planned=body.planned, tenant_id=_tenant(user),
                     run_speed=body.run_speed, scaffolds=dict(body.scaffolds))
+    lesson.modules = modules.lesson_modules(lesson) | {k: v for k, v in modules.resolve(body.modules, body.exercise_id, body.level).items()
+                                                       if not modules.registry()[k].get("lesson_field")}
     lesson.code = _new_code()
     LESSONS[lesson.id] = lesson
     STORE.save_lesson(lesson)
     return _live(lesson, SESSIONS)
+
+
+@app.get("/api/teacher/modules")
+def teacher_modules(exercise_id: str = "", level: str = "", user: str = Depends(require_teacher)):
+    """The prep screen's modules (docs/21 section 15), with their defaults for this exercise and level."""
+    from . import modules
+    return {"groups": modules.groups(), "modules": modules.options(exercise_id, level)}
 
 
 @app.get("/api/teacher/exercises")

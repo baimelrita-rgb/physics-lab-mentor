@@ -46,7 +46,7 @@ class FlowSession:
 
     def __init__(self, exercise_id: str, *, label: str = "עמדה", lesson_id: str | None = None,
                  clock: Callable[[], float] = time.time, recordings: dict | None = None, speed: float = 1.0,
-                 level: str = "", simple: bool = False, modules: list[str] | None = None,
+                 level: str = "", simple: bool = False, modules: dict | None = None,
                  docs: dict | None = None, hint_quota: int = 3, first_exercise: bool = True,
                  scaffold_override: dict | None = None):
         """docs: in-memory content {exercise, archetype?, scenario?, station?}, for a proposal of the
@@ -56,7 +56,8 @@ class FlowSession:
         self.scaffold_override = dict(scaffold_override or {})
         self.id = uuid.uuid4().hex[:12]
         self.exercise_id, self.label, self.lesson_id = exercise_id, label, lesson_id
-        self.clock, self.level, self.simple, self.modules = clock, level, simple, list(modules or [])
+        self.clock, self.level, self.simple = clock, level, simple
+        self.modules = _modules(modules, exercise_id, level)
         self.token, self.tenant_id, self.members = "", "default", []
         self.created = clock()
         self.ex = self._docs.get("exercise") or loader.exercise(exercise_id)
@@ -746,6 +747,8 @@ class FlowSession:
     def do_hand(self, d: dict):
         """'We need the teacher' (any phase). The teacher screen shows it until the teacher answers."""
         raised = bool(d.get("raised", True))
+        if raised and not self.module("hand"):
+            raise FlowError(["בשיעור הזה פונים למורה ישירות, בלי הטאבלט"])
         reason = " ".join(str(d.get("reason", "")).split())[:200]
         self._scan(reason)
         self.rec["hand"] = {"raised": raised, "reason": reason, "at": self.clock()} if raised else None
@@ -766,7 +769,13 @@ class FlowSession:
     def hints_used(self) -> int:
         return sum(1 for e in self.rec["log"] if e["type"] == "hint")
 
+    def module(self, key: str) -> bool:
+        """Whether the lesson has a module on (docs/21 section 15; content/modules.yaml)."""
+        return bool(self.modules.get(key, True))
+
     def hint_wait(self) -> int:
+        if not self.module("hint_gap"):
+            return 0
         last = max((e["at"] for e in self.rec["log"] if e["type"] == "hint"), default=None)
         return 0 if last is None else max(0, int(self.HINT_GAP_S - (self.clock() - last)))
 
@@ -790,6 +799,8 @@ class FlowSession:
         """A free question. Safety first, then the dictionary layer, then the phase's approved prompt.
         (With an AI key the gateway may rephrase the approved text; the answer never comes from it.)"""
         from .. import dictionary
+        if not self.module("free_question"):
+            raise FlowError(["בשיעור הזה אין שאלה פתוחה למנטור. אפשר לבקש רמז או לקרוא למורה"])
         text = " ".join(str(d.get("text", "")).split())[:300]
         if not text:
             raise FlowError(["כתבו שאלה"])
@@ -1013,7 +1024,9 @@ class FlowSession:
                        for p in phases],
             "phase": self.phase, "steps": self.step_types(), "ended": self.rec["ended"],
             "capture": self.step_config("capture") if "capture" in self.step_types() else None,
-            "needs": self.needs(), "mentor": self.rec["mentor"],
+            "needs": self.needs(),
+            "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},
+            "modules": {k: self.module(k) for k in ("read_aloud", "large_text", "ai_why", "free_question", "hand")},
             "now": round(now, 3), "holding": self.engine.holding,
             "hand": self.rec.get("hand"), "problem": self.rec.get("problem"), "paused": bool(self.rec.get("paused")),
             "hints": {"used": self.hints_used(), "left": max(0, min(self.hint_quota, len(self.hints)) - self.hints_used()),
@@ -1069,6 +1082,7 @@ class FlowSession:
         f._docs = {}
         f.hint_quota, f.first_exercise = d.get("hint_quota", 3), d.get("first_exercise", True)
         f.scaffold_override = d.get("scaffold_override") or {}
+        f.modules = _modules(f.modules, f.exercise_id, f.level)
         f.ex = loader.exercise(f.exercise_id)
         f.archetype = loader.archetype(f.ex["archetype"])
         f.station = brains.station(f.ex["station"])
@@ -1077,6 +1091,14 @@ class FlowSession:
         f.engine = f._build_engine(d["engine"].get("speed", 1.0))
         f.engine.restore(d["engine"])
         return f
+
+
+def _modules(given, exercise_id: str, level: str) -> dict:
+    """A lesson's modules as a dict; a session without a lesson (or saved before modules) has the defaults."""
+    from .. import modules
+    if isinstance(given, dict) and given:
+        return {**modules.resolve({}, exercise_id, level), **given}
+    return modules.resolve({k: True for k in given or []}, exercise_id, level)
 
 
 def brains_reasoning() -> dict:
