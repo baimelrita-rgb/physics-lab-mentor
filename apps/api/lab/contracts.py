@@ -167,6 +167,7 @@ def exercise_schema() -> dict:
             "texts": {"type": "object", "additionalProperties": {"type": "string"}},
             "key": {"type": "object"},
             "generated_by": {"type": "object"},
+            "replaces": _STR,              # the recording exercise this one takes the place of (docs/23, stage 10)
             # the exercise's own words where its test differs from the archetype's usual one (prompt, title; hints)
             "phases": {"type": "object", "propertyNames": {"enum": PHASES}, "additionalProperties": {
                 "type": "object", "properties": {"prompt": _STR, "title": _STR}, "additionalProperties": False}},
@@ -326,6 +327,9 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                     out.append(f"exercise {xid}: extra scenario {sid} sets {k}, not a control of station {st['id']}")
                 elif kind == "recording" and f"{k}={v}" not in ((ex.get("source") or {}).get("branches") or {}):
                     out.append(f"exercise {xid}: extra scenario {sid} sets {k}={v} with no recorded branch")
+        rep = ex.get("replaces")
+        if rep and rep not in (content.exercises().get("exercises") or {}):
+            out.append(f"exercise {xid}: replaces {rep}, which is not a recording exercise")
         for trig in (ex.get("triggers") or {}):
             if a and trig not in (a.get("triggers") or {}):
                 out.append(f"exercise {xid}: trigger {trig} is not a trigger of archetype {a['id']}")

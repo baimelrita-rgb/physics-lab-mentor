@@ -707,23 +707,33 @@ def teacher_modules(exercise_id: str = "", level: str = "", user: str = Depends(
 
 @app.get("/api/teacher/exercises")
 def teacher_exercises(user: str = Depends(require_teacher)):
+    """The lesson wizard's library. A recording exercise that has a skeleton version (docs/23, stage 10:
+    `replaces`) is listed only as that version, so new lessons run on the skeleton; the old one stays for
+    lessons already given and for older clients."""
+    from .flow import replacements
     exs = content.exercises()["exercises"]
+    replaced = replacements()
     return [{"id": k, "number": exercise_number(k), "title": v["title"], "subtitle": v["subtitle"],
              "status": v["status"], "available": resolve(RECORDINGS, v["recording"]) is not None,
              "goal": v["goal"], **{f"meta_{m}": (v.get("meta") or {}).get(m, "") for m in ("minutes", "grades", "prior")},
              "levels_ok": brains.levels_for_cards(v.get("cards", []))}
-            for k, v in exs.items()] + _inquiry_exercises()
+            for k, v in exs.items() if k not in replaced] + _inquiry_exercises()
 
 
 def _inquiry_exercises() -> list[dict]:
     """Exercises of the flow skeleton (docs/21), listed with the recording exercises in the lesson wizard."""
     from .flow import archetype, exercises as flow_exercises
     out = []
+    old_exs = content.exercises()["exercises"]
     for k, x in flow_exercises().items():
         a = archetype(x["archetype"])
+        old = old_exs.get(x.get("replaces") or "") or {}       # the recording exercise it replaces: its facts
+        meta = old.get("meta") or {}
         out.append({"id": k, "number": x["title"].split("·")[0].strip(), "title": x["title"], "subtitle": a["title"],
                     "status": x.get("status", "draft"), "available": True, "goal": (x.get("texts") or {}).get("task", ""),
-                    "meta_minutes": 55, "meta_grades": "", "meta_prior": "", "levels_ok": brains.level_ids(),
+                    "meta_minutes": meta.get("minutes", 55), "meta_grades": meta.get("grades", ""), "meta_prior": meta.get("prior", ""),
+                    "levels_ok": brains.levels_for_cards(old["cards"]) if old.get("cards") else brains.level_ids(),
+                    "replaces": x.get("replaces"),
                     "kind": "inquiry", "source": x["source"]["kind"],
                     # prep (docs/23, stage 8): the library by archetype and source, and what the teacher can set
                     "archetype": x["archetype"], "archetype_title": a["title"], "station_title": brains.station(x["station"]).get("title", ""),

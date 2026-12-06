@@ -86,7 +86,7 @@ def test_a_lesson_keeps_its_level_and_passes_it_to_the_groups():
     lv = t.get("/api/teacher/levels").json()
     assert lv["default"] in [l["id"] for l in lv["levels"]]
     ex = {e["id"]: e for e in t.get("/api/teacher/exercises").json()}
-    assert "G9" in ex["EX-01"]["levels_ok"] and "G9" not in ex["EX-04"]["levels_ok"]
+    assert "G9" in ex["EXP-R01"]["levels_ok"] and "G9" not in ex["EXP-R04"]["levels_ok"]   # the replaced exercises' cards
 
 
 def test_the_comprehension_question_speaks_the_level(recs):

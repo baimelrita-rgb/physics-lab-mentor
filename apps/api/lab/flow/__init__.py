@@ -1,5 +1,5 @@
 """The flow skeleton: one uniform flow for every inquiry exercise (docs/21, section 6)."""
-from .loader import archetype, archetypes, exercise, exercises, is_inquiry  # noqa: F401
+from .loader import archetype, archetypes, exercise, exercises, is_inquiry, replacements  # noqa: F401
 from .session import PHASES, FlowError, FlowSession  # noqa: F401
 
 

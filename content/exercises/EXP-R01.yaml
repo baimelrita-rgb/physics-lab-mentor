@@ -5,6 +5,7 @@
 id: EXP-R01
 archetype: A-INTERVENE
 station: ST-MOT-VFD
+replaces: EX-01          # docs/23, stage 10: new lessons on EX-01 open this one
 status: draft
 source:
   kind: recording
