@@ -285,7 +285,8 @@ def card(f: FlowSession, index: int) -> dict:
             "mentor": (f.rec.get("mentor") or {}).get("text"), "alerts": alerts, "urgency": urgency,
             "flag": alerts[0]["title"] if alerts else None, "simple": f.simple,
             "abilities_total": r["total"], "abilities_out_of": r["out_of"], "confirmed": r["confirmed"], "locked": r["locked"],
-            "scaffolds": f.scaffolds()}
+            "scaffolds": f.scaffolds(),
+            "misconceptions": [{"id": m, "label": brains.knowledge()["misconceptions"][m]["short"]} for m in misconceptions(f)]}
 
 
 def detail(f: FlowSession) -> dict:
@@ -436,6 +437,41 @@ def open_scenario(f: FlowSession, sid: str, by: str = "teacher") -> None:
     f._log("teacher.scenario", by="teacher", origin="teacher", teacher=by, scenario=sid, text=log)
     f._enter("test")
     _teacher_says(f, f._fill(sc.get("student_text") or SCENARIO_SAYS), "תרחיש בדיקה נוסף")
+
+
+# ---------------------------------------------------------------- misconceptions (docs/23, stage 10)
+def _led(f: FlowSession) -> list[str]:
+    """The codes the group put first, in order (each saved set of explanations with a leading one)."""
+    out = []
+    for h in f.rec["hypotheses"]:
+        i = h.get("leading")
+        code = h["items"][i].get("code") if i is not None and i < len(h["items"]) else None
+        if code:
+            out.append(code)
+    return out
+
+
+def misconceptions(f: FlowSession) -> list[str]:
+    """For the teacher's reports, as for the recording exercises: an explanation the group led with that the
+    exercise's cause names as a confusion (brain 1: hypotheses.<cause>.confusions), and the detection rules of
+    brain 1 (detect_if / ignore_if) read from the group's work. No code or channel is named here."""
+    kn = brains.knowledge()
+    rules = kn["misconceptions"]
+    led = _led(f)
+    roles = set(f.rec.get("signals") or [])
+    checks = {"hypothesis": lambda v: v in led, "hypothesis_not": lambda v: v not in led[-1:],
+              "role_cited": lambda v: v in roles, "role_not_open": lambda v: v not in roles}
+    holds = lambda rule: bool(rule) and all(k in checks and checks[k](v) for k, v in rule.items())
+    conf = (kn["hypotheses"].get((f.ex.get("key") or {}).get("cause", "")) or {}).get("confusions") or {}
+    out = []
+    for code in led:
+        m = conf.get(code)
+        if m and m in rules and m not in out and not holds(rules[m].get("ignore_if") or {}):
+            out.append(m)
+    for m, v in rules.items():
+        if m not in out and holds(v.get("detect_if") or {}):
+            out.append(m)
+    return out
 
 
 # ---------------------------------------------------------------- the gradebook

@@ -36,6 +36,7 @@ export function FlowCard({ c, closed, onOpen, refresh }: { c: FlowCardT; closed?
         <i key={i} className={i < c.phase_n - 1 || c.finished ? "done" : i === c.phase_n - 1 ? "now" : ""} />))}</div>
       <div className="t-card-stage"><span className="t-stage">{c.phase_label}</span>{live && <span className="muted sm">{mmss(c.seconds_in_state)} בשלב</span>}</div>
       <div className="sm">הסבר מוביל: <b>{c.hypothesis_label ?? "—"}</b>{c.verdict && <> · {VERDICT[c.verdict]}</>}</div>
+      {(c.misconceptions?.length ?? 0) > 0 && <div className="st-mis">{c.misconceptions!.map((m) => <span key={m.id} className="st-mchip" title="תפיסה שגויה (למורה בלבד)">{m.label}</span>)}</div>}
       <div className="t-card-top sm muted">
         <span>רמזים: {c.hints_used} מתוך {c.quota}{c.early_marks > 0 && <> · <span className="t-info-tag" title="מדידות או הצעות בדיקה שנדחו ותוקנו אחר כך">ניסיונות מוקדמים {c.early_marks}</span></>}</span>
         {c.flag && <span className="t-flag t-flag-flow">{c.flag}</span>}

@@ -146,7 +146,7 @@ export type StudentDetail = {
   mastery: { id: string; title: string; value: number | null; sessions: number }[];
   inquiry?: { lesson: string; session: string; date: string; level?: string; level_label?: string; title: string; group: string;
     partners: string[]; finished: boolean; confirmed: boolean; abilities: { id: string; title: string; value: number | null }[];
-    total: number | null; out_of: number }[];
+    total: number | null; out_of: number; misconceptions?: Mis[] }[];
   ability_mastery?: { id: string; title: string; value: number | null; sessions: number }[];
 };
 /** docs/23, stage 10: the abilities of inquiry lessons, an average 0–2 per ability and a row per student. */
@@ -186,6 +186,7 @@ export type FlowCard = {
   phase: string; phase_label: string; phase_n: number; phases_total: number; step: number; stage: string; seconds_in_state: number;
   paused: boolean; ended: null | "done" | "open"; finished: boolean; hand_since: number | null;
   problem: { kind: string; text: string } | null; hypothesis_label: string | null; unmapped: string[]; early_marks: number;
+  misconceptions?: Mis[];
   verdict: null | "matches" | "not_yet" | "invalid"; hints_used: number; quota: number; hints_total: number; can_hint: boolean;
   next_hint: string | null; gates: string[]; mentor: string | null; alerts: Alert[]; urgency: number; flag: string | null;
   abilities_total: number | null; abilities_out_of: number; confirmed: boolean; locked: boolean; scaffolds: Record<string, boolean>;

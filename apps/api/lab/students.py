@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 from . import ability_report, brains, content
+from .flow.teacher import misconceptions as flow_misconceptions
 from .classview import FINISHED, NO_CLASS, _avg, final_scores
 from .session import Session
 from .grading import total
@@ -39,6 +40,10 @@ def _flow_rows(lessons, flows, class_name: str):
                 yield l, f
 
 
+def _flow_rows_of(frows, student_id: str):
+    return [(l, f) for l, f in frows if student_id in f.members]
+
+
 def overview(lessons, sessions, class_name: str, roster: list[dict], flows: dict | None = None) -> dict:
     rows = list(_rows(lessons, sessions, class_name))
     frows = list(_flow_rows(lessons, flows, class_name))
@@ -49,7 +54,8 @@ def overview(lessons, sessions, class_name: str, roster: list[dict], flows: dict
         fsc = [ability_report.scores(f, l.closed) for l, f in fmine if ability_report.counts(f, l.closed)]
         last = max([x[0] for x in mine + fmine], key=lambda l: l.started, default=None)
         scored = [final_scores(s, l.closed) for l, s in mine]
-        mis = sorted({m for _, s in mine for m in misconceptions_of(s)})
+        mis = sorted({m for _, s in mine for m in misconceptions_of(s)} |
+                     {m for _, f in _flow_rows_of(frows, st["id"]) for m in flow_misconceptions(f)})
         trend = [_score01(sc) for sc in scored]
         out.append({
             "id": st["id"], "name": st["name"], "active": st["active"], "lessons": len(mine) + len(fmine),
@@ -111,7 +117,8 @@ def detail(lessons, sessions, class_name: str, roster: list[dict], student_id: s
                         "finished": bool(f.rec.get("ended")),
                         "confirmed": bool((f.rec.get("teacher_abilities") or {}).get("scores")),
                         "abilities": [{"id": a, "title": ability_report._title(a), "value": v} for a, v in sc.items()],
-                        "total": sum(vals) if sc and len(vals) == len(sc) else None, "out_of": 2 * len(sc)})
+                        "total": sum(vals) if sc and len(vals) == len(sc) else None, "out_of": 2 * len(sc),
+                        "misconceptions": [{"id": m, "label": MISCONCEPTIONS.get(m, m)} for m in flow_misconceptions(f)]})
     return {"student": st, "aspects": RUBRIC, "sessions": items, "mastery": mastery,
             "inquiry": inquiry, "ability_mastery": ability_report.mastery(fsc),
             "averages": [_avg([i["scores"][k] for i in items]) for k in range(len(RUBRIC))]}

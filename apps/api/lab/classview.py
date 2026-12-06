@@ -182,12 +182,17 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
                      "confirmed": sum(s.teacher_scores is not None for s in items)})
 
     # ---------- misconceptions ----------
-    per_lesson = [(l, [s for ll, s in ss if ll is l]) for l in chosen]
+    # every group of the period, recording or inquiry (docs/23, stage 10), with its misconceptions
+    from .flow.teacher import misconceptions as flow_misconceptions
+    units = [(l, s.label.strip(), misconceptions_of(s)) for l, s in ss] + \
+        [(l, f.label.strip(), flow_misconceptions(f)) for l in chosen
+         for f in ((flows or {}).get(i) for i in l.session_ids) if f]
+    per_lesson = [(l, [u for u in units if u[0] is l]) for l in chosen]
     mis = []
     for code, label in MISCONCEPTIONS.items():
-        hit_groups = {s.label.strip() for _, s in ss if code in misconceptions_of(s)}
+        hit_groups = {g for _, g, ms in units if code in ms}
         trend = [{"lesson": l.id, "date": l.date or time.strftime("%Y-%m-%d", time.localtime(l.started)),
-                  "share": round(sum(code in misconceptions_of(s) for s in items) / len(items), 2) if items else None}
+                  "share": round(sum(code in ms for _, _, ms in items) / len(items), 2) if items else None}
                  for l, items in per_lesson]
         shares = [t["share"] for t in trend if t["share"] is not None]
         direction = None
@@ -197,7 +202,7 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
             direction = "down" if b < a - 0.05 else "up" if b > a + 0.05 else "flat"
         if hit_groups:
             mis.append({"id": code, "label": label, "groups": len(hit_groups), "group_names": sorted(hit_groups),
-                        "sessions": sum(code in misconceptions_of(s) for _, s in ss), "trend": trend,
+                        "sessions": sum(code in ms for _, _, ms in units), "trend": trend,
                         "direction": direction})
     mis.sort(key=lambda m: -m["groups"])
 

@@ -217,6 +217,7 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
                     <b className="sm">{s.total ?? "—"}/{s.out_of}{s.confirmed ? " · אושר" : " · מוצע"}</b>
                   </div>
                 ) : <div className="muted sm">עוד לא הוערך</div>}
+                {(s.misconceptions?.length ?? 0) > 0 && <div className="st-mis">{s.misconceptions!.map((m) => <span key={m.id} className="st-mchip">{m.label}</span>)}</div>}
               </li>
             ))}
           </ol>

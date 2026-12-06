@@ -447,6 +447,13 @@ def _live(lesson: Lesson, sessions: dict) -> dict:
         out["alerts"] = sorted(out["alerts"] + [dict(a, station=c["label"], session=c["id"]) for c in fc for a in c["alerts"]],
                                key=lambda a: teacher.URGENCY.get(a["kind"], 2))
         out["attention"] += [c["id"] for c in sorted(fc, key=lambda c: (c["urgency"], c["index"])) if c["urgency"] <= 1]
+        # docs/23, stage 10: the inquiry groups' misconceptions in the lesson's summary line
+        counts = {m["id"]: m["count"] for m in out["misconceptions"]}
+        for f in flows:
+            for m in flow_teacher.misconceptions(f):
+                counts[m] = counts.get(m, 0) + 1
+        out["misconceptions"] = sorted(({"id": m, "label": teacher.MISCONCEPTIONS.get(m, m), "count": n}
+                                        for m, n in counts.items()), key=lambda x: -x["count"])
     names = _names(lesson)
     for c in out["cards"]:
         c["member_names"] = [names.get(m, "?") for m in c.get("members", [])]
