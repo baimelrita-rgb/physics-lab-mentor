@@ -331,7 +331,7 @@ function References({ v }: { v: FlowView }) {
 /* ---------------------------------------------------------------- the action panel, by step */
 
 function StepPanel({ v, act, busy, sel, moment }: { v: FlowView; act: Act; busy: boolean; sel: { t0: number; t1: number } | null; moment: number | null }) {
-  if (v.ended) return <Ended v={v} />;
+  if (v.ended) return <Ended v={v} act={act} />;
   const steps = v.steps;
   return (
     <>
@@ -857,7 +857,7 @@ function EndOpen({ act }: { act: Act }) {
   );
 }
 
-function Ended({ v }: { v: FlowView }) {
+function Ended({ v, act }: { v: FlowView; act: Act }) {
   return (
     <section className="wb-step-panel wb-ended">
       <h2>{v.ended === "done" ? "✓ התרגיל הושלם" : "הממצא הועבר למורה"}</h2>
@@ -874,7 +874,40 @@ function Ended({ v }: { v: FlowView }) {
           <p><b>שאלה למחשבה:</b> {v.summary.reflect_question}</p>
         </div>
       )}
+      <Extension v={v} act={act} />
     </section>
+  );
+}
+
+/** Plan L10: an optional number to work out after the exercise. The right answer is never shown. */
+function Extension({ v, act }: { v: FlowView; act: Act }) {
+  const e = v.extension;
+  const [val, setVal] = useState("");
+  if (!e) return null;
+  const a = e.answered;
+  const num = Number(val.replace(",", "."));
+  const tries = (n: number) => (n === 1 ? "נשאר ניסיון אחד" : `נשארו ${n} ניסיונות`);
+  return (
+    <div className="s2-panel wb-ext" aria-label="שאלת הרחבה">
+      <div className="muted">שאלת הרחבה (לא חובה)</div>
+      <b>{e.question}</b>
+      {a && (
+        <p className={`note ${a.correct ? "ok" : "warn"}`} role="status">
+          {a.correct ? "נכון! חישבתם נכון."
+            : a.left ? `יצא לכם ${a.value}${e.unit}. בדקו את החישוב ונסו שוב (${tries(a.left)}).`
+            : `יצא לכם ${a.value}${e.unit}. נגמרו הניסיונות: שאלו את המורה איך מחשבים.`}
+        </p>
+      )}
+      {!a?.correct && (a?.left ?? 1) > 0 && (
+        <div className="wb-ext-row">
+          <label htmlFor="wb-ext">התשובה שלכם{e.unit ? ` (${e.unit})` : ""}:</label>
+          <input id="wb-ext" inputMode="decimal" dir="ltr" value={val} placeholder="0.0"
+                 onChange={(ev) => setVal(ev.target.value.replace(/[^\d.,-]/g, ""))} />
+          <button type="button" className="secondary auto" disabled={!val.trim() || Number.isNaN(num)}
+                  onClick={async () => { if (await act("extension", { value: num })) setVal(""); }}>בדקו</button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -20,12 +20,15 @@ change: {by: scripted}
 actions: {allow: ["set_control:load", "set_control:frequency"]}
 acceptance: {hold: [output_frequency], tolerance: {shaft_speed: 10, shaft_torque: 0.1, line_current: 0.05}}
 hypotheses: {codes: [H-LOAD, H-FREQ, H-CMD, H-SUPPLY, H-INSUFFICIENT], min_count: 2}
+# the numeric question after the exercise (plan L10); the answer is in key.extension
+extension: {question: "בתדר 50 הרץ המהירות הסינכרונית היא 1,500 סל״ד, והציר הסתובב ב־1,467 סל״ד לפני השינוי. מהי ההחלקה באחוזים?", unit: "%"}
 texts:
   task: "מהירות הציר עשויה להשתנות במהלך ההקלטה. המטרה: לזהות מה מסביר את השינוי, ולבדוק את ההסבר בפעולה אחת."
 key:
   cause: H-LOAD
   control: load
   conclusion: "התדר נשאר 50 הרץ והמומנט עלה, ולכן ההאטה נובעת מהעומס. כשהעומס חזר לדרגה הראשונה, המהירות חזרה לקרבת הבסיס."
+  extension: {answer: 2.2, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s
 # The teacher's additional test scenario: another recorded run of the same station, opened only from the
 # teacher screen (it is not offered on the tablet).
 extra_scenarios:

@@ -45,6 +45,8 @@ export type FlowView = {
   phase: string; steps: string[]; ended: null | "done" | "open";
   /** docs/23, stage 10: the group's personal summary once the exercise ended, from its abilities */
   summary?: { did_well: string; improve: string; reflect_question: string; new: string[] } | null;
+  /** plan L10: the numeric question after the exercise; the screen gets only whether the number was right */
+  extension?: { question: string; unit: string; answered: { value: number; correct: boolean; tries: number; left: number } | null } | null;
   capture: { kind?: "window" | "snapshot"; role?: string; label?: string; while_running?: boolean } | null;
   needs: { ok: boolean; text: string }[];
   mentor: { text: string; trigger: string | null; move: string; why: string; label: string } | null;

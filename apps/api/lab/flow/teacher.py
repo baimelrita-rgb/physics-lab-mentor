@@ -147,6 +147,8 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         return f"מסקנה{'' if g('ok') else ' (חסרה)'}: {g('text')}"
     if t == "transfer":
         return f"שאלת העברה{'' if g('good') else ' (ניסיון נוסף)'}: {g('text')}"
+    if t == "extension":
+        return f"שאלת הרחבה: {g('value'):g} ({'נכון' if g('correct') else 'לא נכון'})"
     if t == "loop":
         return f"חזרו לשלב: {_phase_title(f, g('to', '')) if g('to') else ''}".strip()
     if t == "hint":
@@ -298,7 +300,7 @@ def detail(f: FlowSession) -> dict:
             "timeline": timeline(f), "rubric": rubric(f), "abilities": abilities.suggest(f), "log": f.rec["log"],
             "events": f.engine.events("teacher"), "teacher_events": f.engine.teacher_events(), "scenarios": scenarios(f),
             "hypotheses": f.rec["hypotheses"], "conclusion": f.rec.get("conclusion"), "transfer": f.rec.get("transfer"),
-            "open_missing": f.rec.get("open_missing"), "discussion": discussion(f)["texts"], "scaffold_keys": sorted({k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})})}
+            "extension": f.rec.get("extension"), "open_missing": f.rec.get("open_missing"), "discussion": discussion(f)["texts"], "scaffold_keys": sorted({k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})})}
 
 
 # ---------------------------------------------------------------- what the teacher does

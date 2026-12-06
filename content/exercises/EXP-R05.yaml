@@ -18,8 +18,11 @@ change: {by: none}
 actions: {allow: ["compare_runs:B"]}
 runs:
   B: {label: הרצה ב׳, text: "אותה עמדה ואותו בלם, עם הגדרה אחרת של הווסת", set: {frequency: 50}}
+# the numeric question after the exercise (plan L10); the answer is in key.extension
+extension: {question: "בהרצה בתדר 25 הרץ המהירות הסינכרונית היא 750 סל״ד, והציר הסתובב ב־717 סל״ד. מהי ההחלקה באחוזים?", unit: "%"}
 texts:
   task: "בהקלטה יש שתי הרצות של אותה עמדה, אחת אחרי השנייה. גלו מה שונה ביניהן ומה נשאר כמו שהיה, ותארו את זה במספרים."
 key:
   directions: {shaft_speed: up, output_frequency: up, shaft_torque: same, line_current: same}
   conclusion: "בהרצה ב׳ התדר בפועל עלה מ־25 ל־50 Hz והמהירות מכ־717 לכ־1,467 rpm, והמומנט (0.65 N·m) והזרם (0.73 A) נשארו כמו שהיו."
+  extension: {answer: 4.4, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s

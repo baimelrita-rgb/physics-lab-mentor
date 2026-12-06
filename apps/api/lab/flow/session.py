@@ -67,7 +67,7 @@ class FlowSession:
         self.alias = f"הרצה {random.choice('אבגדהזחטכלמנסעפקרשת')}־{random.randint(1, 9)}"
         self.rec: dict = {"signals": [], "task_reason": "", "predictions": [], "windows": [], "snapshots": [],
                           "refused": [], "hypotheses": [], "plans": [], "runs": [], "verdicts": [],
-                          "reveals": [], "references": [], "conclusion": None, "transfer": None, "transfer_tries": 0, "ended": None,
+                          "reveals": [], "references": [], "conclusion": None, "transfer": None, "transfer_tries": 0, "ended": None, "extension": None,
                           "mentor": None, "log": [], "teacher_ok": {}}
         self._recordings = recordings or {}
         self.engine = self._build_engine(speed)
@@ -234,7 +234,8 @@ class FlowSession:
               "hypotheses": self.do_hypotheses, "plan": self.do_plan, "confirm": self.do_confirm,
               "conclude": self.do_conclude, "transfer": self.do_transfer, "loop": self.do_loop,
               "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem,
-              "hint": self.do_hint, "ask": self.do_ask, "recheck": self.do_recheck}.get(name)
+              "hint": self.do_hint, "ask": self.do_ask, "recheck": self.do_recheck,
+              "extension": self.do_extension}.get(name)
         if fn is None:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
         self._action_said = None
@@ -744,6 +745,35 @@ class FlowSession:
         self.engine.hold()
         self._log("flow.ended_open", missing=missing)
 
+    def extension_view(self) -> dict | None:
+        """Plan L10: the numeric question after the exercise, for a group that ended. The answer stays in the key;
+        the screen gets only whether the group's number was right."""
+        spec = self.ex.get("extension") if self.rec["ended"] else None
+        if not spec:
+            return None
+        return {"question": spec["question"], "unit": spec.get("unit", ""), "answered": self.rec.get("extension")}
+
+    def do_extension(self, d: dict):
+        import math
+        if not self.rec["ended"] or not self.ex.get("extension"):
+            raise FlowError(["אין שאלת הרחבה בשלב הזה"])
+        try:
+            value = float(str(d.get("value", "")).replace(",", "."))
+        except ValueError:
+            value = float("nan")
+        if not math.isfinite(value):
+            raise FlowError(["כתבו מספר"])
+        prev = self.rec.get("extension") or {}
+        if prev.get("correct"):
+            return                                                  # a right answer is not overwritten
+        tries = prev.get("tries", 0)
+        if tries >= 3:
+            raise FlowError(["נגמרו הניסיונות לשאלה הזאת"])
+        k = (self.ex.get("key") or {}).get("extension") or {}
+        ok = abs(value - float(k["answer"])) <= float(k.get("tolerance", 0))
+        self.rec["extension"] = {"value": value, "correct": ok, "tries": tries + 1, "left": 2 - tries}
+        self._log("extension", value=value, correct=ok)
+
     def do_hand(self, d: dict):
         """'We need the teacher' (any phase). The teacher screen shows it until the teacher answers."""
         raised = bool(d.get("raised", True))
@@ -1024,6 +1054,7 @@ class FlowSession:
                        for p in phases],
             "phase": self.phase, "steps": self.step_types(), "ended": self.rec["ended"],
             "summary": ability_report.personal(self),         # docs/23, stage 10: the personal summary at the end
+            "extension": self.extension_view(),
             "capture": self.step_config("capture") if "capture" in self.step_types() else None,
             "needs": self.needs(),
             "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},

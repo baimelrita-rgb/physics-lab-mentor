@@ -168,6 +168,9 @@ def exercise_schema() -> dict:
             "key": {"type": "object"},
             "generated_by": {"type": "object"},
             "replaces": _STR,              # the recording exercise this one takes the place of (docs/23, stage 10)
+            # the numeric question after the exercise (plan L10); its answer is in key.extension
+            "extension": {"type": "object", "required": ["question"], "additionalProperties": False,
+                          "properties": {"question": _STR, "unit": {"type": "string"}}},
             # the exercise's own words where its test differs from the archetype's usual one (prompt, title; hints)
             "phases": {"type": "object", "propertyNames": {"enum": PHASES}, "additionalProperties": {
                 "type": "object", "properties": {"prompt": _STR, "title": _STR}, "additionalProperties": False}},
@@ -327,6 +330,10 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
                     out.append(f"exercise {xid}: extra scenario {sid} sets {k}, not a control of station {st['id']}")
                 elif kind == "recording" and f"{k}={v}" not in ((ex.get("source") or {}).get("branches") or {}):
                     out.append(f"exercise {xid}: extra scenario {sid} sets {k}={v} with no recorded branch")
+        if ex.get("extension"):
+            kx = (ex.get("key") or {}).get("extension") or {}
+            if not isinstance(kx.get("answer"), (int, float)) or not isinstance(kx.get("tolerance", 0), (int, float)):
+                out.append(f"exercise {xid}: the extension question needs key.extension with a numeric answer")
         rep = ex.get("replaces")
         if rep and rep not in (content.exercises().get("exercises") or {}):
             out.append(f"exercise {xid}: replaces {rep}, which is not a recording exercise")
