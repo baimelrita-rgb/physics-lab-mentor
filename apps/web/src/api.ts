@@ -198,6 +198,7 @@ export type FlowDetail = FlowCard & {
   exercise: string; title: string; now: number; key: { cause?: string; control?: string; conclusion?: string }; key_label: string;
   timeline: FlowTimelineItem[]; rubric: { items: FlowAbility[]; out_of: number; total: number | null; confirmed: boolean; note: string; locked: boolean };
   teacher_events: { id: string; log: string }[]; open_missing: string | null; scaffold_keys: string[];
+  discussion?: { kind: string; title: string; text: string }[];
   scenarios: { id: string; title: string; note: string; can: boolean; why: string }[];
   conclusion: { text: string } | null; transfer: { text: string } | null;
 };

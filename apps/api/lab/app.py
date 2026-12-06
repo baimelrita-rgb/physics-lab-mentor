@@ -1314,8 +1314,19 @@ def add_snapshot(lid: str, body: Snapshot, user: str = Depends(require_teacher))
     lesson = _lesson(lid, user)
     if body.session_id not in lesson.session_ids or not body.text.strip():
         raise HTTPException(422, "unknown group or empty text")
-    if not any(x["session_id"] == body.session_id and x["text"] == body.text and x.get("attempt") == body.attempt
-               for x in lesson.snapshots):
+    if body.session_id in FLOWS and not any(x["session_id"] == body.session_id and x["text"] == body.text for x in lesson.snapshots):
+        # an inquiry group (docs/23, stage 10): its leading explanation and last measurements, never its name
+        from .flow import teacher as flow_teacher
+        disc = flow_teacher.discussion(FLOWS[body.session_id])
+        lesson.snapshots.append({"id": new_token()[:10], "session_id": body.session_id, "attempt": None,
+                                 "text": body.text.strip()[:300],
+                                 # the explanation itself on the projector is not repeated as its label
+                                 "hypothesis": "" if body.text.strip() == disc["hypothesis"] else disc["hypothesis"],
+                                 "readings": disc["readings"]})
+        lesson.snapshots = lesson.snapshots[-12:]
+        STORE.save_lesson(lesson)
+    elif not any(x["session_id"] == body.session_id and x["text"] == body.text and x.get("attempt") == body.attempt
+                 for x in lesson.snapshots):
         s = SESSIONS.get(body.session_id)
         atts = s.attempts if s else []
         # Round 2, 4.6: the snapshot shows the hypothesis and the readings of that reason, as they were then.

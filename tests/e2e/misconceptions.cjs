@@ -1,5 +1,6 @@
 // Misconceptions of an inquiry group (docs/23, stage 10, package D): a group on EXP-R01 that leads with "the
-// frequency command changed" shows that misconception on its card in the teacher's live lesson.
+// frequency command changed" shows that misconception on its card in the teacher's live lesson; its leading
+// explanation goes to the projector for the class discussion, without the group's name.
 // Usage (a server with FLOW_SPEED=3 and teacher rita): node tests/e2e/misconceptions.cjs http://127.0.0.1:8611 <screenshots dir>
 const { chromium, devices } = require('playwright');
 const B = process.argv[2], D = process.argv[3];
@@ -57,6 +58,19 @@ async function join(br, t, xid, label) {
   const chip = await card.locator('.st-mchip').first().innerText();
   if (!chip.includes('פקודת תדר')) throw new Error('not the expected misconception: ' + chip);
   await card.screenshot({ path: D + '/1-card-misconception.png' });
+  // the class discussion: the group's leading explanation on the projector, without its name
+  await card.getByRole('button', { name: 'פתח יומן' }).click();
+  await t.locator('.t-disc-row', { hasText: 'ההסבר המוביל' }).getByRole('button', { name: 'לדיון בכיתה' }).click();
+  await t.waitForSelector('text=נשלח למקרן ✓');
+  await t.locator('.t-drawer').screenshot({ path: D + '/2-drawer-discussion.png' });
+  await t.locator('.t-drawer .x.big').click();
+  await t.getByRole('button', { name: 'מצב מקרן' }).click();
+  await t.getByRole('button', { name: /^דיון/ }).click();
+  await t.waitForSelector('.proj-snap');
+  const proj = await t.locator('body').innerText();
+  if (proj.includes('קבוצת פקודה')) throw new Error('the group name is on the projector');
+  if (!proj.includes('ביקשו מהווסת תדר אחר')) throw new Error('the explanation is not on the projector');
+  await t.screenshot({ path: D + '/3-projector.png' });
   const errs = [...t.errs, ...p.errs];
   console.log('errors:', errs.length ? errs : 'none', 'ok');
   await br.close();

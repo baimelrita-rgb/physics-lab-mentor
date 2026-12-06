@@ -477,7 +477,8 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
           </section>
         </div>
       </div>
-      {open && isFlow(open) && <FlowDrawer fid={open} onClose={() => setOpen(null)} refresh={refresh} sub={sub} />}
+      {open && isFlow(open) && <FlowDrawer fid={open} onClose={() => setOpen(null)} refresh={refresh} sub={sub}
+        onSnapshot={L.closed ? undefined : async (text) => setLive(await teacherApi.addSnapshot(lessonId, open, text))} />}
       {open && !isFlow(open) && <DetailDrawer sid={open} onClose={() => setOpen(null)} refresh={refresh}
         onSnapshot={L.closed ? undefined : async (text, attempt) => setLive(await teacherApi.addSnapshot(lessonId, open, text, attempt))} />}
     </div>

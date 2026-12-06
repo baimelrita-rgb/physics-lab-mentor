@@ -95,7 +95,9 @@ export function FlowAbilitiesTable({ live, onOpen }: { live: Live; onOpen: (id: 
 }
 
 /** The drawer: what waits, the actions, the abilities as a rubric, and the timeline in three streams. */
-export function FlowDrawer({ fid, onClose, refresh, sub }: { fid: string; onClose: () => void; refresh: () => void; sub?: boolean }) {
+export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot }: { fid: string; onClose: () => void; refresh: () => void; sub?: boolean;
+  onSnapshot?: (text: string) => void }) {
+  const [snapped, setSnapped] = useState<string[]>([]);
   const [d, setD] = useState<FlowDetail | null>(null);
   const [stream, setStream] = useState<string>("all");
   const [missing, setMissing] = useState("");
@@ -116,6 +118,19 @@ export function FlowDrawer({ fid, onClose, refresh, sub }: { fid: string; onClos
         <div className="muted sm">{d.title} · שנייה {Math.floor(d.now)} בהרצה{d.paused ? " · עצורה בידי המורה" : ""}</div>
         <details className="box t-key"><summary className="muted sm">התשובה המצופה (למורה בלבד) · לחצו להצגה</summary>
           <div>{d.key_label}{d.key.conclusion && d.key.conclusion !== "-" ? `. ${d.key.conclusion}` : ""}</div></details>
+
+        {onSnapshot && (d.discussion?.length ?? 0) > 0 && (
+          <div className="t-disc">
+            <div className="t-h sm2">לדיון בכיתה</div>
+            <p className="muted sm">מוצג במצב מקרן בלי שם הקבוצה, עם המדידות האחרונות שלה.</p>
+            {d.discussion!.map((x) => (
+              <div key={x.kind} className="t-disc-row">
+                <div className="sm"><b>{x.title}:</b> {x.text}</div>
+                <button className="secondary auto sm-btn" disabled={snapped.includes(x.text)}
+                  onClick={() => { onSnapshot(x.text); setSnapped([...snapped, x.text]); }}>{snapped.includes(x.text) ? "נשלח למקרן ✓" : "לדיון בכיתה"}</button>
+              </div>))}
+          </div>
+        )}
 
         {live && <>
           <div className="t-h sm2">פעולות</div>

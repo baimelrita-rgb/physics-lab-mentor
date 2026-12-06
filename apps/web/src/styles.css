@@ -1187,3 +1187,5 @@ a.secondary.link-btn { color: var(--text); }
 .wb-new-chip { background: var(--ok-soft, #E6F4EA); color: var(--ok, #1E6B34); border-radius: 999px; padding: 2px 10px; font-size: 14px; }
 .cv-abil { grid-column: 1 / -1; }
 .cv-abil-class th, .cv-abil-class td { border-bottom: 2px solid var(--line); }
+.t-disc { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.t-disc-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 4px 0; }

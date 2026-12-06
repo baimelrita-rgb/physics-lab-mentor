@@ -298,7 +298,7 @@ def detail(f: FlowSession) -> dict:
             "timeline": timeline(f), "rubric": rubric(f), "abilities": abilities.suggest(f), "log": f.rec["log"],
             "events": f.engine.events("teacher"), "teacher_events": f.engine.teacher_events(), "scenarios": scenarios(f),
             "hypotheses": f.rec["hypotheses"], "conclusion": f.rec.get("conclusion"), "transfer": f.rec.get("transfer"),
-            "open_missing": f.rec.get("open_missing"), "scaffold_keys": sorted({k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})})}
+            "open_missing": f.rec.get("open_missing"), "discussion": discussion(f)["texts"], "scaffold_keys": sorted({k for lv in (f.archetype.get("scaffolds") or {}).values() for k in (lv or {})})}
 
 
 # ---------------------------------------------------------------- what the teacher does
@@ -437,6 +437,37 @@ def open_scenario(f: FlowSession, sid: str, by: str = "teacher") -> None:
     f._log("teacher.scenario", by="teacher", origin="teacher", teacher=by, scenario=sid, text=log)
     f._enter("test")
     _teacher_says(f, f._fill(sc.get("student_text") or SCENARIO_SAYS), "תרחיש בדיקה נוסף")
+
+
+# ---------------------------------------------------------------- the class discussion (projector)
+def discussion(f: FlowSession) -> dict:
+    """What the teacher can put on the projector from an inquiry group (docs/23, stage 10; plan U12): the
+    explanation it led with, its conclusion and its transfer answer, with its last saved measurements. No
+    name of the group or of its students."""
+    lead = None
+    for h in reversed(f.rec["hypotheses"]):
+        i = h.get("leading")
+        if i is not None and i < len(h["items"]):
+            it = h["items"][i]
+            lead = it.get("text", "") + (f" (צפוי: {it['expect']})" if it.get("expect") else "")
+            break
+    texts = [{"kind": k, "title": t, "text": x} for k, t, x in (
+        ("hypothesis", "ההסבר המוביל", lead),
+        ("conclusion", "המסקנה", (f.rec.get("conclusion") or {}).get("text")),
+        ("transfer", "שאלת ההעברה", (f.rec.get("transfer") or {}).get("text"))) if x]
+    rows = sorted(f.rec["windows"] + f.rec["snapshots"], key=lambda r: r.get("t0", r.get("t", 0.0)))[-2:]
+    readings = []
+    for r in rows:
+        vals = r.get("channels") or r.get("values") or {}
+        for c in [c for c in vals if measure.channel_meta(f.station, c).get("kind") == "continuous"][:3]:
+            v = vals.get(c)
+            if not v:
+                continue
+            meta = measure.channel_meta(f.station, c)
+            val = v.get("mean", v.get("value"))
+            readings.append({"name": f"{meta.get('name', c)} · {f.row_label(r['role'])}", "t": round(r.get("t0", r.get("t", 0.0)), 1),
+                             "value": val if isinstance(val, (int, float)) else None, "unit": meta.get("unit", "")})
+    return {"texts": texts, "hypothesis": lead or "", "readings": readings[:6]}
 
 
 # ---------------------------------------------------------------- misconceptions (docs/23, stage 10)
