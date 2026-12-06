@@ -87,6 +87,38 @@ def group_facts(s: Session, policy: str = "none", names: list[str] | None = None
     }
 
 
+def flow_facts(f, names: list[str] | None = None) -> dict:
+    """The same for an inquiry group (docs/23, stage 10): its abilities in place of the rubric aspects, its
+    explanations, conclusion and transfer answer, its misconceptions. Teacher-facing: the cause is included."""
+    from .flow import teacher as ft
+    names = names or []
+    hyps = brains.knowledge()["hypotheses"]
+    mis = {m: v["text"] for m, v in brains.knowledge()["misconceptions"].items()}
+    r = ft.rubric(f)
+    items = [{"aspect": x["title"], "score": x["confirmed"] if x["confirmed"] is not None else x["score"], "why": x["why"]}
+             for x in r["items"]]
+    cause = (f.ex.get("key") or {}).get("cause", "")
+    led = ft._led(f)
+    lv = brains.level(f.level)
+    return {
+        "exercise": f.ex.get("title", f.exercise_id),
+        "station": brains.describe_station(f.station["id"]),
+        "finished": bool(f.rec.get("ended")), "stage": f.phase,
+        "aspects": [x["aspect"] for x in items],
+        "expected_cause": (hyps.get(cause) or {}).get("label", cause),
+        "final_hypothesis": (hyps.get(led[-1]) or {}).get("label") if led else None,
+        "hypothesis_right": led[-1] == cause if led else None,
+        "rubric": items, "rubric_total": r["total"], "rubric_max": r["out_of"],
+        "measurements_saved": len(f.rec["windows"]) + len(f.rec["snapshots"]),
+        "hints_asked": f.hints_used(),
+        "conclusion": scrub(str((f.rec.get("conclusion") or {}).get("text", "")), names)[:300] or None,
+        "transfer_answer": scrub(str((f.rec.get("transfer") or {}).get("text", "")), names)[:300] or None,
+        "missing_at_end": scrub(f.rec.get("open_missing") or "", names)[:300] or None,
+        "misconceptions": [mis.get(m, m) for m in ft.misconceptions(f)],
+        "audience": {"level": lv["label"], **lv.get("style", {})},
+    }
+
+
 def student_facts(detail: dict) -> dict:
     """One student over time, from students.detail(). The name is not included."""
     return {
@@ -96,6 +128,12 @@ def student_facts(detail: dict) -> dict:
                       "misconceptions": [m["label"] for m in i["misconceptions"]]} for i in detail["sessions"]],
         "averages": detail["averages"],
         "mastery": [{"title": m["title"], "value": m["value"]} for m in detail["mastery"] if m["value"] is not None],
+        # docs/23, stage 10: the inquiry lessons, by ability (0–2), and the share of the top score per ability
+        "inquiry": [{"title": i["title"], "date": i["date"], "finished": i["finished"], "total": i["total"],
+                     "out_of": i["out_of"], "abilities": {a["title"]: a["value"] for a in i["abilities"]},
+                     "misconceptions": [m["label"] for m in i.get("misconceptions", [])]} for i in detail.get("inquiry", [])],
+        "ability_mastery": [{"title": m["title"], "value": m["value"]} for m in detail.get("ability_mastery", [])
+                            if m["value"] is not None],
     }
 
 
@@ -130,14 +168,27 @@ def draft_assess(f: dict) -> dict:
                          for r in f["rubric"] if r["score"] is not None],
         "comment_for_grade": " ".join(f"{r['aspect']}: {r['why']}." for r in f["rubric"] if r["score"] is not None)
                              or "עוד אין היבט שאפשר לשפוט: הקבוצה בתחילת התרגיל.",
-        "parent_explanation": _parent(f["rubric_total"] if f["finished"] else None),
-        "question_to_ask": texts()["teacher_questions"][_weakest(scores)],
+        "parent_explanation": _parent(round(8 * f["rubric_total"] / f["rubric_max"]) if f["finished"] and f["rubric_total"] is not None
+                                      and f.get("rubric_max") else None),
+        "question_to_ask": _question(f, scores),
     }
+
+
+def _question(f: dict, scores: list) -> str:
+    """The rubric aspects have their own teacher questions; an inquiry group's abilities have their `ask`."""
+    if "aspects" not in f:
+        return texts()["teacher_questions"][_weakest(scores)]
+    from . import abilities
+    by_title = {t["title"]: t for t in abilities.texts().values()}
+    return (by_title.get(f["rubric"][_weakest(scores)]["aspect"]) or {}).get("ask") or texts()["teacher_questions"][0] \
+        if f["rubric"] else texts()["teacher_questions"][0]
 
 
 def draft_student(f: dict) -> dict:
     sess = f["sessions"]
     avg = f["averages"]
+    if not sess and f.get("inquiry"):
+        return _draft_student_inquiry(f)
     if not sess:
         return {"summary": "לתלמיד או לתלמידה עוד אין תרגילים בכיתה הזו.", "trend": "אין מספיק נתונים.",
                 "strengths": [], "focus": [], "next_step": texts()["teacher_questions"][0],
@@ -158,6 +209,32 @@ def draft_student(f: dict) -> dict:
         "summary": f"תרגילים בכיתה: {len(sess)}, מתוכם הסתיימו {len(totals)}.",
         "trend": trend, "strengths": strengths[:3], "focus": focus[:3],
         "next_step": texts()["teacher_questions"][_weakest(avg)],
+        "parent_explanation": _parent(last),
+    }
+
+
+def _draft_student_inquiry(f: dict) -> dict:
+    """A student whose lessons are inquiry exercises: by ability (docs/23, stage 10)."""
+    inq = f["inquiry"]
+    done = [x for x in inq if x["finished"] and x["total"] is not None]
+    if len(done) >= 2:
+        d = done[-1]["total"] - done[0]["total"]
+        trend = "מגמת שיפור בין ניסוי החקר הראשון לאחרון." if d > 0 else "ירידה בין ניסוי החקר הראשון לאחרון." if d < 0 \
+            else "ציון יציב בין ניסוי החקר הראשון לאחרון."
+    else:
+        trend = "עוד אין שני ניסויי חקר שהסתיימו, אז אי אפשר לדבר על מגמה."
+    am = f.get("ability_mastery", [])
+    strengths = [f"{m['title']} (רוב הפעמים ברמה המלאה)" for m in am if m["value"] >= 0.75]
+    focus = [f"{m['title']} (עוד לא ברמה המלאה)" for m in sorted(am, key=lambda m: m["value"]) if m["value"] < 0.5]
+    mis = sorted({m for x in inq for m in x["misconceptions"]})
+    focus += [f"תפיסה שגויה שחזרה: {m}" for m in mis]
+    last = done[-1]["total"] if done else None
+    weakest = min(am, key=lambda m: m["value"])["title"] if am else ""
+    return {
+        "summary": f"ניסויי חקר בכיתה: {len(inq)}, מתוכם הסתיימו {len(done)}.",
+        "trend": trend, "strengths": strengths[:3], "focus": focus[:3],
+        "next_step": f"בניסוי הבא, שאלו את הקבוצה איך היא מתכננת את {weakest}, ומה יראה לה שהצליחה?" if weakest
+        else texts()["teacher_questions"][0],
         "parent_explanation": _parent(last),
     }
 
@@ -220,6 +297,7 @@ _COMMON = """כללים מחייבים:
 SYSTEMS = {
     "assess": """אתה עוזר למורה לפיזיקה להעריך עבודה של קבוצת תלמידים בתרגיל מעבדה ({station}).
 אתה מקבל עובדות שנאספו אוטומטית: ציון מוצע לפי מחוון של ארבעה היבטים (0 עד 2 לכל היבט) עם הסבר, הנימוקים שהקבוצה כתבה, רמזים ותפיסות שגויות.
+בניסוי חקר ההיבטים הם יכולות החקר שמופיעות ב־aspects, ובמקום נימוקים יש הסבר מוביל, מסקנה ותשובה לשאלת העברה.
 המשימה: לעזור למורה להחליט. אתה לא קובע ציון. אם קריאת הנימוקים מצביעה על ציון אחר בהיבט מסוים, הצע אותו (0, 1 או 2), סמן agree_with_rubric=false והסבר בקצרה.
 - summary: שני משפטים לכל היותר.
 - strengths, gaps: עד שלושה פריטים כל אחד, ספציפיים לעבודה של הקבוצה.
@@ -229,6 +307,7 @@ SYSTEMS = {
 """ + _COMMON,
     "student_report": """אתה עוזר למורה לפיזיקה לסכם את ההתקדמות של תלמיד אחד לאורך כמה תרגילי מעבדה.
 אתה מקבל ציונים לפי ארבעה היבטים (0 עד 2), ממוצעים, רמזים ותפיסות שגויות בכל תרגיל.
+בניסויי חקר (inquiry) הציון הוא לפי יכולות חקר, ו־ability_mastery אומר כמה פעמים כל יכולת הגיעה לרמה המלאה (0 עד 1).
 - summary: שני משפטים לכל היותר. trend: משפט אחד על המגמה.
 - strengths, focus: עד שלושה פריטים כל אחד.
 - next_step: צעד אחד שהמורה יכול לעשות עם התלמיד בתרגיל הבא.
@@ -247,9 +326,21 @@ SYSTEMS = {
 LIMITS = {"assess": 700, "student_report": 600, "reflection": 220}
 
 
+def schema_for(kind: str, facts: dict) -> dict:
+    """The report's schema. An inquiry group's notes go by its own abilities (facts["aspects"])."""
+    schema = SCHEMAS[kind]
+    if kind != "assess" or "aspects" not in facts:
+        return schema
+    import copy
+    out = copy.deepcopy(schema)
+    out["properties"]["aspect_notes"]["items"]["properties"]["aspect"]["enum"] = list(facts["aspects"])
+    return out
+
+
 def validate_report(kind: str, out: object, facts: dict, names: list[str]) -> list[str]:
     fails: list[str] = []
-    schema = SCHEMAS[kind]
+    schema = schema_for(kind, facts)
+    aspects = facts.get("aspects") or ASPECTS
     if not isinstance(out, dict) or set(schema["required"]) - set(out):
         return ["schema"]
     allowed = _numbers(json.dumps(facts, ensure_ascii=False)) | {"0", "1", "2", "8"}
@@ -257,11 +348,11 @@ def validate_report(kind: str, out: object, facts: dict, names: list[str]) -> li
     for k in schema["required"]:
         v = out[k]
         if k == "aspect_notes":
-            if not isinstance(v, list) or len(v) > len(ASPECTS):
+            if not isinstance(v, list) or len(v) > len(aspects):
                 fails.append("aspect_notes")
                 continue
             for n in v:
-                if not isinstance(n, dict) or n.get("aspect") not in ASPECTS or n.get("suggested_score") not in (0, 1, 2):
+                if not isinstance(n, dict) or n.get("aspect") not in aspects or n.get("suggested_score") not in (0, 1, 2):
                     fails.append("aspect_score")
                 elif isinstance(n.get("note"), str):
                     strings.append(n["note"])
@@ -304,7 +395,7 @@ def write(gw: Gateway | None, kind: str, facts: dict, names: list[str] | None = 
     for attempt in range(2):
         user = payload + ("\n\nהניסוח הקודם נפסל בבדיקה: " + ", ".join(fails) + ". תקן וכתוב שוב." if fails else "")
         try:
-            out = gw._run(kind, SYSTEMS[kind].replace("{station}", facts.get("station") or brains.describe_station()), user, SCHEMAS[kind], MODEL_PHRASE)
+            out = gw._run(kind, SYSTEMS[kind].replace("{station}", facts.get("station") or brains.describe_station()), user, schema_for(kind, facts), MODEL_PHRASE)
         except LLMError as e:
             return {"report": draft, "source": "draft", "provider": gw.provider_name, "failures": [f"llm:{e}"]}
         fails = validate_report(kind, out, facts, names)
@@ -324,6 +415,11 @@ def labelled(res: dict) -> dict:
 
 def group_assessment(gw, s: Session, policy: str = "none", names: list[str] | None = None) -> dict:
     return labelled(write(gw, "assess", group_facts(s, policy, names), names))
+
+
+def flow_assessment(gw, f, names: list[str] | None = None) -> dict:
+    """The assessment assistant for an inquiry group (docs/23, stage 10). A suggestion; the teacher confirms."""
+    return labelled(write(gw, "assess", flow_facts(f, names), names))
 
 
 def student_report(gw, detail: dict, names: list[str] | None = None) -> dict:

@@ -2,6 +2,7 @@
 // the timeline (three streams, early marks and corrections), the teacher's actions, and abilities as a rubric.
 // Everything comes from the flow's teacher view; nothing here names a station, a channel or an exercise.
 import { useEffect, useState } from "react";
+import { GroupAssist } from "./AssistPanel";
 import { ApiError, teacherApi, type FlowCard as FlowCardT, type FlowDetail, type Live } from "./api";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -191,6 +192,7 @@ export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot }: { fid: st
         </>}
         {!sub && r.locked && <button className="secondary auto" onClick={() => run(teacherApi.flowAct(fid, "lock", { locked: false }))}>ביטול הנעילה</button>}
         {sub && <div className="note sm">ציונים והערכה נשארים למורה הקבוע/ה.</div>}
+        {!sub && <GroupAssist key={fid} load={() => teacherApi.flowAssist(fid)} />}
         {err && <div className="note warn sm" role="alert">{err}</div>}
 
         <div className="t-h sm2">ציר זמן</div>

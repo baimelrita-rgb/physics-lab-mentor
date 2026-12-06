@@ -1877,6 +1877,19 @@ def teacher_flow(fid: str, user: str = Depends(require_teacher)):
     return f.teacher_view()
 
 
+@app.get("/api/teacher/flows/{fid}/assist")
+def flow_assist(fid: str, user: str = Depends(require_teacher)):
+    """The assessment assistant for an inquiry group (docs/23, stage 10). A suggestion; the teacher confirms.
+    Names of the class never reach the model or the report."""
+    _not_substitute(user)
+    f = _flow(fid)
+    lesson = LESSONS.get(f.lesson_id) if f.lesson_id else None
+    if lesson:
+        _lesson(f.lesson_id, user)
+    names = [x["name"] for x in ROSTER.students(lesson.owner, lesson.class_name)] if lesson else []
+    return assessor.flow_assessment(TUTOR.gw, f, names)
+
+
 class TriggerBody(BaseModel):
     event_id: str
 

@@ -60,6 +60,10 @@ def test_a_substitute_does_not_change_the_class_level(accounts):
     c.post("/api/auth/login", json={"username": "sublv", "password": "password-sublv"})
     lid = c.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "setup_ack": True, "level": "G10"}).json()["lesson"]["id"]
     assert c.post(f"/api/teacher/lessons/{lid}/level", json={"level": "G9"}).status_code == 403
+    code = c.get(f"/api/teacher/lessons/{lid}").json()["lesson"]["code"]
+    fid = TestClient(appmod.app).post("/api/join", json={"code": code, "label": "קבוצה ת"}).json()["id"]
+    assert c.get(f"/api/teacher/flows/{fid}/assist").status_code == 403          # assessment is the teacher's (stage 10, D)
+    appmod.FLOWS.pop(fid, None)
 
 
 def test_the_trend_has_a_row_per_level(accounts):

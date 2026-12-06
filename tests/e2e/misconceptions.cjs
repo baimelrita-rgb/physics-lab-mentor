@@ -63,6 +63,12 @@ async function join(br, t, xid, label) {
   await t.locator('.t-disc-row', { hasText: 'ההסבר המוביל' }).getByRole('button', { name: 'לדיון בכיתה' }).click();
   await t.waitForSelector('text=נשלח למקרן ✓');
   await t.locator('.t-drawer').screenshot({ path: D + '/2-drawer-discussion.png' });
+  // the assessment assistant for the group: a suggestion by the group's own abilities, no name of the class
+  await t.locator('.t-drawer .ap').getByRole('button', { name: 'הצגת הערכה' }).click();
+  await t.locator('.t-drawer .ap .ap-line').first().waitFor();
+  const ap = await t.locator('.t-drawer .ap').innerText();
+  if (!ap.includes('?')) throw new Error('no question to ask in the assessment: ' + ap);
+  await t.locator('.t-drawer .ap').screenshot({ path: D + '/2b-drawer-assist.png' });
   await t.locator('.t-drawer .x.big').click();
   await t.getByRole('button', { name: 'מצב מקרן' }).click();
   await t.getByRole('button', { name: /^דיון/ }).click();

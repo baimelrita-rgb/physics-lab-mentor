@@ -350,6 +350,7 @@ export const teacherApi = {
   detail: (sid: string) => call<Detail>("GET", `/teacher/sessions/${sid}`),
   rename: (sid: string, label: string) => call<Detail>("POST", `/teacher/sessions/${sid}/rename`, { label }),
   assist: (sid: string) => call<AssistReport<GroupAssessment>>("GET", `/teacher/sessions/${sid}/assist`),
+  flowAssist: (fid: string) => call<AssistReport<GroupAssessment>>("GET", `/teacher/flows/${fid}/assist`),
   note: (sid: string, note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/note`, { note }),
   scores: (sid: string, scores: number[], note: string) => call<Detail>("POST", `/teacher/sessions/${sid}/scores`, { scores, note }),
   lock: (sid: string, locked: boolean) => call<Detail>("POST", `/teacher/sessions/${sid}/lock`, { locked }),
