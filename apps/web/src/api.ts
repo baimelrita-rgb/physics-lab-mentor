@@ -134,7 +134,8 @@ export type Mis = { id: string; label: string };
 export type StudentsOverview = {
   class_name: string; aspects: string[]; sessions: number; unassigned_sessions: number;
   students: { id: string; name: string; active: boolean; lessons: number; aspects: (number | null)[]; finished: number;
-    hints: number | null; misconceptions: Mis[]; trend: (number | null)[]; last: string | null; last_level?: string | null }[];
+    hints: number | null; misconceptions: Mis[]; trend: (number | null)[]; last: string | null; last_level?: string | null; abilities?: Record<string, number | null> }[];
+  abilities?: { id: string; title: string }[];
 };
 export type StudentDetail = {
   student: RosterStudent; aspects: string[]; averages: (number | null)[];
@@ -143,11 +144,21 @@ export type StudentDetail = {
     stage: string; finished: boolean; scores: (number | null)[]; confirmed: boolean; total: number; hints: number;
     misconceptions: Mis[]; teacher_note: string }[];
   mastery: { id: string; title: string; value: number | null; sessions: number }[];
+  inquiry?: { lesson: string; session: string; date: string; level?: string; level_label?: string; title: string; group: string;
+    partners: string[]; finished: boolean; confirmed: boolean; abilities: { id: string; title: string; value: number | null }[];
+    total: number | null; out_of: number }[];
+  ability_mastery?: { id: string; title: string; value: number | null; sessions: number }[];
+};
+/** docs/23, stage 10: the abilities of inquiry lessons, an average 0–2 per ability and a row per student. */
+export type AbilityTable = {
+  items: { id: string; title: string; levels: string[]; class: number | null; groups: number }[];
+  rows: { label: string; sessions: number; values: Record<string, number | null> }[];
 };
 export type ClassData = {
   class_name: string; days: number | null; threshold_s: number; aspects: string[];
   lessons: { id: string; date: string; exercise: string; number: string; groups: number; level?: string; level_label?: string }[];
   level?: string; level_label?: string; mixed_levels?: string[];
+  abilities?: AbilityTable;
   heatmap: { label: string; sessions: number; finished: number; aspects: (number | null)[]; hints: number | null; confirmed: number }[];
   misconceptions: { id: string; label: string; groups: number; group_names: string[]; sessions: number;
     trend: { lesson: string; date: string; share: number | null }[]; direction: "up" | "down" | "flat" | null }[];
@@ -351,5 +362,6 @@ export const teacherApi = {
 export type LimitRow = { id: string; title: string; min: number | null; max: number | null; source: string; status: string;
   approved_by: string | null; approved_at: string | null; note: string };
 export type UserRow = { username: string; name: string; role: string; role_label: string; active: boolean; me: boolean };
-export type TrendRow = { teacher?: string; class_name: string; year: string; level?: string; level_label?: string; change: number | null; aspects?: number[];
-  lessons: { date: string; exercise: string; groups: number; joined?: number; average: number; aspects?: number[] }[] };
+export type TrendRow = { teacher?: string; class_name: string; year: string; level?: string; level_label?: string; change: number | null; aspects?: number[] | null;
+  abilities?: { id: string; title: string; average: number | null }[];
+  lessons: { date: string; exercise: string; groups: number; joined?: number; average: number; aspects?: number[] | null }[] };

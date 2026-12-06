@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import assessor, authoring, brains, classview, content, editor, envelope, llm, ops, setup, students, teacher
+from . import ability_report, assessor, authoring, brains, classview, content, editor, envelope, llm, ops, setup, students, teacher
 from .roster import Roster, RosterError
 from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
@@ -105,6 +105,8 @@ def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, member
     f.token = new_token()
     f.tenant_id = lesson.tenant_id if lesson else content.current_tenant()
     f.members = list(members or [])
+    # docs/23, stage 10: the members' best abilities so far, for "new" behaviors in the personal summary
+    f.rec["prior"] = ability_report.prior_best(FLOWS.values(), f.members, f.created)
     FLOWS[f.id] = f
     STORE.save_session(f)
     if lesson:
@@ -810,14 +812,14 @@ def _class_lessons(user: str) -> list[Lesson]:
 def students_overview(class_name: str, user: str = Depends(require_teacher)):
     _not_substitute(user)
     return students.overview(_class_lessons(user), SESSIONS, class_name,
-                             ROSTER.students(_roster_owner(user), class_name))
+                             ROSTER.students(_roster_owner(user), class_name), flows=FLOWS)
 
 
 @app.get("/api/teacher/students/{student_id}")
 def student_detail(student_id: str, class_name: str, user: str = Depends(require_teacher)):
     _not_substitute(user)
     d = students.detail(_class_lessons(user), SESSIONS, class_name,
-                        ROSTER.students(_roster_owner(user), class_name), student_id)
+                        ROSTER.students(_roster_owner(user), class_name), student_id, flows=FLOWS)
     if not d:
         raise HTTPException(404, "student not found")
     return d
@@ -1002,7 +1004,8 @@ def class_over_time(name: str, days: int | None = None, year: str | None = None,
     if days is not None and not 1 <= days <= 3650:
         raise HTTPException(422, "days out of range")
     names = {x["id"]: x["name"] for x in ROSTER.students(_roster_owner(user), name)} if name else {}
-    return classview.build([l for l in LESSONS.values() if _owns(user, l)], SESSIONS, name, days, year=year, names=names or None)
+    return classview.build([l for l in LESSONS.values() if _owns(user, l)], SESSIONS, name, days, year=year, names=names or None,
+                           flows=FLOWS)
 
 
 # ---------- users and roles (round 2, 6.2): the coordinator manages the school's accounts ----------
@@ -1098,7 +1101,7 @@ def trend_report(year: str | None = None, user: str = Depends(require_teacher)):
     tenant = _tenant(user)
     users = AUTH.teachers()
     return classview.trend([l for l in LESSONS.values() if l.tenant_id == tenant], SESSIONS, year,
-                           teacher_name=lambda o: users.get(o, {}).get("name") or o or "הדגמה")
+                           teacher_name=lambda o: users.get(o, {}).get("name") or o or "הדגמה", flows=FLOWS)
 
 
 @app.get("/api/teacher/prep/stations")
@@ -1763,7 +1766,7 @@ def student_assist(student_id: str, class_name: str, user: str = Depends(require
     """Item 3: one student over time (Students page). Names never reach the model."""
     _not_substitute(user)
     roster = ROSTER.students(_roster_owner(user), class_name)
-    d = students.detail(_class_lessons(user), SESSIONS, class_name, roster, student_id)
+    d = students.detail(_class_lessons(user), SESSIONS, class_name, roster, student_id, flows=FLOWS)
     if not d:
         raise HTTPException(404, "student not found")
     return assessor.student_report(TUTOR.gw, d, [x["name"] for x in roster])

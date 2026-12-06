@@ -13,7 +13,7 @@ from __future__ import annotations
 import statistics as st
 import time
 
-from . import brains, content
+from . import ability_report, brains, content
 from .session import STEPS, Session, exercise_number
 from .teacher import MISCONCEPTIONS, RUBRIC, STATE_LABEL, STUCK_SECONDS, Lesson, misconceptions_of, rubric
 
@@ -47,7 +47,7 @@ def class_names(lessons: list[Lesson]) -> list[dict]:
 
 
 def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None = None,
-          teacher_name=lambda owner: owner) -> list[dict]:
+          teacher_name=lambda owner: owner, flows: dict | None = None) -> list[dict]:
     """For the coordinator (plan A7, round 2 6.2): per teacher, class and school year, how the average grade
     and each rubric aspect moved from lesson to lesson, over every teacher of the school. Only groups that
     finished count (an unfinished group is not a 0). Names of groups and students never appear here."""
@@ -59,21 +59,44 @@ def trend(lessons: list[Lesson], sessions: dict[str, Session], year: str | None 
         if year and y != year:
             continue
         done = [s for s in (sessions.get(i) for i in l.session_ids) if s and s.state in FINISHED]
-        if not done:
+        # docs/23, stage 10: inquiry groups that finished, by their abilities (also out of 8)
+        fdone = [f for f in ((flows or {}).get(i) for i in l.session_ids) if f and f.rec.get("ended")]
+        if not done and not fdone:
             continue
         scores = [s.teacher_scores or [x or 0 for x in rubric(s)] for s in done]
         totals = [total(sc, s, l.deduction)["total"] for sc, s in zip(scores, done)]
+        fsc = [ability_report.scores(f, closed=True) for f in fdone]
+        totals += [sum(v or 0 for v in sc.values()) for sc in fsc]
+        ab = ability_report.table({"": fsc})["items"] if fsc else []
         ex = content.exercises()["exercises"].get(l.exercise_id, {})
         # docs/20, B4: a row per level, so a class that changed level is not averaged across it
         out.setdefault((teacher_name(l.owner), l.class_name or NO_CLASS, y, l.level if l.level in brains.level_ids() else ""),
                        []).append(
-            {"date": l.date or "", "exercise": ex.get("title", ""), "groups": len(done), "joined": len(l.session_ids),
-             "average": round(sum(totals) / len(totals), 1),
-             "aspects": [round(sum(sc[i] for sc in scores) / len(scores), 1) for i in range(len(RUBRIC))]})
+            {"date": l.date or "", "exercise": ex.get("title", "") or _title(l.exercise_id), "groups": len(done) + len(fdone),
+             "joined": len(l.session_ids), "average": round(sum(totals) / len(totals), 1),
+             "aspects": [round(sum(sc[i] for sc in scores) / len(scores), 1) for i in range(len(RUBRIC))] if scores else None,
+             "abilities": {a["id"]: a["class"] for a in ab}})
     return [{"teacher": t, "class_name": c, "year": y, **brains.level_tag(lv), "lessons": v,
-             "aspects": [round(sum(x["aspects"][i] for x in v) / len(v), 1) for i in range(len(RUBRIC))],
+             "aspects": _mean_aspects([x["aspects"] for x in v if x["aspects"]]),
+             "abilities": _mean_abilities([x["abilities"] for x in v]),
              "change": round(v[-1]["average"] - v[0]["average"], 1) if len(v) > 1 else None}
             for (t, c, y, lv), v in sorted(out.items())]
+
+
+def _mean_aspects(rows: list[list[float]]) -> list[float] | None:
+    return [round(sum(r[i] for r in rows) / len(rows), 1) for i in range(len(RUBRIC))] if rows else None
+
+
+def _mean_abilities(rows: list[dict]) -> list[dict]:
+    """Per ability met in the row's inquiry lessons: its title and the average over them (0–2)."""
+    ids: list[str] = []
+    for r in rows:
+        ids += [a for a in r if a not in ids]
+    out = []
+    for a in ids:
+        xs = [r[a] for r in rows if r.get(a) is not None]
+        out.append({"id": a, "title": ability_report._title(a), "average": round(sum(xs) / len(xs), 1) if xs else None})
+    return out
 
 
 def stage_durations(s: Session, now: float) -> dict[str, float]:
@@ -132,7 +155,8 @@ def last_level(lessons: list[Lesson], class_name: str) -> dict:
 
 
 def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, days: int | None,
-          now: float | None = None, year: str | None = None, names: dict[str, str] | None = None) -> dict:
+          now: float | None = None, year: str | None = None, names: dict[str, str] | None = None,
+          flows: dict | None = None) -> dict:
     now = now if now is not None else time.time()
     since = now - days * 86400 if days else 0
     chosen = sorted([l for l in lessons if (l.class_name or NO_CLASS) == class_name and l.started >= since
@@ -207,8 +231,23 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
         mastery.append({"id": cid, "title": card["title"], "class": _avg([score(s) for s in rel]),
                         "sessions": len(rel), "groups": by_group})
 
+    # ---------- abilities of the inquiry lessons (docs/23, stage 10) ----------
+    # A row per student when the class list is known, as in the heatmap; an average per ability.
+    abil: dict[str, list[dict]] = {}
+    abil_groups: list[dict] = []
+    for l in chosen:
+        for f in ((flows or {}).get(i) for i in l.session_ids):
+            if not f or not ability_report.counts(f, l.closed):
+                continue
+            sc = ability_report.scores(f, l.closed)
+            abil_groups.append(sc)
+            known = [names[m] for m in f.members if names and m in names]
+            for key in known or [f"{f.label.strip() or 'קבוצה'} (בלי שמות)" if names else (f.label.strip() or "קבוצה")]:
+                abil.setdefault(key, []).append(sc)
+
     return {
         "class_name": class_name, "days": days, "threshold_s": STUCK_SECONDS,
+        "abilities": ability_report.table(abil, abil_groups),
         "lessons": [{"id": l.id, "date": l.date or time.strftime("%Y-%m-%d", time.localtime(l.started)),
                      "exercise": _title(l.exercise_id), "number": exercise_number(l.exercise_id),
                      "groups": len(l.session_ids), **brains.level_tag(l.level)} for l in chosen],

@@ -95,7 +95,8 @@ export function Students() {
                 <div className="cv-scroll">
                   <table className="st-table">
                     <thead>
-                      <tr><th>תלמיד</th><th>שיעורים</th>{ov.aspects.map((a) => <th key={a} className="st-asp">{a}</th>)}<th>מגמה</th><th>תפיסות שגויות</th><th>אחרון</th></tr>
+                      <tr><th>תלמיד</th><th>שיעורים</th>{ov.aspects.map((a) => <th key={a} className="st-asp">{a}</th>)}
+                        {(ov.abilities?.length ?? 0) > 0 && <th className="st-asp" title="ממוצע היכולות בניסויי החקר, 0 עד 2">יכולות חקר</th>}<th>מגמה</th><th>תפיסות שגויות</th><th>אחרון</th></tr>
                     </thead>
                     <tbody>
                       {[...active, ...inactive].map((s) => (
@@ -104,6 +105,12 @@ export function Students() {
                           <th>{s.name}{!s.active && <span className="muted sm"> (לא פעיל)</span>}</th>
                           <td className="cv-plain">{s.lessons}</td>
                           {s.aspects.map((v, i) => { const [bg, fg] = heat(v); return <td key={i} className="st-cell" style={{ background: bg, color: fg }}>{v === null ? "—" : v.toFixed(1)}</td>; })}
+                          {(ov.abilities?.length ?? 0) > 0 && (() => {
+                            const xs = Object.values(s.abilities ?? {}).filter((x): x is number => x !== null);
+                            const v = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; const [bg, fg] = heat(v);
+                            return <td className="st-cell" style={{ background: bg, color: fg }}
+                              title={Object.entries(s.abilities ?? {}).map(([k, x]) => `${ov.abilities!.find((a) => a.id === k)?.title ?? k}: ${x ?? "—"}`).join(" · ")}>{v === null ? "—" : v.toFixed(1)}</td>;
+                          })()}
                           <td><Trend values={s.trend} /></td>
                           <td className="st-mis">{s.misconceptions.map((m) => <span key={m.id} className="st-mchip" title={m.label}>{m.label}</span>)}</td>
                           <td className="muted sm" dir="ltr">{s.last ? ddmm(s.last) : "—"}</td>
@@ -157,6 +164,7 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
 
         <StudentAssist key={id} load={() => teacherApi.studentAssist(id, className)} />
 
+        {(d.sessions.length > 0 || !d.inquiry?.length) && <>
         <div className="t-h sm2">ממוצע מחוון</div>
         <div className="st-avg">
           {d.aspects.map((a, i) => { const v = d.averages[i]; const [bg, fg] = heat(v); return (
@@ -175,8 +183,47 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
           ))}
         </div>
 
-        <div className="t-h sm2">שיעורים ({d.sessions.length})</div>
-        {!d.sessions.length && <p className="muted sm">עדיין לא השתתף בשיעור.</p>}
+        </>}
+
+        {(d.ability_mastery?.length ?? 0) > 0 && <>
+          <div className="t-h sm2">יכולות חקר</div>
+          <div className="st-mastery">
+            {d.ability_mastery!.map((m) => (
+              <div key={m.id} className={m.value === null ? "nodata" : ""}>
+                <span className="sm">{m.title}</span>
+                {m.value === null ? <span className="muted sm">אין נתונים</span> : (
+                  <><div className="cv-mtrack"><div style={{ width: `${m.value * 100}%` }} /></div><b className="sm">{Math.round(m.value * 100)}%</b></>
+                )}
+              </div>
+            ))}
+          </div>
+        </>}
+
+        {(d.inquiry?.length ?? 0) > 0 && <>
+          <div className="t-h sm2">ניסויי חקר ({d.inquiry!.length})</div>
+          <ol className="st-timeline">
+            {[...d.inquiry!].reverse().map((s) => (
+              <li key={s.session}>
+                <div className="t-card-top">
+                  <b dir="ltr">{ddmm(s.date)}</b>
+                  <span className="sm">{s.title}</span>
+                  <span className="cv-lv sm">{s.level ? s.level_label : "רמה: לא נקבעה"}</span>
+                  <a className="sm" href={`/teacher/${s.lesson}`}>לשיעור</a>
+                </div>
+                <div className="muted sm">{s.group}{s.partners.length ? ` · עם ${s.partners.join(", ")}` : ""} · {s.finished ? "סיים/ה" : "לא סיים/ה"}</div>
+                {s.abilities.length > 0 ? (
+                  <div className="st-scores">
+                    {s.abilities.map((a) => { const [bg, fg] = heat(a.value); return <span key={a.id} title={a.title} style={{ background: bg, color: fg }}>{a.value ?? "—"}</span>; })}
+                    <b className="sm">{s.total ?? "—"}/{s.out_of}{s.confirmed ? " · אושר" : " · מוצע"}</b>
+                  </div>
+                ) : <div className="muted sm">עוד לא הוערך</div>}
+              </li>
+            ))}
+          </ol>
+        </>}
+
+        {(d.sessions.length > 0 || !d.inquiry?.length) && <div className="t-h sm2">שיעורים ({d.sessions.length})</div>}
+        {!d.sessions.length && !d.inquiry?.length && <p className="muted sm">עדיין לא השתתף בשיעור.</p>}
         <ol className="st-timeline">
           {[...d.sessions].reverse().map((s) => (
             <li key={s.session}>

@@ -129,6 +129,33 @@ export function ClassView() {
                 </div>
               </section>
 
+              {(d.abilities?.items.length ?? 0) > 0 && (
+                <section className="panel t-section cv-abil">
+                  <div className="t-h">יכולות חקר</div>
+                  <p className="muted sm">בניסויי החקר הציון הוא לפי ארבע יכולות של סוג הניסוי, 0 עד 2 בכל יכולת. ממוצע בכל השיעורים שנבחרו. קבוצה שעוד עובדת נספרת רק כשהשיעור מסתיים.</p>
+                  <div className="cv-scroll">
+                    <table className="cv-heat">
+                      <thead><tr><th>תלמיד/ה</th>{d.abilities!.items.map((a) => <th key={a.id} title={a.levels.join(" · ")}>{a.title}</th>)}</tr></thead>
+                      <tbody>
+                        <tr className="cv-abil-class"><th>הכיתה</th>{d.abilities!.items.map((a) => {
+                          const [bg, fg] = heat(a.class);
+                          return <td key={a.id} style={{ background: bg, color: fg }} title={`${a.groups} קבוצות`}>{a.class === null ? "—" : a.class.toFixed(1)}</td>;
+                        })}</tr>
+                        {d.abilities!.rows.map((r) => (
+                          <tr key={r.label}>
+                            <th>{r.label}</th>
+                            {d.abilities!.items.map((a) => {
+                              const v = r.values[a.id] ?? null; const [bg, fg] = heat(v);
+                              return <td key={a.id} style={{ background: bg, color: fg }} title={`${r.label} · ${a.title}`}>{v === null ? "—" : v.toFixed(1)}</td>;
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
               <section className="panel t-section">
                 <div className="t-h">תפיסות שגויות נפוצות</div>
                 {!d.misconceptions.length && <p className="muted">לא זוהו תפיסות שגויות בתקופה הזו.</p>}
@@ -223,14 +250,15 @@ function TrendReport() {
       <summary><b>דוח מגמה לרכז/ת</b> <span className="muted sm">· כל המורים והכיתות בבית הספר ({teachers} {teachers === 1 ? "מורה" : "מורים"}) · רק קבוצות שסיימו</span></summary>
       <div className="note sm">בדוח הזה אין שמות של תלמידים או של קבוצות. ההיבטים מוצגים כממוצע מתוך 2.</div>
       <table className="t-rubric"><thead><tr><th>מורה</th><th>כיתה</th><th>שנה</th><th>רמה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th>
-        {ASPECTS.map((a) => <th key={a}>{a}</th>)}</tr></thead>
+        {ASPECTS.map((a) => <th key={a}>{a}</th>)}<th>יכולות חקר</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={(r.teacher ?? "") + r.class_name + r.year + (r.level ?? "")}>
               <td>{r.teacher ?? "—"}</td><td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.level_label ?? "לא נקבעה"}</td><td>{r.lessons.length}</td>
               <td>{r.lessons[0].average}/8</td><td>{r.lessons[r.lessons.length - 1].average}/8</td>
               <td>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${r.change}`}</td>
-              {(r.aspects ?? []).map((x, i) => <td key={i}>{x}</td>)}
+              {r.aspects ? r.aspects.map((x, i) => <td key={i}>{x}</td>) : ASPECTS.map((a) => <td key={a}>—</td>)}
+              <td className="sm">{r.abilities?.length ? r.abilities.map((a) => `${a.title} ${a.average ?? "—"}`).join(" · ") : "—"}</td>
             </tr>
           ))}
         </tbody></table>

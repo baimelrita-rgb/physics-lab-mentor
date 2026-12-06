@@ -59,3 +59,11 @@ reflect_by:
   hint_before_trying: "איזה ערוץ הייתם פותחים ראשון בפעם הבאה, ולמה?"
   wrong_prediction: "מה הנחתם בתחזית שהתברר כלא נכון?"
   default: "מה עוד הייתם רוצים למדוד כדי להיות בטוחים במסקנה?"
+
+# docs/23, stage 10: the personal summary of an inquiry exercise, from the group's abilities
+# (content/brains/abilities.yaml: well, next, ask). These are the frame and the fallbacks.
+abilities_summary:
+  new: "בפעם הראשונה: {text}"
+  did_well: "עבדתם צעד אחרי צעד עד הסוף."
+  improve: "בפעם הבאה, נסו להסביר לחבר בקבוצה למה בחרתם כל בדיקה."
+  reflect: "מה עוד הייתם רוצים למדוד כדי להיות בטוחים במסקנה?"

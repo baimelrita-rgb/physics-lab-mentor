@@ -18,7 +18,7 @@ import uuid
 from typing import Callable
 
 from ..ai_provider import ANSWER_REQUEST
-from .. import brains, measure, tests_plan, wellbeing
+from .. import ability_report, brains, measure, tests_plan, wellbeing
 from ..expr import evaluate  # noqa: F401  (templates use plain slots; expressions stay in the model)
 from ..hypotheses import normalize
 from ..reasoncheck import _match, _tokens, to_number
@@ -1023,6 +1023,7 @@ class FlowSession:
                         "state": "done" if (self.rec["ended"] or phases.index(p) < phases.index(self.phase)) else "current" if p == self.phase else "todo"}
                        for p in phases],
             "phase": self.phase, "steps": self.step_types(), "ended": self.rec["ended"],
+            "summary": ability_report.personal(self),         # docs/23, stage 10: the personal summary at the end
             "capture": self.step_config("capture") if "capture" in self.step_types() else None,
             "needs": self.needs(),
             "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},

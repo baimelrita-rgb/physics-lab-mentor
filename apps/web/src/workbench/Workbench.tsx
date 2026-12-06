@@ -196,11 +196,13 @@ export function Workbench({ id }: { id: string }) {
           <div className="wb-panel-main">
             <StepPanel v={v} act={act} busy={busy} sel={sel} moment={moment} />
           </div>
-          <div className="wb-needs" aria-label="כדי להמשיך">
-            <div className="muted sm">כדי להמשיך</div>
-            {v.needs.map((n, i) => <div key={i} className={`wb-need ${n.ok ? "ok" : ""}`}>{n.ok ? "✓" : "○"} {n.text}</div>)}
-            {!v.ended && <EndOpen act={act} />}
-          </div>
+          {!v.ended && (
+            <div className="wb-needs" aria-label="כדי להמשיך">
+              <div className="muted sm">כדי להמשיך</div>
+              {v.needs.map((n, i) => <div key={i} className={`wb-need ${n.ok ? "ok" : ""}`}>{n.ok ? "✓" : "○"} {n.text}</div>)}
+              <EndOpen act={act} />
+            </div>
+          )}
         </div>
       </footer>
     </div>
@@ -863,6 +865,15 @@ function Ended({ v }: { v: FlowView }) {
       {v.records.verdict && <p className="sm"><b>התוצאה:</b> {v.records.verdict.text}</p>}
       {v.records.conclusion && <p className="sm"><b>המסקנה:</b> {v.records.conclusion.text}</p>}
       {v.records.transfer && <p className="sm"><b>שאלת ההעברה:</b> {v.records.transfer.text}</p>}
+      {v.summary && (
+        <div className="s2-panel s2-reflect wb-summary" aria-label="הסיכום האישי שלכם">
+          <div className="muted">הסיכום האישי שלכם</div>
+          {v.summary.new.length > 0 && <div className="wb-new">{v.summary.new.map((t) => <span key={t} className="wb-new-chip">✦ חדש: {t}</span>)}</div>}
+          <p><b>מה עשיתם טוב:</b> {v.summary.did_well}</p>
+          <p><b>לפעם הבאה:</b> {v.summary.improve}</p>
+          <p><b>שאלה למחשבה:</b> {v.summary.reflect_question}</p>
+        </div>
+      )}
     </section>
   );
 }
