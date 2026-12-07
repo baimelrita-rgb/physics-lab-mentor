@@ -994,18 +994,25 @@ def demo_class(user: str = Depends(require_teacher)):
         if l.class_name == demo.CLASS and l.owner == user:
             for sid in l.session_ids:
                 SESSIONS.pop(sid, None)
+                FLOWS.pop(sid, None)
             LESSONS.pop(lid, None)
             STORE.delete_lesson(lid, l.session_ids)
     rec = resolve(RECORDINGS, content.exercises()["exercises"]["EX-01"]["recording"])
-    built = demo.build(_roster_owner(user), rec, ROSTER)
+    built = demo.build(_roster_owner(user), rec, ROSTER, recordings=RECORDINGS)
+    from .flow import FlowSession
     for lesson, sessions in built:
         lesson.owner = user
         for s in sessions:
-            SESSIONS[s.id] = s
+            if isinstance(s, FlowSession):              # docs/23, stage 10: the demo's inquiry lessons
+                s.tutor, s.token, s.tenant_id = TUTOR, new_token(), lesson.tenant_id
+                FLOWS[s.id] = s
+            else:
+                SESSIONS[s.id] = s
             STORE.save_session(s)
         LESSONS[lesson.id] = lesson
         STORE.save_lesson(lesson)
-    return {"class_name": demo.CLASS, "students": len(demo.NAMES), "lessons": len(built)}
+    return {"class_name": demo.CLASS, "students": len(demo.NAMES), "lessons": len(built),
+            "inquiry_lessons": len(demo.INQ_PLANS)}
 
 
 @app.get("/api/teacher/classes")

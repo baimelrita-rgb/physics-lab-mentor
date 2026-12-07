@@ -1,4 +1,4 @@
-"""Create a demo class with four past lessons, so the "class" tab has something to show.
+"""Create a demo class with past lessons (recording lessons, then inquiry lessons on the skeleton), so the "class" tab has something to show.
 
 Teachers can also do this from the class screen ("כיתה לדוגמה"), with no restart. From a terminal
 (the server must be restarted afterwards to load them):
@@ -42,11 +42,12 @@ def main():
         return
     recs = load_all(content.DATA)
     rec = resolve(recs, content.exercises()["exercises"]["EX-01"]["recording"])
-    for lesson, sessions in demo.build(a.owner, rec, roster):
+    built = demo.build(a.owner, rec, roster, recordings=recs)
+    for lesson, sessions in built:
         for s in sessions:
             store.save_session(s)
         store.save_lesson(lesson)
-    print(f"נוצרה כיתה לדוגמה: {CLASS}, {len(demo.NAMES)} תלמידים, {len(demo.PLANS)} שיעורים, {len(demo.GROUPS)} קבוצות. הפעילו מחדש את השרת.")
+    print(f"נוצרה כיתה לדוגמה: {CLASS}, {len(demo.NAMES)} תלמידים, {len(built)} שיעורים (מהם {len(demo.INQ_PLANS)} ניסויי חקר), {len(demo.GROUPS)} קבוצות. הפעילו מחדש את השרת.")
 
 
 if __name__ == "__main__":

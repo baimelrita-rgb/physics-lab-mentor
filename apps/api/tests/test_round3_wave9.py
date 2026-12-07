@@ -70,13 +70,24 @@ def test_demo_class_from_a_button_replaces_the_earlier_one():
     from lab import demo
     for _ in range(2):
         r = t.post("/api/teacher/demo-class").json()
-    assert r["lessons"] == len(demo.PLANS)
-    assert sum(1 for l in appmod.LESSONS.values() if l.class_name == demo.CLASS) == len(demo.PLANS)
+    n = len(demo.PLANS) + len(demo.INQ_PLANS)
+    assert r["lessons"] == n and r["inquiry_lessons"] == len(demo.INQ_PLANS)
+    assert sum(1 for l in appmod.LESSONS.values() if l.class_name == demo.CLASS) == n
     assert any(c["name"] == demo.CLASS for c in t.get("/api/teacher/classes").json())
+    # docs/23, stage 10: the inquiry lessons fill the abilities, the phases and the misconceptions of the report
+    flows = [f for f in appmod.FLOWS.values() if f.lesson_id in appmod.LESSONS and appmod.LESSONS[f.lesson_id].class_name == demo.CLASS]
+    assert len(flows) == len(demo.INQ_PLANS) * len(demo.GROUPS)
+    assert {f.rec["ended"] for f in flows} == {"done", "open"}
+    rep = t.get("/api/teacher/class", params={"name": demo.CLASS}).json()
+    assert any(s["state"].startswith("flow:") and s["stuck"] for s in rep["stages"])
+    assert any(m["id"] == "M-05" for m in rep["misconceptions"])
+    assert rep["level"] == demo.LEVEL
+    assert rep["abilities"]["items"] and all(i["class"] is not None for i in rep["abilities"]["items"])
     for lid, l in list(appmod.LESSONS.items()):        # leave no demo class for later test files
         if l.class_name == demo.CLASS:
             for sid in l.session_ids:
                 appmod.SESSIONS.pop(sid, None)
+                appmod.FLOWS.pop(sid, None)
             appmod.LESSONS.pop(lid)
             appmod.STORE.delete_lesson(lid, l.session_ids)
     appmod.ROSTER.remove_class(appmod._roster_owner(appmod.DEMO_USER), demo.CLASS)
