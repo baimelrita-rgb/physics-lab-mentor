@@ -166,6 +166,7 @@ export function LessonPrep() {
               <label className="pv-keytoggle"><input type="checkbox" checked={showKey} onChange={(e) => setShowKey(e.target.checked)} /> הצגת המפתח (למורה בלבד)</label>
             </div>
             <InquiryPreviewView p={inq} showKey={showKey} />
+            <a className="secondary auto link-btn" href={`/api/teacher/prep/${inq.id}/sheet${s.level ? `?level=${s.level}` : ""}`} target="_blank" rel="noopener">דף הכנה למורה (להדפסה)</a>
           </section>
         )}
         {step === 3 && inq && (

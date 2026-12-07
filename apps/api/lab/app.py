@@ -1217,6 +1217,9 @@ def prep_sheet(exercise_id: str, level: str = "", user: str = Depends(require_te
     from . import prepsheet
     ex = content.exercises()["exercises"].get(exercise_id)
     if not ex:
+        from .flow import is_inquiry
+        if is_inquiry(exercise_id):                            # docs/23, stage 10: inquiry exercises print too
+            return Response(prepsheet.inquiry_html(_inquiry_preview(exercise_id), level), media_type="text/html; charset=utf-8")
         raise HTTPException(404, "exercise not found")
     return Response(prepsheet.html(exercise_id, resolve(RECORDINGS, ex["recording"]), level), media_type="text/html; charset=utf-8")
 

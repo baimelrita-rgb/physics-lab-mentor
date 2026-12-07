@@ -67,3 +67,7 @@ abilities_summary:
   did_well: "עבדתם צעד אחרי צעד עד הסוף."
   improve: "בפעם הבאה, נסו להסביר לחבר בקבוצה למה בחרתם כל בדיקה."
   reflect: "מה עוד הייתם רוצים למדוד כדי להיות בטוחים במסקנה?"
+
+# docs/23, stage 10: the teacher's printable prep sheet of an inquiry exercise with no recording exercise behind it
+prep_sheet:
+  intro: "הציגו את העמדה ואת המשימה. הזכירו שהמנטור שואל ולא עונה, ושכל טענה צריכה מדידה."
