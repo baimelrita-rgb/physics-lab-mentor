@@ -221,6 +221,28 @@ def build(lessons: list[Lesson], sessions: dict[str, Session], class_name: str, 
                        "median_s": round(st.median(xs)) if xs else None, "max_s": round(max(xs)) if xs else None,
                        "stuck": sum(x > STUCK_SECONDS for x in xs), "hints": hint_states.get(state, 0)})
 
+    # inquiry groups (docs/23, stage 10): their phases, by the order of the skeleton; the same threshold as
+    # the live "stuck" alert. A phase title shared with a recording stage is marked, so the rows stay apart.
+    from .flow.session import PHASES
+    from .flow.teacher import STUCK_S, phase_durations
+    fl = [(l, f) for l in chosen for f in ((flows or {}).get(i) for i in l.session_ids) if f]
+    fdurs, ftitles, fhints = [], {}, {}
+    for l, f in fl:
+        last = max((e["at"] for e in f.rec["log"]), default=now)
+        fdurs.append(phase_durations(f, last if l.closed else now))
+        for k in fdurs[-1]:
+            ftitles.setdefault(k, f.phase_cfg(k).get("title", k))
+        for e in f.rec["log"]:
+            if e["type"] == "hint":
+                fhints[e.get("phase")] = fhints.get(e.get("phase"), 0) + 1
+    old_labels = {x["label"] for x in stages if x["sessions"]}
+    for k in sorted(ftitles, key=lambda k: PHASES.index(k) if k in PHASES else len(PHASES)):
+        xs = [d[k] for d in fdurs if k in d]
+        label = ftitles[k] + (" (חקר)" if ftitles[k] in old_labels else "")
+        stages.append({"state": "flow:" + k, "label": label, "sessions": len(xs),
+                       "median_s": round(st.median(xs)) if xs else None, "max_s": round(max(xs)) if xs else None,
+                       "stuck": sum(x > STUCK_S for x in xs), "hints": fhints.get(k, 0)})
+
     # ---------- mastery per knowledge card ----------
     cards = exs["knowledge_cards"]
     mastery = []

@@ -10,10 +10,12 @@ Nothing here names a station, a channel or an exercise: phases, roles and gates 
 """
 from __future__ import annotations
 
+import os
+
 from .. import abilities, brains, measure, tests_plan
 from .session import FlowError, FlowSession
 
-STUCK_S = 300          # a group in one phase longer than this is flagged (the same five minutes as before)
+STUCK_S = float(os.environ.get("STUCK_SECONDS", "300"))   # a group in one phase longer than this is flagged (the same setting as before)
 
 STREAM = {"student": "התלמידים", "mentor": "המנטור", "teacher": "המורה", "run": "העמדה"}
 
@@ -28,6 +30,25 @@ WELLBEING = {
 
 def _phase_title(f: FlowSession, key: str) -> str:
     return f.phase_cfg(key).get("title", key)
+
+
+def phase_durations(f: FlowSession, now: float) -> dict[str, float]:
+    """Seconds the group spent in each phase, from its own log (a loop back adds to the phase again). The clock
+    stops when the group ended; `now` is for a group still working (the class report passes the last action
+    of a closed lesson)."""
+    out: dict[str, float] = {}
+    entered, phase = None, None
+    for e in f.rec["log"]:
+        if e["type"] == "phase.entered":
+            if entered is not None:
+                out[phase] = out.get(phase, 0) + e["at"] - entered
+            entered, phase = e["at"], e.get("to")
+        elif e["type"] in ("flow.done", "flow.ended_open") and entered is not None:
+            out[phase] = out.get(phase, 0) + e["at"] - entered
+            entered = None
+    if entered is not None:
+        out[phase] = out.get(phase, 0) + max(0.0, now - entered)
+    return out
 
 
 def phase_titles(exercise_id: str) -> list[str]:
