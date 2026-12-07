@@ -13,6 +13,7 @@
  *   4 חקירה          EVIDENCE, REASON
  *   5 סיכום          RECHECK, EXIT, CLOSED
  */
+import { ReadAloud } from "./ReadAloud";
 import { withTerms } from "./terms";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, type Reading, type View, type WhyInfo } from "./api";
@@ -102,22 +103,6 @@ function ScreenFrame({ kicker, title, lead, children, items, go, goLabel, error,
 
 /** Reads a text aloud with the browser's Hebrew voice (simple display). Nothing is sent anywhere. */
 /** Round 3 (docs/18): read-aloud on every screen, with a playing state and a stop button. */
-export function ReadAloud({ text }: { text: string }) {
-  const [on, setOn] = useState(false);
-  useEffect(() => () => { if (on) window.speechSynthesis?.cancel(); }, [on]);
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return null;
-  const stop = () => { window.speechSynthesis.cancel(); setOn(false); };
-  const play = () => {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text); u.lang = "he-IL"; u.rate = 0.9;
-    u.onend = () => setOn(false); u.onerror = () => setOn(false);
-    window.speechSynthesis.speak(u); setOn(true);
-  };
-  return on
-    ? <button type="button" className="s2-ghost sm s2-reading-aloud" aria-live="polite" onClick={stop}><span aria-hidden="true">⏹</span> מקריא… עצירה</button>
-    : <button type="button" className="s2-ghost sm" onClick={play}><span aria-hidden="true">🔊</span> הקראה</button>;
-}
-
 function chanIndex(v: View) {
   const out: Record<string, { name: string; unit: string; info: string; part: string; open: boolean }> = {};
   for (const g of v.groups) for (const c of g.channels) out[c.key] = { ...c, part: g.title };

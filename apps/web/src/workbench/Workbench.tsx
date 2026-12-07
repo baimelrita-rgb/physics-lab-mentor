@@ -5,7 +5,7 @@
 import { withTerms, type GlossaryTerm } from "../terms";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomeLink } from "../HomeLink";
-import { ReadAloud } from "../Station";
+import { ReadAloud } from "../ReadAloud";
 import { flowApi, FlowRefused, type FlowView, type Hypothesis, type SeriesPoint, type SignalInfo, type TestAction } from "./flowApi";
 import { SeriesGraph } from "./SeriesGraph";
 import { fmtVal, SyncGraphs } from "./SyncGraphs";
