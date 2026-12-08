@@ -21,7 +21,7 @@ def test_the_sheet_of_a_replacement_carries_the_old_facts():
     old = content.exercises()["exercises"]["EX-01"]["meta"]
     assert f"כ־{old['minutes']} דקות" in h and brains.level_tag("G10")["level_label"] in h
     assert content.answer_key()["EX-01"]["prep"]["intro"] in h
-    assert "ממתין לאישור" in h                                       # still a draft
+    assert "ממתין לאישור" not in h and "ממתין לאישור" in _sheet("EXP-1")   # approved; a draft says so
     kn = brains.knowledge()
     assert kn["misconceptions"]["M-05"]["short"] in h                # H-CMD is confused with H-LOAD
     assert loader.exercise("EXP-R01")["key"]["conclusion"] in h

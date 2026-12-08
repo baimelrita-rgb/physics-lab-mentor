@@ -5,7 +5,7 @@ id: EXP-R05
 archetype: A-COMPARE-RUNS
 station: ST-MOT-VFD
 replaces: EX-05          # docs/23, stage 10: new lessons on EX-05 open this one
-status: draft
+status: approved
 source:
   kind: recording
   run: N01_25HZ

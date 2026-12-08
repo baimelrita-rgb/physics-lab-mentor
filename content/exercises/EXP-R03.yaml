@@ -6,7 +6,7 @@ id: EXP-R03
 archetype: A-MEAS-FAULT
 station: ST-MOT-VFD
 replaces: EX-03          # docs/23, stage 10: new lessons on EX-03 open this one
-status: draft
+status: approved
 source: {kind: recording, run: E02}
 concepts: [C-MEAS-QUALITY, C-FREQ-SPEED]
 title: תרגיל 3 · מהירות שלא זזה

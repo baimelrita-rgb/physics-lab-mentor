@@ -6,7 +6,7 @@ id: EXP-R02
 archetype: A-MEAS-FAULT
 station: ST-MOT-VFD
 replaces: EX-02          # docs/23, stage 10: new lessons on EX-02 open this one
-status: draft
+status: approved
 source: {kind: recording, run: E01}
 concepts: [C-MEAS-QUALITY]
 title: תרגיל 2 · ערוץ זרם ריק
