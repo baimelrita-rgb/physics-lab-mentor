@@ -400,6 +400,9 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
                 {["distress", "offensive", "struggling", "offtopic", "hand"].includes(a.kind) && a.session && (
                   <button className="sm" onClick={async () => { await teacherApi.action(a.session!, a.kind === "offtopic" ? "offtopic_done" : a.kind === "hand" ? "hand_done" : "concern_done"); refresh(); }}>טיפלתי</button>
                 )}
+                {a.kind === "moved" && a.session && (
+                  <button className="sm" onClick={async () => { await teacherApi.flowAct(a.session!, "moved_done"); refresh(); }}>בדקתי</button>
+                )}
                 {a.kind === "trigger" && a.session && a.event && (
                   <button className="sm" onClick={async () => { await teacherApi.flowTrigger(a.session!, a.event!); refresh(); }}>הפעלת האירוע</button>
                 )}
@@ -442,6 +445,7 @@ export function TeacherLive({ lessonId }: { lessonId: string }) {
         </div>
       </div>
       {open && live.cards.some((c) => c.id === open) && <FlowDrawer fid={open} onClose={() => setOpen(null)} refresh={refresh} sub={sub}
+        className={L.class_name} groups={live.cards.filter((c) => c.id !== open).map((c) => ({ id: c.id, label: c.label }))}
         onSnapshot={L.closed ? undefined : async (text) => setLive(await teacherApi.addSnapshot(lessonId, open, text))} />}
     </div>
   );

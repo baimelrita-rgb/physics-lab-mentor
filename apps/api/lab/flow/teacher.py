@@ -188,6 +188,12 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         return f"פנייה שהמורה צריך/ה לראות: {g('text')}"
     if t == "flow.done":
         return "התרגיל הושלם"
+    if t == "safety.ack":
+        return "אישרו את תדריך הבטיחות"
+    if t == "student.resumed":
+        return "המשיכו בטאבלט אחר"
+    if t in ("teacher.renamed", "teacher.merged", "teacher.members"):
+        return g("text")
     if t == "flow.ended_open":
         return f"סיום עם מידע חסר: {g('missing')}"
     if t.startswith("teacher."):
@@ -199,7 +205,8 @@ TEACHER_WORDS = {"teacher.paused": "המורה עצר/ה להסבר", "teacher.r
                  "teacher.hand_done": "המורה טיפל/ה בבקשה", "teacher.problem_done": "המורה טיפל/ה בבעיה",
                  "teacher.trigger": "המורה הפעיל/ה אירוע", "teacher.approved": "המורה אישר/ה",
                  "teacher.ended_open": "המורה סיים/ה עם מידע חסר", "teacher.scenario": "המורה פתח/ה תרחיש בדיקה נוסף", "teacher.level": "המורה שינה/תה את רמת הכיתה", "teacher.scaffolds": "המורה שינה/תה עזרים",
-                 "teacher.abilities": "המורה אישר/ה את היכולות", "teacher.locked": "הציון ננעל"}
+                 "teacher.abilities": "המורה אישר/ה את היכולות", "teacher.locked": "הציון ננעל",
+                 "teacher.moved_done": "המורה בדק/ה את המעבר לטאבלט אחר"}
 
 
 def _stream(e: dict) -> str:
@@ -290,12 +297,16 @@ def card(f: FlowSession, index: int) -> dict:
         alerts.append({"kind": "struggling", "title": "שאלת ההעברה בלי נימוק",
                        "text": f"{f.label}: {f.rec['transfer_tries']} ניסיונות. התשובה האחרונה: {tr.get('text', '')}",
                        "suggest": "גשו לקבוצה ושאלו איך הם היו בודקים: מה משנים ומה משאירים קבוע."})
+    moved = f.rec.get("moved")
+    if moved and not f.rec["ended"]:
+        alerts.append({"kind": "moved", "title": "עברו לטאבלט אחר", "text": f"{f.label}: הקבוצה המשיכה בטאבלט אחר, והטאבלט הקודם נותק",
+                       "suggest": "ודאו שזו אותה קבוצה. אם מישהו נכנס בשם של קבוצה אחרת, שנו את שם הקבוצה או אחדו."})
     if not f.rec["ended"] and not f.rec.get("paused") and in_phase > STUCK_S:
         alerts.append({"kind": "stuck", "title": "תקועים בשלב", "text": f"{f.label}: {in_phase // 60} דקות ב{_phase_title(f, f.phase)}",
                        "suggest": "שלחו רמז או גשו לקבוצה."})
     kinds = {a["kind"] for a in alerts}
     urgency = -2 if kinds & {"hazard", "distress"} else 0 if kinds & {"hand", "approve", "offensive", "struggling"} \
-        else 1 if kinds & {"stuck", "problem"} else 2
+        else 1 if kinds & {"stuck", "problem", "moved"} else 2
     last_hyp = f.rec["hypotheses"][-1] if f.rec["hypotheses"] else None
     lead = last_hyp["items"][last_hyp["leading"]]["text"] if last_hyp and last_hyp.get("leading") is not None else None
     hints = list(f.hints)
@@ -313,7 +324,8 @@ def card(f: FlowSession, index: int) -> dict:
             "hints_used": n, "quota": f.hint_quota, "hints_total": len(hints), "can_hint": not f.rec["ended"] and n < len(hints),
             "next_hint": f._fill(hints[n]) if n < len(hints) else None, "gates": gates,
             "mentor": (f.rec.get("mentor") or {}).get("text"), "alerts": alerts, "urgency": urgency,
-            "flag": alerts[0]["title"] if alerts else None, "simple": f.simple,
+            "flag": alerts[0]["title"] if alerts else None, "simple": f.simple, "note": f.rec.get("teacher_note", ""),
+            "briefing": "pending" if f.briefing_pending() else "done" if f.rec.get("safety_ack") else None,
             "abilities_total": r["total"], "abilities_out_of": r["out_of"], "confirmed": r["confirmed"], "locked": r["locked"],
             "scaffolds": f.scaffolds(),
             "misconceptions": [{"id": m, "label": brains.knowledge()["misconceptions"][m]["short"]} for m in misconceptions(f)]}
@@ -370,6 +382,15 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         body = f._fill(hints[n])
         f._log("hint", by="teacher", origin="teacher", level=n + 1, text=body)
         _teacher_says(f, body, "רמז מהמורה")
+    elif name == "moved_done":
+        f.rec["moved"] = None
+        log("teacher.moved_done")
+    elif name == "note":                      # a note about the group, without touching the grade
+        f.rec["teacher_note"] = text
+        log("teacher.note", text=f"פתק מורה: {text}" if text else "הפתק נמחק")
+    elif name == "simple":                    # the simple display for this group (large text, short wording)
+        f.simple = bool(data.get("on", not f.simple))
+        log("teacher.simple", text="תצוגה פשוטה הופעלה" if f.simple else "תצוגה פשוטה בוטלה")
     elif name == "hand_done":
         f.rec["hand"] = None
         log("teacher.hand_done")

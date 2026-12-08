@@ -200,7 +200,7 @@ class FlowSession:
         danger = (self.rec.get("problem") or {}).get("kind") == "danger"
         hold = self.phase_cfg(self.phase).get("clock", "run") == "hold" and \
             not (self.phase == "test" and self.rec.get("extra"))    # after the teacher's new scenario the group watches it
-        if self.rec.get("ended") or self.rec.get("paused") or danger or hold:
+        if self.rec.get("ended") or self.rec.get("paused") or danger or hold or self.briefing_pending():
             self.engine.hold()
         else:
             self.engine.resume()
@@ -235,9 +235,11 @@ class FlowSession:
               "conclude": self.do_conclude, "transfer": self.do_transfer, "loop": self.do_loop,
               "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem,
               "hint": self.do_hint, "ask": self.do_ask, "recheck": self.do_recheck,
-              "extension": self.do_extension}.get(name)
+              "extension": self.do_extension, "safety_ack": self.do_safety_ack}.get(name)
         if fn is None:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
+        if self.briefing_pending() and name not in ("safety_ack", "hand", "problem"):
+            raise FlowError(["קראו את תדריך הבטיחות ואשרו אותו לפני שמתחילים"])
         self._action_said = None
         fn(data or {})
         self._advance()
@@ -1061,6 +1063,8 @@ class FlowSession:
             "capture": self.step_config("capture") if "capture" in self.step_types() else None,
             "needs": self.needs(),
             "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},
+            "briefing": self.briefing() if self.briefing_pending() else None, "simple": bool(self.simple),
+            "merged_into": (self.rec.get("merged_into") or {}).get("label"),
             "modules": {k: self.module(k) for k in ("read_aloud", "large_text", "ai_why", "free_question", "hand", "glossary")},
             # docs/20: the terms taught at the lesson's level, in its words (the tablet marks them)
             "glossary": [{"term": g["term"], "def": g["def"]} for g in brains.glossary_for(self.level) if g["taught"]]
@@ -1097,6 +1101,23 @@ class FlowSession:
                         "loops": (self.archetype.get("loops") or {}).get("not_yet", []) if self.phase == "verify" else [],
                         "transfer_question": (self.archetype.get("transfer") or {}).get("question", "")},
         }
+
+    # ---------------------------------------------------------------- safety briefing before the exercise
+    def briefing(self) -> list[dict]:
+        """The station's briefing (brain 2, safety.briefing), when the lesson turned it on."""
+        if not self.module("safety_briefing"):
+            return []
+        return list(((self.station.get("safety") or {}).get("briefing")) or [])
+
+    def briefing_pending(self) -> bool:
+        return bool(self.briefing()) and not self.rec.get("safety_ack") and not self.rec.get("ended")
+
+    def do_safety_ack(self, d: dict):
+        if not self.briefing():
+            raise FlowError(["בשיעור הזה אין תדריך בטיחות"])
+        self.rec["safety_ack"] = self.clock()
+        self._log("safety.ack", text="הקבוצה אישרה את תדריך הבטיחות")
+        self.sync_clock()
 
     def teacher_view(self) -> dict:
         from . import teacher

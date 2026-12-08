@@ -181,7 +181,7 @@ class NewLesson(BaseModel):
     deduction: str = "none"
     planned: bool = False
     setup_ack: bool = True
-    safety_briefing: bool = True
+    safety_briefing: bool | None = None  # None: by the exercise's source (content/modules.yaml)
     simple_view: bool = False            # simple display for every group (plan U3)
     level: str = ""                      # docs/19: syllabus level id (content/brains/syllabus.yaml)
     station_check: bool = False          # groups compare the station's displays before step 1 (the wizard sets it)
@@ -246,6 +246,7 @@ def join(body: Join, request: Request):
             existing.token = new_token()                    # this tablet takes the group over; the old one is released
             existing.members = list(dict.fromkeys(existing.members + members))
             existing._log("student.resumed")                # round 2, 4.7: the teacher sees it
+            existing.rec["moved"] = {"at": existing.clock()}  # an alert on the card until the teacher checks it
             STORE.save_session(existing)
         return _set_flow_cookie(JSONResponse(existing.student_view()), existing)
     f = _new_flow(_inquiry_id(lesson.exercise_id), body.label, lesson, members)
@@ -1069,7 +1070,7 @@ def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     """The buttons of a group's card in the live lesson; each is one of the flow's own teacher actions."""
     f = _flow(sid)
-    flow_name = {"hold_release": "problem_done", "release": None, "simple": None, "offtopic_done": "concern_done"}.get(action, action)
+    flow_name = {"hold_release": "problem_done", "release": None, "offtopic_done": "concern_done"}.get(action, action)
     if flow_name is None:
         raise HTTPException(409, {"code": "FLOW_REFUSED", "detail": "הפעולה הזו עוד לא קיימת בניסוי חקר"})
     if body and body.expect and body.expect != f.label:
@@ -1218,9 +1219,76 @@ class FlowTeacherAct(BaseModel):
     scores: dict[str, int] | None = None
     scaffolds: dict[str, bool] | None = None
     locked: bool = True
+    on: bool | None = None                # the simple display: on or off (missing: toggle)
 
 
 GRADE_ACTIONS = {"abilities", "confirm_suggested", "lock"}
+
+
+class GroupEdit(BaseModel):
+    label: str | None = None
+    members: list[str] | None = None
+    into: str | None = None
+
+
+def _group_of_lesson(fid: str, user: str):
+    f = _flow(fid)
+    if not f.lesson_id or f.lesson_id not in LESSONS:
+        raise HTTPException(409, "הקבוצה לא שייכת לשיעור")
+    return f, _lesson(f.lesson_id, user)
+
+
+@app.post("/api/teacher/flows/{fid}/rename")
+def flow_rename(fid: str, body: GroupEdit, user: str = Depends(require_teacher)):
+    """The teacher fixes a group's name (a typo, or two groups that typed the same name)."""
+    f, lesson = _group_of_lesson(fid, user)
+    label = re.sub(r"\s+", " ", re.sub(r"<[^>]*>|[<>]", "", body.label or "")).strip()[:40]
+    from .wellbeing import scan
+    if not label or scan(label) == "offensive":
+        raise HTTPException(422, "כתבו שם לקבוצה")
+    if any(_same_name(FLOWS[i].label, label) for i in lesson.session_ids if i in FLOWS and i != fid):
+        raise HTTPException(409, "יש כבר קבוצה בשם הזה בשיעור")
+    with session_lock(fid):
+        old, f.label = f.label, label
+        f._log("teacher.renamed", by="teacher", origin="teacher", teacher=user, text=f"המורה שינה/תה את שם הקבוצה: {old} ← {label}")
+        STORE.save_session(f)
+    return f.teacher_view()
+
+
+@app.post("/api/teacher/flows/{fid}/members")
+def flow_members(fid: str, body: GroupEdit, user: str = Depends(require_teacher)):
+    """The teacher corrects who is in the group (the names come from the class roster)."""
+    f, lesson = _group_of_lesson(fid, user)
+    members = _valid_members(lesson, body.members or [])
+    with session_lock(fid):
+        f.members = members
+        names = {s["id"]: s["name"] for s in ROSTER.students(lesson.owner, lesson.class_name)}
+        f._log("teacher.members", by="teacher", origin="teacher", teacher=user,
+               text="המורה עדכן/ה את חברי הקבוצה: " + (", ".join(names.get(m, m) for m in members) or "בלי שמות"))
+        STORE.save_session(f)
+    return f.teacher_view()
+
+
+@app.post("/api/teacher/flows/{fid}/merge")
+def flow_merge(fid: str, body: GroupEdit, user: str = Depends(require_teacher)):
+    """Two cards that are one group (it joined twice): the other card's members join this one, and the other
+    card leaves the lesson. Its tablet is told to continue on this group's tablet. Its work is not copied."""
+    f, lesson = _group_of_lesson(fid, user)
+    other = FLOWS.get(body.into or "")
+    if other is None or other.id == fid or other.id not in lesson.session_ids:
+        raise HTTPException(404, "אין קבוצה כזו בשיעור")
+    first, second = sorted([fid, other.id])               # always the same order, so two merges cannot deadlock
+    with session_lock(first), session_lock(second):
+        f.members = list(dict.fromkeys(f.members + other.members))
+        other.rec["merged_into"] = {"id": f.id, "label": f.label}
+        other.rec["ended"] = other.rec["ended"] or "merged"
+        other.engine.hold()
+        lesson.session_ids = [i for i in lesson.session_ids if i != other.id]
+        f._log("teacher.merged", by="teacher", origin="teacher", teacher=user, text=f"המורה איחד/ה לכאן את {other.label}")
+        STORE.save_session(f)
+        STORE.save_session(other)
+        STORE.save_lesson(lesson)
+    return f.teacher_view()
 
 
 @app.post("/api/teacher/flows/{fid}/act/{name}")

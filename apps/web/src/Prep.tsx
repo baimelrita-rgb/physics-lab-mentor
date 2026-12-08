@@ -23,7 +23,7 @@ export function LessonPrep() {
   const [mods, setMods] = useState<LessonModule[]>([]);
   const [s, setS] = useState<LessonSettings>({
     exercise_id: "", class_name: "", date: today(), stations: 4,
-    hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false, safety_briefing: true,
+    hint_quota: 3, allow_ask: true, deduction: "none", planned: false, setup_ack: false,
     station_check: false, simple_view: false,       // round 3: lessons run on recordings; the check is for a running station
   });
   const set = (p: Partial<LessonSettings>) => setS((x) => ({ ...x, ...p }));

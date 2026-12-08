@@ -72,6 +72,21 @@ export function Workbench({ id }: { id: string }) {
 
   if (foreign) return <div className="station"><div className="s2-notice big">העמדה הזו פתוחה בטאבלט אחר. בקשו מהמורה להעביר אותה לכאן.</div></div>;
   if (!v) return <div className="loading">טוען…</div>;
+  if (v.merged_into) return <div className="station"><div className="s2-notice big">המורה איחד/ה את הקבוצה שלכם עם {v.merged_into}. המשיכו בטאבלט של {v.merged_into}.</div></div>;
+  if (v.briefing?.length) return (
+    <div className={`station wb ${big || v.simple ? "s2-big-text" : ""}`}>
+      <header className="wb-top"><div className="wb-top-row"><HomeLink /><div className="wb-title"><b>{v.station.title}</b><span>{v.exercise.title}</span></div></div></header>
+      <main className="wb-brief" aria-label="תדריך בטיחות">
+        <h2>לפני שמתחילים: בטיחות בעמדה</h2>
+        <ol>{v.briefing.map((r, i) => (
+          <li key={i}><span className="wb-brief-i" aria-hidden="true">{r.icon}</span>
+            <div><b>{r.text}</b>{r.why && <div className="muted sm">למה? {r.why}</div>}</div></li>))}</ol>
+        <button className="primary big" disabled={busy} onClick={() => act("safety_ack")}>קראנו והבנו, אפשר להתחיל</button>
+        <p className="muted sm">משהו לא ברור? קראו למורה לפני שמתחילים.</p>
+        {refused && <div className="note warn sm" role="alert">{refused.join(" · ")}</div>}
+      </main>
+    </div>
+  );
 
   const chosen = v.signals.available.filter((s) => v.signals.chosen.includes(s.role));
   const upto = frozen ?? v.now;
@@ -89,7 +104,7 @@ export function Workbench({ id }: { id: string }) {
     .map((m) => ({ label: m.label, t0: m.t, t1: m.t }));
 
   return (
-    <div className={`station wb ${big && v.modules?.large_text !== false ? "s2-big-text" : ""}`}>
+    <div className={`station wb ${(big && v.modules?.large_text !== false) || v.simple ? "s2-big-text" : ""}`}>
       <header className="wb-top">
         <div className="wb-top-row">
           <HomeLink />

@@ -78,6 +78,7 @@ export type FlowCard = {
   verdict: null | "matches" | "not_yet" | "invalid"; hints_used: number; quota: number; hints_total: number; can_hint: boolean;
   next_hint: string | null; gates: string[]; mentor: string | null; alerts: Alert[]; urgency: number; flag: string | null;
   abilities_total: number | null; abilities_out_of: number; confirmed: boolean; locked: boolean; scaffolds: Record<string, boolean>;
+  simple: boolean; note: string; briefing: null | "pending" | "done";
 };
 export type FlowAbility = { id: string; title: string; score: number | null; why: string; meaning: string; confirmed: number | null; levels: string[] };
 export type FlowTimelineItem = { at_s: number; t_run: number | null; type: string; stream: "student" | "mentor" | "teacher" | "run";
@@ -90,7 +91,7 @@ export type FlowDetail = FlowCard & {
   scenarios: { id: string; title: string; note: string; can: boolean; why: string }[];
   conclusion: { text: string } | null; transfer: { text: string } | null;
 };
-export type FlowAct = { text?: string; hold?: boolean; gate?: string; scenario?: string; scores?: Record<string, number>; scaffolds?: Record<string, boolean>; locked?: boolean };
+export type FlowAct = { text?: string; hold?: boolean; gate?: string; scenario?: string; scores?: Record<string, number>; scaffolds?: Record<string, boolean>; locked?: boolean; on?: boolean };
 
 export type Live = {
   working?: number;
@@ -143,6 +144,9 @@ export const authApi = {
 export const teacherApi = {
   flow: (fid: string) => call<FlowDetail>("GET", `/teacher/flows/${fid}`),
   flowAct: (fid: string, name: string, body: FlowAct = {}) => call<FlowDetail>("POST", `/teacher/flows/${fid}/act/${name}`, body),
+  flowRename: (fid: string, label: string) => call<FlowDetail>("POST", `/teacher/flows/${fid}/rename`, { label }),
+  flowMembers: (fid: string, members: string[]) => call<FlowDetail>("POST", `/teacher/flows/${fid}/members`, { members }),
+  flowMerge: (fid: string, into: string) => call<FlowDetail>("POST", `/teacher/flows/${fid}/merge`, { into }),
   flowTrigger: (fid: string, event_id: string) => call<FlowDetail>("POST", `/teacher/flows/${fid}/trigger`, { event_id }),
   exercises: () => call<TeacherExercise[]>("GET", "/teacher/exercises"),
   createLesson: (body: Partial<LessonSettings> & { exercise_id: string }) => call<Live>("POST", "/teacher/lessons", body),

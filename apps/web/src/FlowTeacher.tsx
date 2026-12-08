@@ -3,7 +3,7 @@
 // Everything comes from the flow's teacher view; nothing here names a station, a channel or an exercise.
 import { useEffect, useState } from "react";
 import { GroupAssist } from "./AssistPanel";
-import { ApiError, teacherApi, type FlowCard as FlowCardT, type FlowDetail, type Live } from "./api";
+import { ApiError, teacherApi, type FlowCard as FlowCardT, type FlowDetail, type Live, type RosterStudent } from "./api";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const VERDICT: Record<string, string> = { matches: "התחזית אומתה", not_yet: "התחזית טרם אומתה", invalid: "בדיקה לא תקפה" };
@@ -96,8 +96,8 @@ export function FlowAbilitiesTable({ live, onOpen }: { live: Live; onOpen: (id: 
 }
 
 /** The drawer: what waits, the actions, the abilities as a rubric, and the timeline in three streams. */
-export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot }: { fid: string; onClose: () => void; refresh: () => void; sub?: boolean;
-  onSnapshot?: (text: string) => void }) {
+export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot, className, groups = [] }: { fid: string; onClose: () => void; refresh: () => void; sub?: boolean;
+  onSnapshot?: (text: string) => void; className?: string; groups?: { id: string; label: string }[] }) {
   const [snapped, setSnapped] = useState<string[]>([]);
   const [d, setD] = useState<FlowDetail | null>(null);
   const [stream, setStream] = useState<string>("all");
@@ -167,6 +167,7 @@ export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot }: { fid: st
             </div>
           </details>
         </>}
+        <GroupSection d={d} run={run} className={className} groups={groups} sub={sub} />
         {d.open_missing && <div className="note sm">הסתיים עם מידע חסר: {d.open_missing}</div>}
         {d.unmapped.length > 0 && <div className="note sm">🔎 הסברים שלא זוהו (לא נספרים בציון): {d.unmapped.map((u) => `״${u}״`).join(" · ")}</div>}
 
@@ -209,5 +210,59 @@ export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot }: { fid: st
         </ol>
       </aside>
     </div>
+  );
+}
+
+/** The group itself: its name, who is in it, merging a card that is the same group, the simple display, and a
+ * note that is not a grade. Mistakes at the join (a typo, the same group twice, a missing name) are fixed here. */
+function GroupSection({ d, run, className, groups, sub }: { d: FlowDetail; run: (p: Promise<unknown>) => Promise<boolean>;
+  className?: string; groups: { id: string; label: string }[]; sub?: boolean }) {
+  const [label, setLabel] = useState(d.label);
+  const [roster, setRoster] = useState<RosterStudent[] | null>(null);
+  const [members, setMembers] = useState<string[] | null>(null);
+  const [into, setInto] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (className) teacherApi.roster(className).then(setRoster).catch(() => setRoster([])); }, [className]);
+  useEffect(() => { setLabel(d.label); }, [d.id, d.label]);
+  const cur = members ?? d.members;
+  const other = groups.find((g) => g.id === into);
+  return (
+    <details className="sm t-group">
+      <summary>הקבוצה: שם, חברים, איחוד, תצוגה ופתק</summary>
+      <div className="s2-pair">
+        <input className="wb-ask-in" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} aria-label="שם הקבוצה" />
+        <button disabled={!label.trim() || label.trim() === d.label} onClick={() => run(teacherApi.flowRename(d.id, label.trim()))}>שינוי שם</button>
+      </div>
+      {className && roster && roster.length > 0 && (
+        <fieldset className="t-scaf"><legend className="sm">חברי הקבוצה</legend>
+          <div className="chips">{roster.filter((s) => s.active || d.members.includes(s.id)).map((s) => (
+            <button key={s.id} type="button" className={`chip-btn sm ${cur.includes(s.id) ? "sel" : ""}`} aria-pressed={cur.includes(s.id)}
+              onClick={() => setMembers(cur.includes(s.id) ? cur.filter((m) => m !== s.id) : [...cur, s.id])}>{cur.includes(s.id) ? "✓ " : ""}{s.name}</button>))}</div>
+          {members && <div className="t-hint-actions">
+            <button className="primary" onClick={async () => { if (await run(teacherApi.flowMembers(d.id, members))) setMembers(null); }}>שמירת החברים</button>
+            <button onClick={() => setMembers(null)}>ביטול</button></div>}
+        </fieldset>
+      )}
+      {groups.length > 0 && (
+        <div className="s2-pair">
+          <select value={into} onChange={(e) => setInto(e.target.value)} aria-label="קבוצה לאיחוד">
+            <option value="">איחוד עם קבוצה אחרת…</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+          <button disabled={!other} onClick={async () => {
+            if (other && window.confirm(`לאחד את ${other.label} לתוך ${d.label}? החברים עוברים לכאן, והכרטיס של ${other.label} יורד מהשיעור. העבודה שלו לא מועתקת.`)
+              && await run(teacherApi.flowMerge(d.id, other.id))) setInto("");
+          }}>איחוד לכאן</button>
+        </div>
+      )}
+      <label className="sm"><input type="checkbox" checked={d.simple} onChange={(e) => run(teacherApi.flowAct(d.id, "simple", { on: e.target.checked }))} /> תצוגה פשוטה בטאבלט (אותיות גדולות)</label>
+      {d.briefing && <div className="muted sm">תדריך בטיחות: {d.briefing === "done" ? "אושר ✓" : "עוד לא אושר"}</div>}
+      {!sub && <>
+        <textarea className="t-note" rows={2} maxLength={300} value={note ?? d.note} onChange={(e) => setNote(e.target.value)}
+                  placeholder="פתק על הקבוצה (לא ציון). מופיע בדוח התלמידים." aria-label="פתק על הקבוצה" />
+        {note !== null && note !== d.note && <div className="t-hint-actions">
+          <button onClick={async () => { if (await run(teacherApi.flowAct(d.id, "note", { text: note }))) setNote(null); }}>שמירת הפתק</button></div>}
+      </>}
+    </details>
   );
 }

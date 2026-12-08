@@ -64,7 +64,9 @@ def lesson_modules(lesson) -> dict[str, bool]:
     out = resolve(getattr(lesson, "modules", None) or {}, lesson.exercise_id, getattr(lesson, "level", ""))
     for k, m in registry().items():
         if m.get("lesson_field") and not m.get("locked"):
-            out[k] = bool(getattr(lesson, m["lesson_field"], out[k]))
+            v = getattr(lesson, m["lesson_field"], None)
+            if v is not None:                       # None: the module's own default (e.g. by the exercise's source)
+                out[k] = bool(v)
     return out
 
 

@@ -41,6 +41,12 @@ export type FlowView = {
   id: string; kind: "flow"; label: string;
   exercise: { id: string; title: string; task: string; source: "sim" | "recording" | "live"; run: string; window_s: number; dt: number };
   station: { title: string };
+  /** the station's safety briefing, until the group confirms it (only when the lesson turned it on) */
+  briefing?: { icon?: string; text: string; why?: string }[] | null;
+  /** the teacher turned on the simple display for this group */
+  simple?: boolean;
+  /** the teacher merged this group into another one: its name */
+  merged_into?: string | null;
   phases: { key: string; title: string; state: "done" | "current" | "todo" }[];
   phase: string; steps: string[]; ended: null | "done" | "open";
   /** docs/23, stage 10: the group's personal summary once the exercise ended, from its abilities */

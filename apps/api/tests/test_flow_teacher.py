@@ -176,7 +176,7 @@ def test_the_existing_buttons_of_the_live_screen_work_for_an_inquiry_group():
     assert g.get(f"/api/flows/{fid}").json()["paused"]
     t.post(f"/api/teacher/lessons/{lid}/resume")
     assert not g.get(f"/api/flows/{fid}").json()["paused"]
-    assert t.post(f"/api/teacher/sessions/{fid}/simple").status_code == 409
+    assert t.post(f"/api/teacher/sessions/{fid}/simple").status_code == 200 and appmod.FLOWS[fid].simple
     appmod.FLOWS.pop(fid, None)
 
 

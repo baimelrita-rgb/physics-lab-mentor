@@ -71,6 +71,6 @@ def detail(lessons, class_name: str, roster: list[dict], student_id: str, flows:
                         "confirmed": bool((f.rec.get("teacher_abilities") or {}).get("scores")),
                         "abilities": [{"id": a, "title": ability_report._title(a), "value": v} for a, v in sc.items()],
                         "total": sum(vals) if sc and len(vals) == len(sc) else None, "out_of": 2 * len(sc),
-                        "teacher_note": (f.rec.get("teacher_abilities") or {}).get("note", ""),
+                        "teacher_note": " · ".join(x for x in (f.rec.get("teacher_note", ""), (f.rec.get("teacher_abilities") or {}).get("note", "")) if x),
                         "misconceptions": _mis(f)})
     return {"student": st, "inquiry": inquiry, "ability_mastery": ability_report.mastery(fsc)}

@@ -1192,3 +1192,12 @@ a.secondary.link-btn { color: var(--text); }
 .cv-abil-class th, .cv-abil-class td { border-bottom: 2px solid var(--line); }
 .t-disc { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
 .t-disc-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 4px 0; }
+
+/* safety briefing before an inquiry experiment (the lesson turns it on; brain 2: safety.briefing) */
+.wb-brief { max-width: 760px; margin: 24px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+.wb-brief h2 { margin: 0; }
+.wb-brief ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.wb-brief li { display: flex; gap: 14px; align-items: flex-start; background: #fff; border: 1px solid #D8DEE5; border-radius: 12px; padding: 14px 16px; }
+.wb-brief-i { font-size: 26px; line-height: 1; min-width: 32px; text-align: center; }
+.t-group .s2-pair { margin: 8px 0; }
+.t-group select { flex: 1; min-height: 40px; }

@@ -39,7 +39,7 @@ class Lesson:
     closed_at: float = 0.0      # when the lesson ended (by the teacher or automatically)
     tenant_id: str = "default"  # school / network (MVP package 4); the teacher's tenant
     pace_limit: int = -1        # kept for lessons saved before docs/23
-    safety_briefing: bool = True  # groups confirm the station's safety briefing before they start (U7)
+    safety_briefing: bool | None = None  # None: by the exercise's source. Groups confirm the station's safety briefing before they start (U7)
     simple_view: bool = False     # simple display for every group (plan U3)
     level: str = ""               # docs/19: syllabus level (content/brains/syllabus.yaml); "" = the default level
     station_check: bool = False   # kept for lessons saved before docs/23
@@ -84,7 +84,7 @@ def live(lesson: Lesson, flows: dict) -> dict:
                    "title": ex["title"], "subtitle": ex["subtitle"], "status": ex["status"],
                    "elapsed": int((lesson.closed_at or lesson.clock()) - lesson.started),
                    "warned": bool(lesson.warned_at), "note_by": lesson.handoff_by, "share": lesson.share,
-                   "closed": lesson.closed, "kind": "inquiry"},
+                   "closed": lesson.closed, "kind": "inquiry", "class_name": lesson.class_name},
         "cards": cards,
         "attention": [c["id"] for c in sorted(cards, key=lambda c: (c["urgency"], c["index"])) if c["urgency"] <= 1],
         "alerts": sorted((dict(a, station=c["label"], session=c["id"]) for c in cards for a in c["alerts"]),
