@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the QA plan: API level (tests/qa/api_qa.py) and browser level on two emulated school
+# Runs the QA plan: API level (tests/qa/api_qa.py), inquiry exercises (tests/qa/flow_qa.py) and browser level on two emulated school
 # tablets (tests/qa/browser_qa.cjs). Every run uses its own temporary data.
 #   tests/qa/run_qa.sh [out dir]        -> <out>/qa-results.jsonl, <out>/shots/*.png
 # Needs: Python deps of apps/api, Node with Playwright + Chromium, a built web app (apps/web/dist).
@@ -11,6 +11,10 @@ mkdir -p "$OUT/shots"
 
 python3 "$ROOT/tests/qa/api_qa.py" "$OUT/qa-api.jsonl"
 cat "$OUT/qa-api.jsonl" >> "$OUT/qa-results.jsonl"
+
+# inquiry exercises (docs/23, stage 10): every exercise of the library through the same checks
+python3 "$ROOT/tests/qa/flow_qa.py" "$OUT/qa-flow.jsonl"
+cat "$OUT/qa-flow.jsonl" >> "$OUT/qa-results.jsonl"
 
 for DEVICE in "iPad Pro 11 landscape" "Galaxy Tab S4 landscape"; do
   STATE="$(mktemp -d)"
