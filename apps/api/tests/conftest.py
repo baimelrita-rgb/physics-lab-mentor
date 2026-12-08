@@ -11,3 +11,19 @@ os.environ.setdefault("COOKIE_SECURE", "0")
 # Existing tests pin the approved texts; tests of the simulated provider turn it on themselves.
 os.environ.setdefault("AI_PROVIDER", "off")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture
+def recs():
+    from lab import content
+    from lab.ingest import load_all
+    return load_all(content.DATA)
+
+
+@pytest.fixture()
+def accounts(monkeypatch):
+    """Teacher accounts instead of the open demo mode."""
+    monkeypatch.setenv("DEMO", "0")
+    yield

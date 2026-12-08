@@ -1,6 +1,6 @@
 """Persistent state in SQLite (one file: <STATE_DIR>/lab.db, WAL mode).
 
-Sessions and lessons are stored as JSON documents in rows, with the columns the server
+Groups (inquiry sessions of the flow skeleton, docs/21) and lessons are stored as JSON documents in rows, with the columns the server
 filters on (tenant, lesson, code, owner) kept as real columns. Every write is a single
 transaction, so a crash never leaves a half-written record, and parallel requests on the
 same session cannot corrupt it (the app also takes a lock per session).
@@ -8,10 +8,11 @@ same session cannot corrupt it (the app also takes a lock per session).
 The first start after an upgrade imports the old one-JSON-file-per-record folders
 (sessions/, lessons/) and renames them to *.migrated.
 Times are wall-clock seconds, so they stay valid across restarts.
+Rows of the recording lessons that came before the skeleton (docs/23, stage 10) stay in the file and are not
+loaded: the product owner decided not to keep them in the reports.
 """
 from __future__ import annotations
 
-import itertools
 import json
 import sqlite3
 import threading
@@ -19,11 +20,8 @@ import time
 from dataclasses import fields
 from pathlib import Path
 
-from .ingest import resolve
-from .session import Session
-from .teacher import Lesson
+from .lessons import Lesson
 
-SKIP = {"recording", "clock", "log_path", "tutor", "_ids"}
 DEFAULT_TENANT = "default"
 SCHEMA_VERSION = 1
 
@@ -64,18 +62,9 @@ class Store:
         self._import_json_folders()
 
     # ---------- writes ----------
-    @staticmethod
-    def session_doc(s) -> dict:
-        if getattr(s, "kind", "") == "flow":        # an inquiry session of the flow skeleton (docs/21)
-            return s.to_doc()
-        n = next(s._ids)
-        s._ids = itertools.count(n)          # peek without consuming
-        data = {f.name: getattr(s, f.name) for f in fields(s) if f.name not in SKIP}
-        data.update(recording_name=s.recording.run_id, alias=s.alias, next_id=n)
-        return data
-
-    def save_session(self, s: Session, tenant_id: str = DEFAULT_TENANT):
-        doc = json.dumps(self.session_doc(s), ensure_ascii=False)
+    def save_session(self, s, tenant_id: str = DEFAULT_TENANT):
+        """One group: an inquiry session of the flow skeleton."""
+        doc = json.dumps(s.to_doc(), ensure_ascii=False)
         with self._lock:
             self.db.execute("INSERT OR REPLACE INTO sessions (id, tenant_id, lesson_id, data, updated) VALUES (?, ?, ?, ?, ?)",
                             (s.id, getattr(s, "tenant_id", tenant_id) or tenant_id, s.lesson_id, doc, time.time()))
@@ -95,36 +84,33 @@ class Store:
             self.db.executemany("DELETE FROM sessions WHERE id = ?", [(i,) for i in session_ids])
             self.db.execute("DELETE FROM lessons WHERE id = ?", (lesson_id,))
 
-    def load(self, recordings: dict, *, log_path: Path | None, replay_speed: float, tutor) -> tuple[dict, dict]:
-        sessions, lessons = {}, {}
-        self.flows: dict = {}
+    def load(self, recordings: dict, *, tutor=None) -> tuple[dict, dict]:
+        """(lessons, flows). Only lessons of inquiry exercises load, with their groups."""
+        from .flow import FlowSession, is_inquiry
+        flows, lessons = {}, {}
         for (raw,) in self.db.execute("SELECT data FROM sessions ORDER BY updated"):
             d = json.loads(raw)
-            if d.get("kind") == "flow":
-                from .flow import FlowSession
-                try:
-                    f = FlowSession.from_doc(d, recordings)
-                except (KeyError, ValueError):
-                    continue                        # its exercise left the content: keep the row, skip the run
-                f.tutor = tutor
-                self.flows[f.id] = f
-                continue
-            rec = resolve(recordings, d.pop("recording_name"))
-            if rec is None:
-                continue
-            s = Session(d["exercise_id"], rec, clock=time.time, log_path=None, replay_speed=replay_speed, tutor=tutor)
-            s._ids = itertools.count(d.pop("next_id"))
-            for k, v in d.items():
-                setattr(s, k, v)
-            s.log_path = log_path
-            sessions[s.id] = s
+            if d.get("kind") != "flow":
+                continue                            # a recording-lesson group from before the skeleton
+            try:
+                f = FlowSession.from_doc(d, recordings)
+            except (KeyError, ValueError):
+                continue                            # its exercise left the content: keep the row, skip the run
+            f.tutor = tutor
+            flows[f.id] = f
+        known = {f.name for f in fields(Lesson)}
         for (raw,) in self.db.execute("SELECT data FROM lessons ORDER BY updated"):
             d = json.loads(raw)
+            if not is_inquiry(d.get("exercise_id", "")):
+                continue
             lesson = Lesson(d["exercise_id"], clock=time.time)
             for k, v in d.items():
-                setattr(lesson, k, v)
+                if k in known:
+                    setattr(lesson, k, v)
+            lesson.session_ids = [i for i in lesson.session_ids if i in flows]
             lessons[lesson.id] = lesson
-        return sessions, lessons
+        self.flows = flows
+        return lessons, flows
 
     # ---------- maintenance ----------
     def backup(self, target: Path):

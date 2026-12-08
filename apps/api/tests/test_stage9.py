@@ -32,14 +32,11 @@ def test_join_with_members_and_student_view(tmp_path, monkeypatch):
     ov = c.get("/api/teacher/students", params={"class_name": "י׳1"}).json()
     assert [s["lessons"] for s in ov["students"]] == [1, 1, 0]
     d = c.get(f"/api/teacher/students/{ids[0]}", params={"class_name": "י׳1"}).json()
-    assert d["sessions"][0]["partners"] == ["עומר ל."]
-    # The teacher fixes the group: Dana was there too.
-    c.post(f"/api/teacher/sessions/{sid}/members", json={"members": ids})
-    assert c.get("/api/teacher/students", params={"class_name": "י׳1"}).json()["students"][2]["lessons"] == 1
+    assert d["inquiry"][0]["partners"] == ["עומר ל."] and d["inquiry"][0]["session"] == sid
     # A student who left is hidden from the join screen but keeps the history.
-    c.patch(f"/api/teacher/roster/{ids[2]}", json={"class_name": "י׳1", "active": False})
+    c.patch(f"/api/teacher/roster/{ids[1]}", json={"class_name": "י׳1", "active": False})
     assert len(c.get(f"/api/join/{code}").json()["roster"]) == 2
-    assert c.get(f"/api/teacher/students/{ids[2]}", params={"class_name": "י׳1"}).json()["sessions"]
+    assert c.get(f"/api/teacher/students/{ids[1]}", params={"class_name": "י׳1"}).json()["inquiry"]
     # Roster-only class appears in the class list.
     c.post("/api/teacher/roster", json={"class_name": "י׳3", "names": ["רון"]})
     assert {"name": "י׳3", "lessons": 0, "years": [], "level": "", "level_label": "לא נקבעה"} in c.get("/api/teacher/classes").json()

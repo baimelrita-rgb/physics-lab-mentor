@@ -1,15 +1,17 @@
 """docs/19: brain 1's syllabus layer. One retrieval point (brains.for_level) serves the tablet, the fixed
 texts and the Claude prompts, so a lesson's level decides what is shown and what the mentor may say."""
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 
 from lab import app as appmod, brains, content
+from lab.flow import FlowSession
+from lab.ingest import load_all
 from lab.llm import Gateway
 from lab.tutor import Tutor
-from test_stage1 import _to_evidence, new, recs  # noqa: F401
-from test_stage3 import Fake
+
+from helpers import Clock, Fake
+
+RECS = load_all(content.DATA)
 
 
 def test_the_brains_and_the_syllabus_agree():
@@ -57,43 +59,25 @@ def test_concepts_outside_the_level_are_left_out():
     assert "C-EVIDENCE-INDEP" not in g9 and "C-EVIDENCE-INDEP" in {c["id"] for c in brains.for_level("G12-5")["concepts"]}
 
 
-def test_the_tablet_shows_the_card_for_the_lesson_level_without_facts(recs):
-    s, _ = new(recs)
-    s.level = "G9"
-    cards = s.student_view()["exercise"]["cards"]
-    k01 = next(c for c in cards if c["id"] == "K-01")
-    assert k01["body"] == brains.knowledge()["cards"]["K-01"]["by_level"]["G9"]["body"]
-    assert "facts" not in json.dumps(cards) and "by_level" not in json.dumps(cards)
-
-
-def test_the_mentor_prompt_carries_the_level_style_and_facts(recs):
-    s, _ = _to_evidence(recs)
-    s.level = "G9"
-    fake = Fake({"text": "מה ראיתם בגרף?", "chips": []})
-    s.tutor = Tutor(Gateway(call=fake))
-    s.request_hint()
+def test_the_mentor_prompt_carries_the_level_and_its_style():
+    f = FlowSession("EXP-1", clock=Clock(1000.0), recordings=RECS, level="G9")
+    fake = Fake({"text": "מה אתם רואים בגרף?", "chips": []})
+    f.tutor = Tutor(Gateway(call=fake))
+    f.act("task", {"signals": ["output_frequency", "line_current"], "reason": "נשווה"})
     sent = fake.prompts[-1]
-    assert "ט׳" in sent and "30 כפול התדר" in sent
+    lv = brains.level("G9")
+    assert lv["label"] in sent and str(lv["style"]["max_sentences"]) in sent
     assert brains.knowledge()["cards"]["K-01"]["facts"][3]["text"] not in sent      # a 5-unit fact stays out
 
 
 def test_a_lesson_keeps_its_level_and_passes_it_to_the_groups():
     t = TestClient(appmod.app)
-    assert t.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "level": "G99"}).status_code == 422
-    live = t.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "level": "G9", "simple_view": True}).json()
-    sid = TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה ט"}).json()["id"]
-    assert appmod.SESSIONS[sid].level == "G9" and appmod.SESSIONS[sid].simple
+    assert t.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "level": "G99", "setup_ack": True}).status_code == 422
+    live = t.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "level": "G9", "simple_view": True, "setup_ack": True}).json()
+    fid = TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה ט"}).json()["id"]
+    assert appmod.FLOWS[fid].level == "G9" and appmod.FLOWS[fid].simple
     lv = t.get("/api/teacher/levels").json()
     assert lv["default"] in [l["id"] for l in lv["levels"]]
     ex = {e["id"]: e for e in t.get("/api/teacher/exercises").json()}
     assert "G9" in ex["EXP-R01"]["levels_ok"] and "G9" not in ex["EXP-R04"]["levels_ok"]   # the replaced exercises' cards
-
-
-def test_the_comprehension_question_speaks_the_level(recs):
-    s, _ = new(recs)
-    s.level = "G9"
-    q = s.student_view()["exercise"]["check"]
-    assert "סינכרונית" not in q["question"] and q["choices"] == s.ex["check"]["choices"]
-    s.level = "G10"
-    assert s.student_view()["exercise"]["check"]["question"] == s.ex["check"]["question"]
-    assert "by_level" not in json.dumps(s.student_view()["exercise"]["check"])
+    appmod.FLOWS.pop(fid, None)

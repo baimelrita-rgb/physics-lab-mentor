@@ -8,8 +8,8 @@ from cryptography.fernet import Fernet
 
 from lab import content
 from lab.auth import Auth
-from lab.ingest import load_all, resolve
-from lab.session import Session
+from lab.flow import FlowSession
+from lab.ingest import load_all
 from lab.store import Store
 
 TOOLS = Path(__file__).resolve().parents[3] / "tools"
@@ -30,8 +30,7 @@ backup_tool, restore_tool = _tool("backup"), _tool("restore")
 def state(tmp_path):
     st = tmp_path / "state"
     store = Store(st)
-    s = Session("EX-01", resolve(load_all(content.DATA), "E03"))
-    s.label = "קבוצה שגובתה"
+    s = FlowSession("EXP-1", label="קבוצה שגובתה", recordings=load_all(content.DATA))
     store.save_session(s)
     Auth(st).add_teacher("rita", "ריטה", "password-rita")
     store.db.close()
@@ -58,8 +57,8 @@ def test_encrypted_backup_restores_end_to_end(tmp_path, state):
     (st / "teachers.json").unlink()
     kept = restore_tool.restore(out, st, key)
     assert kept.exists()
-    sessions, _ = Store(st).load(load_all(content.DATA), log_path=None, replay_speed=1, tutor=None)
-    assert sessions[sid].label == "קבוצה שגובתה"
+    _, flows = Store(st).load(load_all(content.DATA))
+    assert flows[sid].label == "קבוצה שגובתה"
     assert Auth(st).login("rita", "password-rita")
 
 

@@ -27,20 +27,10 @@ def test_session_answers_only_to_its_tablet(c):
     tablet = TestClient(appmod.app)
     sid = tablet.post("/api/join", json={"code": lesson(c)["code"], "label": "א"}).json()["id"]
     other = TestClient(appmod.app)
-    assert other.get(f"/api/sessions/{sid}").status_code == 403
-    assert other.post(f"/api/sessions/{sid}/theory", json={"choice": 0}).status_code == 403
-    tablet.post(f"/api/sessions/{sid}/safety_ack")
-    assert tablet.post(f"/api/sessions/{sid}/theory", json={"choice": 0}).status_code == 200
-    assert "token" not in tablet.get(f"/api/sessions/{sid}").json()
-
-
-def test_teacher_moves_group_to_another_tablet(c):
-    tablet = TestClient(appmod.app)
-    sid = tablet.post("/api/join", json={"code": lesson(c)["code"], "label": "א"}).json()["id"]
-    c.post(f"/api/teacher/sessions/{sid}/release")
-    new = TestClient(appmod.app)
-    assert new.get(f"/api/sessions/{sid}").status_code == 200          # claims it
-    assert tablet.get(f"/api/sessions/{sid}").status_code == 403       # old tablet is out
+    assert other.get(f"/api/flows/{sid}").status_code == 403
+    assert other.post(f"/api/flows/{sid}/hint", json={}).status_code == 403
+    assert tablet.post(f"/api/flows/{sid}/hint", json={}).status_code == 200
+    assert "token" not in tablet.get(f"/api/flows/{sid}").json()
 
 
 def test_wrong_codes_are_rate_limited_per_ip(c):

@@ -1,4 +1,4 @@
-"""MVP package 4: tenant -> lab -> station ownership; per-tenant content; content approver role."""
+"""MVP package 4: tenant -> lab -> station ownership; per-tenant approvals; the coordinator role."""
 import sqlite3
 import threading
 
@@ -43,7 +43,7 @@ def login(user, pw):
 
 
 def lesson(c):
-    r = c.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "setup_ack": True})
+    r = c.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "setup_ack": True})
     assert r.status_code == 200
     return r.json()["lesson"]
 
@@ -55,9 +55,9 @@ def test_lessons_and_sessions_never_cross_tenants(world):
     assert rita.get(f"/api/teacher/lessons/{lb['id']}").status_code == 404
     assert lb["id"] not in [l["id"] for l in rita.get("/api/teacher/lessons").json()]
     s = TestClient(appmod.app).post("/api/join", json={"code": lb["code"], "label": "g"}).json()
-    assert appmod.SESSIONS[s["id"]].tenant_id == "school-b"
-    assert rita.get(f"/api/teacher/sessions/{s['id']}").status_code == 404
-    assert dana.get(f"/api/teacher/sessions/{s['id']}").status_code == 200
+    assert appmod.FLOWS[s["id"]].tenant_id == "school-b"
+    assert rita.get(f"/api/teacher/flows/{s['id']}").status_code == 404
+    assert dana.get(f"/api/teacher/flows/{s['id']}").status_code == 200
 
 
 def test_stations_filtered_by_tenant_and_lab(world):
@@ -69,29 +69,16 @@ def test_stations_filtered_by_tenant_and_lab(world):
     assert dana.get("/api/teacher/stations/ST-A1/monitor").status_code == 404
 
 
-def test_content_edits_stay_in_their_tenant(world):
-    rita, dana = login("rita", "password-rita"), login("dana", "password-dana")
-    assert rita.put("/api/teacher/content/EX-01", json={"changes": {"goal": "מטרה של בית ספר א"}}).json()["saved"]
-    assert rita.get("/api/teacher/content/EX-01").json()["status"] == "draft"
-    goal = lambda c: next(f["value"] for f in c.get("/api/teacher/content/EX-01").json()["fields"] if f["path"] == "goal")
-    assert goal(rita) == "מטרה של בית ספר א" and goal(dana) != "מטרה של בית ספר א"
-    with content.use_tenant("default"):
-        assert content.exercises()["exercises"]["EX-01"]["goal"] != "מטרה של בית ספר א"
-    # A lesson of school-a pins school-a's text.
-    la = lesson(rita)
-    s = TestClient(appmod.app).post("/api/join", json={"code": la["code"], "label": "g"}).json()
-    assert appmod.SESSIONS[s["id"]].ex["goal"] == "מטרה של בית ספר א"
-    assert appmod.SESSIONS[s["id"]].pinned["tenant"] == "school-a"
-
-
-def test_only_content_admin_approves_when_tenant_has_one(world):
+def test_safety_limit_approvals_stay_in_their_tenant(world):
     rita, noa, dana = login("rita", "password-rita"), login("noa", "password-noa"), login("dana", "password-dana")
-    rita.put("/api/teacher/content/EX-01", json={"changes": {"subtitle": "שינוי"}})
-    assert rita.post("/api/teacher/content/EX-01/approve").status_code == 403
-    assert noa.post("/api/teacher/content/EX-01/approve").json()["status"] == "approved"
-    # school-b has no content admin: its teachers approve their own edits.
-    dana.put("/api/teacher/content/EX-01", json={"changes": {"subtitle": "שינוי ב"}})
-    assert dana.post("/api/teacher/content/EX-01/approve").status_code == 200
+    status = lambda c: next(r["status"] for r in c.get("/api/teacher/safety-limits").json() if r["id"] == "R-MOT-01")
+    assert rita.post("/api/teacher/safety-limits/R-MOT-01/approve", json={"note": "x"}).status_code == 403
+    assert noa.post("/api/teacher/safety-limits/R-MOT-01/approve", json={"note": "נבדק עם טל״ם"}).status_code == 200
+    assert status(noa) == "approved" and status(rita) == "approved"
+    assert status(dana) == "proposed"                         # school-b's layer is its own
+    with content.use_tenant("default"):
+        from lab import envelope
+        assert next(r for r in envelope.rules() if r["id"] == "R-MOT-01")["status"] == "proposed"
     assert rita.get("/api/auth/me").json()["can_approve"] is False
 
 

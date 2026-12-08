@@ -1,6 +1,6 @@
 # דוח פערים · גרסה 2 מול טבלת הדרישות
 
-נכון ל־8 בדצמבר 2026, אחרי שלבים 1–10 של [תוכנית השינוי](23-change-plan-v2.md). הדוח עובר על כל שורה בטבלת הדרישות (REQ) של [docs/21](21-architecture-v2.md), סעיף 1.2, ובודק אם שלד ניסויי החקר מממש אותה. רק הקוד החדש נספר כראיה: `lab/flow/`, `measure.py`, `tests_plan.py`, `abilities.py`, שולחן העבודה ב־`apps/web/src/workbench/` ו־`FlowTeacher.tsx`. הקוד הישן (`session.py`, `Station.tsx`) יוסר, ולכן הוא לא נספר.
+נכון ל־8 בדצמבר 2026, אחרי שלבים 1–10 של [תוכנית השינוי](23-change-plan-v2.md). הדוח עובר על כל שורה בטבלת הדרישות (REQ) של [docs/21](21-architecture-v2.md), סעיף 1.2, ובודק אם שלד ניסויי החקר מממש אותה. רק הקוד החדש נספר כראיה: `lab/flow/`, `measure.py`, `tests_plan.py`, `abilities.py`, שולחן העבודה ב־`apps/web/src/workbench/` ו־`FlowTeacher.tsx`. הקוד הישן (`lab/session.py`, `Station.tsx`) הוסר ב־8 בדצמבר 2026. בטבלה, `session.py` הוא `lab/flow/session.py`; מספרי השורות הם מזמן כתיבת הדוח.
 
 לכל שורה יש ראיה: מקום בקוד ומבחן (`apps/api/tests/`) או הליכה בדפדפן (`tests/e2e/`). מקרא: ✓ ממומש ונבדק · ◐ חלקי · ✗ לא ממומש · — מחוץ להיקף (עמדה חיה).
 

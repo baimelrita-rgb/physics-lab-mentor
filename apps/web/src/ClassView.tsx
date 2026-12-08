@@ -101,38 +101,16 @@ export function ClassView() {
             </section>
 
             <div className="cv-grid">
-              <section className="panel t-section">
-                <div className="t-h">מפת מחוון לפי קבוצה</div>
-                <p className="muted sm">ממוצע 0 עד 2 בכל היבט, בכל השיעורים שנבחרו. ציון שהמורה אישרה גובר על המוצע. היבט שקבוצה לא הגיעה אליו עד סוף השיעור נספר כ־0.</p>
-                <div className="cv-scroll">
-                  <table className="cv-heat">
-                    <thead><tr><th>קבוצה</th>{d.aspects.map((a) => <th key={a}>{a}</th>)}<th>סיימו</th><th>רמזים</th></tr></thead>
-                    <tbody>
-                      {d.heatmap.map((h) => (
-                        <tr key={h.label}>
-                          <th>{h.label}</th>
-                          {h.aspects.map((v, i) => {
-                            const [bg, fg] = heat(v);
-                            return <td key={i} style={{ background: bg, color: fg }} title={`${h.label} · ${d.aspects[i]}`}>{v === null ? "—" : v.toFixed(1)}</td>;
-                          })}
-                          <td className="cv-plain">{h.finished}/{h.sessions}</td>
-                          <td className="cv-plain">{h.hints ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="cv-legend">
-                  {[[2, "שולט"], [1.5, "כמעט"], [1, "חלקי"], [0, "חסר"]].map(([v, l]) => (
-                    <span key={l as string}><i style={{ background: heat(v as number)[0] }} />{l}</span>
-                  ))}
-                </div>
-              </section>
-
+              {(d.abilities?.items.length ?? 0) === 0 && (
+                <section className="panel t-section cv-abil">
+                  <div className="t-h">יכולות חקר</div>
+                  <p className="muted">עוד אין בתקופה הזו קבוצות שסיימו ניסוי חקר.</p>
+                </section>
+              )}
               {(d.abilities?.items.length ?? 0) > 0 && (
                 <section className="panel t-section cv-abil">
                   <div className="t-h">יכולות חקר</div>
-                  <p className="muted sm">בניסויי החקר הציון הוא לפי ארבע יכולות של סוג הניסוי, 0 עד 2 בכל יכולת. ממוצע בכל השיעורים שנבחרו. קבוצה שעוד עובדת נספרת רק כשהשיעור מסתיים.</p>
+                  <p className="muted sm">הציון הוא לפי ארבע יכולות של סוג הניסוי, 0 עד 2 בכל יכולת. ממוצע בכל השיעורים שנבחרו. ציון שהמורה אישרה גובר על המוצע. קבוצה שעוד עובדת נספרת רק כשהשיעור מסתיים.</p>
                   <div className="cv-scroll">
                     <table className="cv-heat">
                       <thead><tr><th>תלמיד/ה</th>{d.abilities!.items.map((a) => <th key={a.id} title={a.levels.join(" · ")}>{a.title}</th>)}</tr></thead>
@@ -182,7 +160,7 @@ export function ClassView() {
             <div className="cv-grid">
               <section className="panel t-section">
                 <div className="t-h">איפה נתקעים</div>
-                <p className="muted sm">זמן חציוני בכל שלב. אדום: כמה פעמים קבוצה עברה את סף ה״תקוע״ ({mmss(d.threshold_s)} דק׳).</p>
+                <p className="muted sm">זמן חציוני בכל שלב של ניסוי החקר. אדום: כמה פעמים קבוצה עברה את סף ה״תקוע״ ({mmss(d.threshold_s)} דק׳).</p>
                 <div className="cv-stages">
                   {(() => {
                     const max = Math.max(1, ...d.stages.map((s) => s.median_s ?? 0));
@@ -203,32 +181,6 @@ export function ClassView() {
                 </div>
               </section>
 
-              <section className="panel t-section">
-                <div className="t-h">שליטה בכרטיסי ידע</div>
-                <p className="muted sm">מהמחוון של תרגילים שמלמדים את הכרטיס. ״אין נתונים״: עוד לא נעשה תרגיל שמלמד אותו.</p>
-                <div className="cv-scroll">
-                  <table className="cv-mastery">
-                    <thead><tr><th>כרטיס</th><th>כיתה</th>{d.heatmap.map((h) => <th key={h.label}>{h.label.replace("קבוצה ", "")}</th>)}</tr></thead>
-                    <tbody>
-                      {d.mastery.map((m) => (
-                        <tr key={m.id} className={m.class === null ? "nodata" : ""}>
-                          <th>{m.title}</th>
-                          <td className="cv-mbar">
-                            {m.class === null ? <span className="muted sm">אין נתונים</span> : (
-                              <><div className="cv-mtrack"><div style={{ width: pct(m.class) }} /></div><span>{pct(m.class)}</span></>
-                            )}
-                          </td>
-                          {d.heatmap.map((h) => {
-                            const v = m.groups[h.label];
-                            const [bg, fg] = heat(v === null || v === undefined ? null : v * 2);
-                            return <td key={h.label} style={{ background: bg, color: fg }}>{v == null ? "" : pct(v)}</td>;
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
             </div>
             <p className="muted sm">השורות לפי תלמידי הכיתה (מהשמות שסימנו בהצטרפות). קבוצה שלא סימנה שמות מופיעה בשם הקבוצה. לפירוט על תלמיד אחד: דף התלמידים.</p>
           </>
@@ -243,21 +195,18 @@ function TrendReport() {
   const [rows, setRows] = useState<TrendRow[] | null>(null);
   useEffect(() => { teacherApi.trend().then(setRows).catch(() => setRows([])); }, []);
   if (!rows?.length) return null;
-  const ASPECTS = ["השערה ותחזית", "בחירת בדיקה", "איכות ראיה", "מסקנה"];
   const teachers = new Set(rows.map((r) => r.teacher)).size;
   return (
     <details open className="panel t-section cv-trend">
       <summary><b>דוח מגמה לרכז/ת</b> <span className="muted sm">· כל המורים והכיתות בבית הספר ({teachers} {teachers === 1 ? "מורה" : "מורים"}) · רק קבוצות שסיימו</span></summary>
-      <div className="note sm">בדוח הזה אין שמות של תלמידים או של קבוצות. ההיבטים מוצגים כממוצע מתוך 2.</div>
-      <table className="t-rubric"><thead><tr><th>מורה</th><th>כיתה</th><th>שנה</th><th>רמה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th>
-        {ASPECTS.map((a) => <th key={a}>{a}</th>)}<th>יכולות חקר</th></tr></thead>
+      <div className="note sm">בדוח הזה אין שמות של תלמידים או של קבוצות. היכולות מוצגות כממוצע מתוך 2.</div>
+      <table className="t-rubric"><thead><tr><th>מורה</th><th>כיתה</th><th>שנה</th><th>רמה</th><th>שיעורים</th><th>ממוצע ראשון</th><th>ממוצע אחרון</th><th>שינוי</th><th>יכולות חקר</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={(r.teacher ?? "") + r.class_name + r.year + (r.level ?? "")}>
               <td>{r.teacher ?? "—"}</td><td className="b">{r.class_name}</td><td>{r.year}</td><td>{r.level_label ?? "לא נקבעה"}</td><td>{r.lessons.length}</td>
               <td>{r.lessons[0].average}/8</td><td>{r.lessons[r.lessons.length - 1].average}/8</td>
               <td>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${r.change}`}</td>
-              {r.aspects ? r.aspects.map((x, i) => <td key={i}>{x}</td>) : ASPECTS.map((a) => <td key={a}>—</td>)}
               <td className="sm">{r.abilities?.length ? r.abilities.map((a) => `${a.title} ${a.average ?? "—"}`).join(" · ") : "—"}</td>
             </tr>
           ))}

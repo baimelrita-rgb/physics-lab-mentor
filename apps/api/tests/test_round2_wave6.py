@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lab import app as appmod, content
-from test_wave2_roles import _login, accounts  # noqa: F401
+from helpers import login as _login  # noqa: F401
 
 
 def _keep(path):
@@ -27,15 +27,16 @@ def snapshot():
     content.reload()
 
 
-def test_export_by_student_has_aspects_exit_and_absent_students(snapshot):
+def test_export_by_student_has_abilities_and_absent_students(snapshot):
     t = _login("r6teacher", "teacher")
     t.post("/api/teacher/roster", json={"class_name": "ו׳1", "names": ["אנה א.", "בני ב.", "גלי ג."]})
     ids = [x["id"] for x in t.get("/api/teacher/roster", params={"class_name": "ו׳1"}).json()]
-    live = t.post("/api/teacher/lessons", json={"exercise_id": "EX-01", "setup_ack": True, "class_name": "ו׳1"}).json()
+    live = t.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "setup_ack": True, "class_name": "ו׳1"}).json()
     TestClient(appmod.app).post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה 1", "members": ids[:2]})
-    rows = list(csv.reader(io.StringIO(t.get(f"/api/teacher/lessons/{live['lesson']['id']}/export.csv?by=student").text.lstrip("﻿"))))
+    rows = list(csv.reader(io.StringIO(t.get(f"/api/teacher/lessons/{live['lesson']['id']}/export.csv?by=student").text.lstrip("\ufeff"))))
     head = rows[0]
-    assert "ניכוי רמזים" in head and "שאלת יציאה" in head and any("מתוך 2" in h for h in head)
+    assert "הערת מורה" in head and any("מתוך 2" in h for h in head)
+    assert sorted(r[0] for r in rows[1:] if "קבוצה 1" in r) == ["אנה א.", "בני ב."]
     absent = [r for r in rows[1:] if "לא נכח/ה" in r]
     assert [r[0] for r in absent] == ["גלי ג."]
 
@@ -53,27 +54,6 @@ def test_users_add_change_and_turn_off(snapshot):
     assert c.get("/api/teacher/lessons").status_code == 401          # the open session ends too
     assert coord.patch("/api/teacher/users/r6coord", json={"active": False}).status_code == 409
     assert _login("r6plain", "teacher").get("/api/teacher/users").status_code == 403
-
-
-def test_two_step_content_approval(snapshot):
-    coord = _login("r6coord2", "content_admin")
-    teach = _login("r6teach2", "teacher")
-    assert coord.post("/api/teacher/content-review", json={"on": True}).json()["review"]
-    before = content.exercises()["exercises"]["EX-01"]["exit_question"]
-    r = teach.put("/api/teacher/content/EX-01", json={"changes": {"exit_question": "מה למדתם היום על החלקה?"}}).json()
-    assert r["pending"] and content.exercises()["exercises"]["EX-01"]["exit_question"] == before   # students keep the old
-    assert any(p["path"] == "exit_question" for p in r["exercise"]["pending"])
-    coord.post("/api/teacher/content/EX-01/approve")
-    assert content.exercises()["exercises"]["EX-01"]["exit_question"] == "מה למדתם היום על החלקה?"
-    coord.post("/api/teacher/content-review", json={"on": False})
-    coord.post("/api/teacher/content/EX-01/revert")
-
-
-def test_exercise_details_are_editable(snapshot):
-    coord = _login("r6coord3", "content_admin")
-    r = coord.put("/api/teacher/content/EX-01", json={"changes": {"meta.minutes": "40"}}).json()
-    assert r["saved"] and content.exercises()["exercises"]["EX-01"]["meta"]["minutes"] == "40"
-    coord.post("/api/teacher/content/EX-01/revert")
 
 
 def test_a_safety_threshold_is_approved_with_who_checked(snapshot):

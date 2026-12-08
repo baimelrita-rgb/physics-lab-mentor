@@ -39,7 +39,7 @@ def test_the_class_report_has_the_inquiry_phases():
     f.rec["log"] = [dict(e, at=e["at"] - STUCK_S - 60) if e["type"] == "phase.entered" else e for e in f.rec["log"]]
     f.act("hint", {})
     rep = t.get("/api/teacher/class", params={"name": "י׳ שלבים"}).json()
-    row = next(s for s in rep["stages"] if s["state"] == "flow:" + first)
+    row = next(s for s in rep["stages"] if s["state"] == first)
     assert row["sessions"] == 1 and row["stuck"] == 1 and row["hints"] == 1 and row["median_s"] > STUCK_S
     assert row["label"] == f.phase_cfg(first)["title"]
     appmod.FLOWS.pop(fid, None)

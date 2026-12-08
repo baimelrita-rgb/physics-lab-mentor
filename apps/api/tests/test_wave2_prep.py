@@ -19,15 +19,6 @@ def test_exercise_list_carries_the_facts():
     assert not any(x["id"] == "EX-01" for x in rows)                    # approved: it takes EX-01's place
 
 
-def test_a_draft_replacement_leaves_both_listed(monkeypatch):
-    from lab.flow import loader
-    real = loader.exercises()
-    monkeypatch.setattr(loader, "exercises", lambda: {k: ({**v, "status": "draft"} if k == "EXP-R01" else v)
-                                                     for k, v in real.items()})
-    rows = TestClient(appmod.app).get("/api/teacher/exercises").json()
-    assert any(x["id"] == "EX-01" for x in rows) and any(x["id"] == "EXP-R01" for x in rows)
-
-
 def test_prep_sheet_is_a_printable_page_for_the_teacher_only():
     t = TestClient(appmod.app)
     r = t.get("/api/teacher/prep/EX-01/sheet")

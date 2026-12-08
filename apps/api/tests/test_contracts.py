@@ -4,8 +4,11 @@ import shutil
 import pytest
 import yaml
 
-from lab import brains, contracts, ingest, registry, teacher
-from test_stage1 import _to_evidence, recs  # noqa: F401
+from lab import brains, content, contracts, ingest, registry
+from lab.flow import FlowSession
+from lab.flow import teacher as flow_teacher
+
+from helpers import Clock
 
 ARCHETYPE = {
     "id": "A-TEST", "title": "בדיקה", "question": "מה גרם לשינוי?",
@@ -135,20 +138,23 @@ def test_kinds_instead_of_codes():
     assert {brains.quality_misconception("missing"), brains.quality_misconception("stale")} == brains.quality_misconceptions()
 
 
-def test_misconception_rules_live_in_brain_1(recs, monkeypatch):
-    """The teacher screen applies detect_if / ignore_if from the data; change the data, the result follows."""
-    s, _ = _to_evidence(recs, hyp="H-FREQ")
-    rules = brains.knowledge()["misconceptions"]
-    detected = [m for m, v in rules.items() if v.get("detect_if")]
-    assert detected and all(m in teacher.misconceptions_of(s) for m in detected
-                            if v_ok(s, rules[m]["detect_if"]))
-    patched = {**brains.knowledge(), "misconceptions": {m: {k: x for k, x in v.items() if k != "detect_if"} for m, v in rules.items()}}
-    monkeypatch.setattr(teacher._brains, "knowledge", lambda: patched)
-    assert not any(m in teacher.misconceptions_of(s) for m in detected)
-
-
-def v_ok(s, rule):
-    return all((k != "hypothesis" or s.hypothesis == v) for k, v in rule.items())
+def test_misconception_rules_live_in_brain_1(monkeypatch):
+    """The teacher screen applies detect_if from the data; change the data, the result follows."""
+    f = FlowSession("EXP-1", clock=Clock(1000.0), recordings=ingest.load_all(content.DATA))
+    f.rec["signals"] = ["line_current"]                         # the frequency role was not chosen
+    f.rec["hypotheses"].append({"items": [{"text": "התדר ירד", "expect": "x", "code": "H-FREQ"},
+                                          {"text": "העומס עלה", "expect": "y", "code": "H-LOAD"}], "leading": 0, "t_run": 0, "at": 0})
+    kn = brains.knowledge()
+    rules = kn["misconceptions"]
+    detected = [m for m, v in rules.items() if v.get("detect_if") == {"hypothesis": "H-FREQ", "role_not_open": "output_frequency"}]
+    assert detected
+    # the cause's confusions are left out, so only the detection rule can name it
+    no_conf = {**kn, "hypotheses": {h: {k: x for k, x in v.items() if k != "confusions"} for h, v in kn["hypotheses"].items()}}
+    monkeypatch.setattr(brains, "knowledge", lambda: no_conf)
+    assert set(detected) <= set(flow_teacher.misconceptions(f))
+    no_rule = {**no_conf, "misconceptions": {m: {k: x for k, x in v.items() if k != "detect_if"} for m, v in rules.items()}}
+    monkeypatch.setattr(brains, "knowledge", lambda: no_rule)
+    assert not set(detected) & set(flow_teacher.misconceptions(f))
 
 
 def test_station_words_come_from_brain_2():

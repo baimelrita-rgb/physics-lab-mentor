@@ -49,7 +49,7 @@ def channel_index() -> dict[str, dict]:
     return out
 
 
-# Edits made in the teacher's "content" tab are a layer over the repository files (lab/editor.py).
+# Approvals made by the coordinator (the safety limits) are a layer over the repository files.
 # Each tenant (school / network) has its own layer, so one school's edits never reach another
 # (MVP package 4). The request's tenant is set once by the server (app.guard) in a context variable.
 DEFAULT_TENANT = "default"
@@ -89,6 +89,16 @@ def overrides_file(tenant: str | None = None) -> Path:
 def overrides() -> dict:
     f = overrides_file()
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def save_overrides(data: dict):
+    """Writes the tenant's layer (atomically) and reloads the content."""
+    f = overrides_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, f)
+    reload()
 
 
 def set_path(d: dict, path: str, value):

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the lab mentor on this computer: installs what is missing, builds the screens, runs the server.
 # Usage:  ./run.sh            then open http://localhost:8000
-# Demo:   REPLAY_SPEED=4 STUCK_SECONDS=60 ./run.sh
+# Demo:   FLOW_SPEED=3 STUCK_SECONDS=60 ./run.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 python3 -m pip install --quiet -r apps/api/requirements.txt

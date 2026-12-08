@@ -89,12 +89,12 @@ def test_teacher_sees_only_own_lessons(accounts):
     assert lid in [l["id"] for l in rita.get("/api/teacher/lessons").json()]
     assert lid not in [l["id"] for l in dana.get("/api/teacher/lessons").json()]
     assert dana.get(f"/api/teacher/lessons/{lid}").status_code == 404
-    assert dana.get(f"/api/teacher/sessions/{sid}").status_code == 404
-    assert dana.post(f"/api/teacher/sessions/{sid}/pause").status_code == 404
+    assert dana.get(f"/api/teacher/flows/{sid}").status_code == 404
+    assert dana.post(f"/api/teacher/flows/{sid}/act/lock", json={}).status_code == 404
     assert dana.get(f"/api/teacher/lessons/{lid}/export.csv").status_code == 404
-    assert rita.get(f"/api/teacher/sessions/{sid}").status_code == 200
+    assert rita.get(f"/api/teacher/flows/{sid}").status_code == 200
     # Students need no login: the joining tablet keeps working.
-    assert student.get(f"/api/sessions/{sid}").status_code == 200
+    assert student.get(f"/api/flows/{sid}").status_code == 200
 
 
 def test_demo_mode_without_accounts(tmp_path, monkeypatch):

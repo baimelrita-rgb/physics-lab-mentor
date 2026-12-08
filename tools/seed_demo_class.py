@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api"))
 
 from lab import content, demo  # noqa: E402
-from lab.ingest import load_all, resolve  # noqa: E402
+from lab.ingest import load_all  # noqa: E402
 from lab.roster import Roster  # noqa: E402
 from lab.store import Store  # noqa: E402
 
@@ -41,13 +41,12 @@ def main():
         print("הכיתה לדוגמה נמחקה. הפעילו מחדש את השרת.")
         return
     recs = load_all(content.DATA)
-    rec = resolve(recs, content.exercises()["exercises"]["EX-01"]["recording"])
-    built = demo.build(a.owner, rec, roster, recordings=recs)
+    built = demo.build(a.owner, roster, recs)
     for lesson, sessions in built:
         for s in sessions:
             store.save_session(s)
         store.save_lesson(lesson)
-    print(f"נוצרה כיתה לדוגמה: {CLASS}, {len(demo.NAMES)} תלמידים, {len(built)} שיעורים (מהם {len(demo.INQ_PLANS)} ניסויי חקר), {len(demo.GROUPS)} קבוצות. הפעילו מחדש את השרת.")
+    print(f"נוצרה כיתה לדוגמה: {CLASS}, {len(demo.NAMES)} תלמידים, {len(built)} ניסויי חקר, {len(demo.GROUPS)} קבוצות. הפעילו מחדש את השרת.")
 
 
 if __name__ == "__main__":

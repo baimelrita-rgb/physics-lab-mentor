@@ -1,7 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type ExerciseItem } from "./api";
-import { Station } from "./Station";
 import { Workbench } from "./workbench/Workbench";
 import { Monitor, MonitorList } from "./Monitor";
 import { TeacherHeader, TeacherHome, TeacherLive, TeacherLogin } from "./Teacher";
@@ -18,16 +17,13 @@ import "./styles.css";
 //   /                   home (choose teacher or station)
 //   /teacher            open a lesson        /teacher/<lesson id>  live lesson
 //   /join               station join screen (S0)
-//   /station/<id>       student screen       /demo  exercise picker without a lesson
-/** A recording exercise opens the station screen; an inquiry exercise opens the workbench (docs/22). */
-function stationPath(s: { id: string; kind?: string }): string {
-  return s.kind === "flow" ? `/flow/${s.id}` : `/station/${s.id}`;
-}
+//   /flow/<id>          a group's workbench (docs/22)   /demo  exercise picker without a lesson
+const flowPath = (s: { id: string }) => `/flow/${s.id}`;
 
 function App() {
   const path = location.pathname;
   let m;
-  if ((m = path.match(/^\/station\/(\w+)/))) return <Station id={m[1]} />;
+  if (path.startsWith("/station/")) return <Join />;                           // a link from before docs/23
   if ((m = path.match(/^\/flow\/(\w+)/))) return <Workbench id={m[1]} />;      // inquiry exercises (docs/22)
   if (path.startsWith("/teacher/login")) return <TeacherLogin />;
   if (path.startsWith("/teacher/prep")) return <LessonPrep />;
@@ -50,7 +46,7 @@ function Home() {
   return (
     <div className="picker">
       <h1>מנטור מעבדה · עמדה 1</h1>
-      <p className="muted">גרסת הדגמה: העמדה פועלת על הקלטות.</p>
+      <p className="muted">גרסת הדגמה: העמדה פועלת על סימולציה ועל הקלטות.</p>
       <div className="picker-list">
         <a className="picker-item" href="/teacher"><b>מסך מורה</b><span>פתיחת שיעור ומעקב חי אחרי העמדות</span></a>
         <a className="picker-item" href="/join"><b>הצטרפות לעמדה</b><span>הקלדת קוד השיעור שהמורה פתח</span></a>
@@ -82,7 +78,7 @@ function Join() {
     : !label.trim() ? "כתבו שם לקבוצה."
     : roster.length > 0 && !members.length ? "סמנו לפחות שם אחד של מי שבקבוצה." : null;
   const go = async (resume = false) => {
-    try { const s = await api.join(code, label, members, resume); location.href = stationPath(s); }
+    try { const s = await api.join(code, label, members, resume); location.href = flowPath(s); }
     catch (e) {
       if (e instanceof ApiError && e.detail?.code === "GROUP_EXISTS") { setAgain({ label: e.detail.label, stage: e.detail.stage }); return; }
       setError(e instanceof ApiError && e.message === "lesson code not found" ? "הקוד לא נמצא. בדקו מול המורה."
@@ -116,7 +112,7 @@ function Join() {
           )}
           <button className="primary big" disabled={!!missing} onClick={() => go()}>הצטרפו</button>
           {missing && <div className="muted sm join-missing" role="status">{missing}</div>}
-          {last && <a className="secondary auto join-back" href={last.startsWith("/") ? last : `/station/${last}`}>← חזרה לעמדה שלי</a>}
+          {last?.startsWith("/flow/") && <a className="secondary auto join-back" href={last}>← חזרה לעמדה שלי</a>}
           {again && (
             <div className="note warn rejoin" role="alert">
               <b>נראה שכבר התחלתם.</b>
@@ -139,14 +135,14 @@ function Picker() {
   useEffect(() => { api.exercises().then(setItems); }, []);
   const [err, setErr] = useState<string | null>(null);
   const start = async (id: string) => {
-    try { const s = await api.create(id); location.href = stationPath(s); }
+    try { const s = await api.create(id); location.href = flowPath(s); }
     catch { setErr("תרגול בלי שיעור פתוח רק למורה מחוברת או במצב הדגמה. תלמידים מצטרפים עם קוד שיעור."); }
   };
   return (
     <div className="picker">
       <HomeLink light />
       <h1>תרגול בלי שיעור</h1>
-      <p className="muted">בחרו תרגיל כדי לפתוח סשן עמדה.</p>
+      <p className="muted">בחרו ניסוי חקר כדי לפתוח שולחן עבודה.</p>
       {err && <div className="note warn">{err}</div>}
       <div className="picker-list">
         {items.map((e) => (
@@ -155,7 +151,6 @@ function Picker() {
             <span className={`chip ${e.status === "approved" ? "okc" : "draft"}`}>
               {e.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}
             </span>
-            {!e.available && <span className="muted">חסרה הקלטה</span>}
           </button>
         ))}
       </div>

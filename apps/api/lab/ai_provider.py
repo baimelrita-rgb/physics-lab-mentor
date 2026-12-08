@@ -38,8 +38,6 @@ class Provider:
 TASKS = {
     "classify": (None, 1024, "low"),
     "phrase": (None, 2048, "low"),
-    "author": (40.0, 4096, "low"),
-    "reflection": (25.0, 2048, "low"),
     "assess": (45.0, 4096, "medium"),
     "student_report": (45.0, 4096, "medium"),
 }
@@ -136,10 +134,7 @@ class SimulatedProvider(Provider):
             return self._classify(req)
         if task == "phrase":
             return self._phrase(req)
-        if task == "author":
-            from . import authoring
-            return authoring.simulated_texts(req)
-        if task in ("assess", "student_report", "reflection"):
+        if task in ("assess", "student_report"):
             from . import assessor
             return assessor.simulated(task, req)
         raise RuntimeError(f"simulated provider: unknown task {task}")

@@ -1,8 +1,15 @@
 """Improvement plan wave 1 · A5, L3, U4: "מה זה החלקה?" and "לא הבנו" are answered from data, not "not related"."""
-import time
+from lab import content, dictionary
+from lab.flow import FlowSession
+from lab.ingest import load_all
 
-from lab import dictionary
-from test_stage1 import _to_evidence, new, recs  # noqa: F401  (fixture)
+from helpers import Clock
+
+RECS = load_all(content.DATA)
+
+
+def _group(xid="EXP-1"):
+    return FlowSession(xid, clock=Clock(1000.0), recordings=RECS)
 
 
 def test_definition_questions_find_the_term():
@@ -27,31 +34,22 @@ def test_a_reply_never_carries_a_leak_term():
     assert dictionary.reply("מה זה החלקה?", "EVIDENCE", ["ההפרש היחסי"]) is None
 
 
-def test_session_answers_a_definition_with_no_model(recs):
-    s, _ = _to_evidence(recs)
-    e = s.ask("מה זה החלקה?")
-    assert e["intent"] == "definition" and "החלקה" in e["a"] and e["source"] == "static"
-    assert "לא קשור" not in e["a"]
-    c = s.ask("לא הבנו")
-    assert c["intent"] == "confusion"
+def test_a_group_s_definition_question_is_answered_with_no_model():
+    f = _group()
+    f.act("ask", {"text": "מה זה החלקה?"})
+    m = f.rec["mentor"]
+    assert m["move"] == "definition" and "החלקה" in m["text"] and "לא קשור" not in m["text"]
+    f.act("ask", {"text": "לא הבנו"})
+    assert f.rec["mentor"]["move"] == "confusion"
 
 
-def test_a_student_cannot_pull_the_answer_out_through_a_definition(recs):
-    s, _ = _to_evidence(recs)
-    e = s.ask("מה זה עומס, ומה קרה בעמדה?")           # a definition of a term, never what happened
-    assert "1.55" not in e["a"] and "עלה" not in e["a"]
-
-
-def test_three_confusions_in_five_minutes_make_the_group_stuck(recs):
-    from lab import teacher
-    s, clock = _to_evidence(recs)
-    for _ in range(2):
-        s.ask("לא הבנו")
-    assert not any(a["title"] == "תקועים: לא מבינים" for a in teacher.alerts(s))
-    s.ask("לא הבנו מה עושים")
-    assert any(a["title"] == "תקועים: לא מבינים" for a in teacher.alerts(s))
-    card = teacher.card(s, 0)
-    assert card["questions"] == {"definition": 0, "confusion": 3}
+def test_a_student_cannot_pull_the_answer_out_through_a_definition():
+    f = _group()
+    f.act("ask", {"text": "מה זה עומס, ומה קרה בעמדה?"})       # a definition of a term, never what happened
+    from lab import brains
+    leaks = brains.knowledge()["hypotheses"][f.ex["key"]["cause"]].get("leak_terms", [])
+    text = f.rec["mentor"]["text"]
+    assert "עלה" not in text and not any(t in text for t in leaks)
 
 
 def test_aliases_never_reach_a_student():

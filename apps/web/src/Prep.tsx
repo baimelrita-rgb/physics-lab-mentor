@@ -1,9 +1,9 @@
+import { heading } from "./format";
 import { useEffect, useRef, useState } from "react";
 import { countF, countM } from "./texts";
 import { InquiryPreviewView, InquirySettings } from "./PrepInquiry";
-import { ApiError, teacherApi, type InquiryPreview, type LessonSettings, type Preview, type PrepStation, type TeacherExercise, type Level, type LessonModule } from "./api";
+import { ApiError, teacherApi, type InquiryPreview, type LessonSettings, type PrepStation, type TeacherExercise, type Level, type LessonModule } from "./api";
 import { TeacherHeader } from "./Teacher";
-import { EnvelopeCheck, ExerciseFlow, Scenario, StationSetup } from "./PrepVisual";
 
 const STEPS = ["כיתה ועמדות", "תרגיל", "תצוגה מקדימה", "הגדרה ובטיחות", "מה פעיל בשיעור", "עזרה וציון"];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -12,7 +12,7 @@ export function LessonPrep() {
   const [step, setStep] = useState(0);
   const [stations, setStations] = useState<PrepStation[]>([]);
   const [exercises, setExercises] = useState<TeacherExercise[]>([]);
-  const [preview, setPreview] = useState<Preview | InquiryPreview | null>(null);
+  const [preview, setPreview] = useState<InquiryPreview | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
@@ -145,7 +145,7 @@ export function LessonPrep() {
               {exercises.map((e) => (
                 <button key={e.id} className={`picker-item ${s.exercise_id === e.id ? "sel" : ""}`} disabled={!e.available}
                   onClick={() => set({ exercise_id: e.id })} aria-pressed={s.exercise_id === e.id}>
-                  <span className="ex-main"><b>{e.number} · {e.title}</b><span>{e.subtitle}</span>
+                  <span className="ex-main"><b>{heading(e.number, e.title)}</b><span>{e.subtitle}</span>
                     {e.meta_minutes ? <span className="muted sm">כ־{e.meta_minutes} דקות · {e.meta_grades}{e.meta_prior ? ` · ידע קודם: ${e.meta_prior}` : ""}</span> : null}
                     {e.kind === "inquiry" && <span className="muted sm">ניסוי חקר · {e.station_title} · {e.source === "sim" ? "סימולציה" : e.source === "recording" ? "הקלטה" : "עמדה חיה"}{e.generated ? " · נוצר במחולל" : ""}</span>}
                     {e.goal && <span className="muted sm">מטרה: {e.goal}</span>}
@@ -181,55 +181,10 @@ export function LessonPrep() {
             </section>
           </>
         )}
-        {step === 2 && preview && preview.kind !== "inquiry" && (
-          <section className="panel t-section">
-            <div className="pv-head">
-              <div>
-                <div className="t-h">{preview.number} · {preview.title}</div>
-                <div className="muted">{preview.student.goal}</div>
-              </div>
-              <span className={`chip ${preview.status === "approved" ? "okc" : "draft"}`}>{preview.status === "approved" ? "תוכן מאושר" : "תוכן טיוטה"}</span>
-              <label className="pv-keytoggle"><input type="checkbox" checked={showKey} onChange={(e) => setShowKey(e.target.checked)} /> הצגת המפתח (למורה בלבד)</label>
-            </div>
-            <p className="muted sm">אצל התלמיד הכותרת היא רק „{preview.number}“, בלי שם, כדי לא לחשוף את התשובה. לחצו על שלב כדי לראות מה התלמיד מקבל בו.</p>
-            <ExerciseFlow p={preview} showKey={showKey} />
-            {showKey && <div className="pv-conclusion"><b>מסקנה:</b> {preview.key.conclusion}</div>}
-          </section>
-        )}
-
-        {step === 3 && preview && preview.kind !== "inquiry" && (
-          <>
-            <section className="panel t-section print-sheet">
-              <div className="print-only print-head">דף הגדרה לעמדה · {preview.number} · {s.date}{s.class_name ? ` · כיתה ${s.class_name}` : ""} · {s.stations} עמדות</div>
-              <div className="t-head-row">
-                <div className="t-h">הגדרת העמדה הפיזית</div>
-                <button className="secondary auto no-print" onClick={() => window.print()}>הדפסה ללבורנט</button>
-              </div>
-              <p className="muted sm">{preview.setup.note} ערך עם סימן ? הוא הצעה שצריך לאמת בעמדה.</p>
-              <a className="secondary auto link-btn" href={`/api/teacher/prep/${preview.id}/sheet${s.level ? `?level=${s.level}` : ""}`} target="_blank" rel="noopener">דף הכנה למורה (להדפסה)</a>
-              <StationSetup p={preview} />
-              <div className="print-only print-sign">הוכן בידי: ____________ · נבדק בעמדה: ____________ · שעה: ________</div>
-            </section>
-            <section className="panel t-section">
-              <div className="t-h">מה משתנה במהלך ההרצה <span className="muted sm">(למורה בלבד)</span></div>
-              <Scenario p={preview} />
-            </section>
-            <section className="panel t-section">
-              <div className="t-h">בדיקת מעטפת הבטיחות על ההקלטה</div>
-              <EnvelopeCheck p={preview} />
-              <label className="prep-check">
-                <input type="checkbox" checked={s.setup_ack} onChange={(e) => set({ setup_ack: e.target.checked })} />
-                עברתי על ההגדרה והבטיחות
-              </label>
-              <p className="muted sm">תדריך הבטיחות, בדיקת העמדה והתצוגה הפשוטה נמצאים בשלב הבא, ״מה פעיל בשיעור״.</p>
-            </section>
-          </>
-        )}
-
         {step === 4 && (
           <section className="panel t-section">
             <div className="t-h">מה פעיל בשיעור</div>
-            <p className="muted sm">ברירות המחדל נקבעות לפי התרגיל ({inq ? (inq.source === "sim" ? "סימולציה" : inq.source === "recording" ? "הקלטה" : "עמדה חיה") : "הקלטה"}) ולפי רמת הכיתה. אפשר לשנות לשיעור הזה בלבד.</p>
+            <p className="muted sm">ברירות המחדל נקבעות לפי התרגיל ({inq ? (inq.source === "sim" ? "סימולציה" : inq.source === "recording" ? "הקלטה" : "עמדה חיה") : "ניסוי חקר"}) ולפי רמת הכיתה. אפשר לשנות לשיעור הזה בלבד.</p>
             {[...new Set(mods.map((m) => m.group))].map((g) => (
               <fieldset key={g} className="prep-mods">
                 <legend>{mods.find((m) => m.group === g)?.group_title}</legend>

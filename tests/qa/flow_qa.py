@@ -8,7 +8,7 @@ Every inquiry exercise in the library goes through the same checks, with no code
   INQ-TEACHER the teacher's card, log, abilities and the assessment assistant (draft, no key), with no name
   INQ-REPORT  the lesson in the class report (phases, abilities), the student report and the CSV
   INQ-PREP    the prep preview and the printable sheet
-One JSON line per case and exercise, as tests/qa/api_qa.py writes:
+One JSON line per case and exercise:
     {"id": "INQ-LEAK:EXP-1", "title": ..., "status": "pass|fail", "detail": ...}
 
     python3 tests/qa/flow_qa.py out/qa-flow.jsonl
@@ -126,9 +126,9 @@ def run_exercise(xid: str, ex: dict, t: TestClient):
         rep = t.get("/api/teacher/class", params={"name": cls}).json()
         st = t.get(f"/api/teacher/students/{ids[0]}", params={"class_name": cls}).json()
         csv = t.get(f"/api/teacher/lessons/{lid}/export.csv")
-        ok = any(s["state"].startswith("flow:") and s["sessions"] for s in rep["stages"]) and rep["abilities"]["items"] \
+        ok = any(s["sessions"] for s in rep["stages"]) and rep["abilities"]["items"] \
             and st["inquiry"] and csv.status_code == 200 and "קבוצת QA" in csv.text
-        return ok, f"שלבים: {sum(1 for s in rep['stages'] if s['state'].startswith('flow:'))} · חקר בדוח התלמיד: {len(st['inquiry'])}"
+        return ok, f"שלבים: {sum(1 for s in rep['stages'] if s['sessions'])} · חקר בדוח התלמיד: {len(st['inquiry'])}"
 
     @case(f"INQ-PREP:{xid}", "תצוגה מקדימה בהכנה ודף הכנה להדפסה")
     def _():

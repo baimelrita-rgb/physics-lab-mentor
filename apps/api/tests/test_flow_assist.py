@@ -11,7 +11,7 @@ from lab import app as appmod
 from lab.ai_provider import SimulatedProvider
 from lab.flow import FlowSession
 from lab.llm import Gateway
-from test_stage3 import Fake
+from helpers import Fake
 from tests.test_flow import RECS, Clock
 
 

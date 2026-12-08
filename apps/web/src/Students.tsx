@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { countM } from "./texts";
 import { StudentAssist } from "./AssistPanel";
 import { ApiError, teacherApi, type StudentDetail, type StudentsOverview } from "./api";
 import { ClassNav, TeacherHeader, setQuery } from "./Teacher";
@@ -12,15 +11,6 @@ function heat(v: number | null): [string, string] {
   return ["#FBE3E3", "#8A1F1F"];
 }
 const ddmm = (d: string) => d.slice(5).split("-").reverse().join(".");
-
-function Trend({ values }: { values: (number | null)[] }) {
-  if (!values.length) return <span className="muted sm">—</span>;
-  return (
-    <span className="st-trend" dir="ltr" title={values.map((v) => (v === null ? "—" : `${Math.round(v * 100)}%`)).join(" → ")}>
-      {values.map((v, i) => <i key={i} style={{ height: `${Math.max(8, (v ?? 0) * 100)}%`, background: heat(v === null ? null : v * 2)[1] }} />)}
-    </span>
-  );
-}
 
 export function Students() {
   const [classes, setClasses] = useState<{ name: string; lessons: number }[]>([]);
@@ -89,14 +79,14 @@ export function Students() {
               <div className="t-h">תלמידי {name}</div>
               {ov && !ov.students.length && <p className="muted">עדיין אין תלמידים ברשימה. הוסיפו שמות בטופס שבצד.</p>}
               {ov && ov.unassigned_sessions > 0 && (
-                <div className="note sm">{ov.unassigned_sessions} מתוך {ov.sessions} עמדות בכיתה הזו לא שויכו לתלמידים (הצטרפו לפני שהייתה רשימה). אפשר לשייך מתוך יומן העמדה בשיעור.</div>
+                <div className="note sm">{ov.unassigned_sessions} מתוך {ov.sessions} קבוצות בכיתה הזו לא שויכו לתלמידים: הן לא סימנו שמות במסך ההצטרפות.</div>
               )}
               {ov && ov.students.length > 0 && (
                 <div className="cv-scroll">
                   <table className="st-table">
                     <thead>
-                      <tr><th>תלמיד</th><th>שיעורים</th>{ov.aspects.map((a) => <th key={a} className="st-asp">{a}</th>)}
-                        {(ov.abilities?.length ?? 0) > 0 && <th className="st-asp" title="ממוצע היכולות בניסויי החקר, 0 עד 2">יכולות חקר</th>}<th>מגמה</th><th>תפיסות שגויות</th><th>אחרון</th></tr>
+                      <tr><th>תלמיד</th><th>שיעורים</th>{ov.abilities.map((a) => <th key={a.id} className="st-asp" title="ממוצע 0 עד 2">{a.title}</th>)}
+                        <th>תפיסות שגויות</th><th>אחרון</th></tr>
                     </thead>
                     <tbody>
                       {[...active, ...inactive].map((s) => (
@@ -104,14 +94,10 @@ export function Students() {
                           tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(s.id)}>
                           <th>{s.name}{!s.active && <span className="muted sm"> (לא פעיל)</span>}</th>
                           <td className="cv-plain">{s.lessons}</td>
-                          {s.aspects.map((v, i) => { const [bg, fg] = heat(v); return <td key={i} className="st-cell" style={{ background: bg, color: fg }}>{v === null ? "—" : v.toFixed(1)}</td>; })}
-                          {(ov.abilities?.length ?? 0) > 0 && (() => {
-                            const xs = Object.values(s.abilities ?? {}).filter((x): x is number => x !== null);
-                            const v = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; const [bg, fg] = heat(v);
-                            return <td className="st-cell" style={{ background: bg, color: fg }}
-                              title={Object.entries(s.abilities ?? {}).map(([k, x]) => `${ov.abilities!.find((a) => a.id === k)?.title ?? k}: ${x ?? "—"}`).join(" · ")}>{v === null ? "—" : v.toFixed(1)}</td>;
-                          })()}
-                          <td><Trend values={s.trend} /></td>
+                          {ov.abilities.map((a) => {
+                            const v = s.abilities[a.id] ?? null; const [bg, fg] = heat(v);
+                            return <td key={a.id} className="st-cell" style={{ background: bg, color: fg }}>{v === null ? "—" : v.toFixed(1)}</td>;
+                          })}
                           <td className="st-mis">{s.misconceptions.map((m) => <span key={m.id} className="st-mchip" title={m.label}>{m.label}</span>)}</td>
                           <td className="muted sm" dir="ltr">{s.last ? ddmm(s.last) : "—"}</td>
                         </tr>
@@ -120,7 +106,7 @@ export function Students() {
                   </table>
                 </div>
               )}
-              <p className="muted sm">ציון של תלמיד הוא הציון של הקבוצה שלו בכל שיעור. לחצו על שורה לפירוט.</p>
+              <p className="muted sm">ציון של תלמיד הוא הציון של הקבוצה שלו בכל ניסוי חקר, לפי יכולות (0 עד 2). לחצו על שורה לפירוט.</p>
             </section>
 
             <aside className="panel t-section st-side">
@@ -164,31 +150,10 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
 
         <StudentAssist key={id} load={() => teacherApi.studentAssist(id, className)} />
 
-        {(d.sessions.length > 0 || !d.inquiry?.length) && <>
-        <div className="t-h sm2">ממוצע מחוון</div>
-        <div className="st-avg">
-          {d.aspects.map((a, i) => { const v = d.averages[i]; const [bg, fg] = heat(v); return (
-            <div key={a} style={{ background: bg, color: fg }}><span className="sm">{a}</span><b>{v === null ? "—" : v.toFixed(1)}</b></div>); })}
-        </div>
-
-        <div className="t-h sm2">שליטה בכרטיסי ידע</div>
-        <div className="st-mastery">
-          {d.mastery.map((m) => (
-            <div key={m.id} className={m.value === null ? "nodata" : ""}>
-              <span className="sm">{m.title}</span>
-              {m.value === null ? <span className="muted sm">אין נתונים</span> : (
-                <><div className="cv-mtrack"><div style={{ width: `${m.value * 100}%` }} /></div><b className="sm">{Math.round(m.value * 100)}%</b></>
-              )}
-            </div>
-          ))}
-        </div>
-
-        </>}
-
-        {(d.ability_mastery?.length ?? 0) > 0 && <>
+        {(d.ability_mastery.length) > 0 && <>
           <div className="t-h sm2">יכולות חקר</div>
           <div className="st-mastery">
-            {d.ability_mastery!.map((m) => (
+            {d.ability_mastery.map((m) => (
               <div key={m.id} className={m.value === null ? "nodata" : ""}>
                 <span className="sm">{m.title}</span>
                 {m.value === null ? <span className="muted sm">אין נתונים</span> : (
@@ -199,10 +164,10 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
           </div>
         </>}
 
-        {(d.inquiry?.length ?? 0) > 0 && <>
-          <div className="t-h sm2">ניסויי חקר ({d.inquiry!.length})</div>
+        {d.inquiry.length > 0 && <>
+          <div className="t-h sm2">ניסויי חקר ({d.inquiry.length})</div>
           <ol className="st-timeline">
-            {[...d.inquiry!].reverse().map((s) => (
+            {[...d.inquiry].reverse().map((s) => (
               <li key={s.session}>
                 <div className="t-card-top">
                   <b dir="ltr">{ddmm(s.date)}</b>
@@ -218,32 +183,13 @@ function StudentDrawer({ id, className, onClose, onChanged }: { id: string; clas
                   </div>
                 ) : <div className="muted sm">עוד לא הוערך</div>}
                 {(s.misconceptions?.length ?? 0) > 0 && <div className="st-mis">{s.misconceptions!.map((m) => <span key={m.id} className="st-mchip">{m.label}</span>)}</div>}
+                {s.teacher_note && <div className="sm">הערת מורה: {s.teacher_note}</div>}
               </li>
             ))}
           </ol>
         </>}
 
-        {(d.sessions.length > 0 || !d.inquiry?.length) && <div className="t-h sm2">שיעורים ({d.sessions.length})</div>}
-        {!d.sessions.length && !d.inquiry?.length && <p className="muted sm">עדיין לא השתתף בשיעור.</p>}
-        <ol className="st-timeline">
-          {[...d.sessions].reverse().map((s) => (
-            <li key={s.session}>
-              <div className="t-card-top">
-                <b dir="ltr">{ddmm(s.date)}</b>
-                <span className="sm">תרגיל {s.number} · {s.title}</span>
-                <span className="cv-lv sm">{s.level ? s.level_label : "רמה: לא נקבעה"}</span>
-                <a className="sm" href={`/teacher/${s.lesson}`}>לשיעור</a>
-              </div>
-              <div className="muted sm">{s.group}{s.partners.length ? ` · עם ${s.partners.join(", ")}` : ""} · {s.finished ? "סיים/ה" : `הגיע/ה עד ${s.stage}`} · {countM(s.hints, "רמז", "רמזים")}</div>
-              <div className="st-scores">
-                {s.scores.map((v, i) => { const [bg, fg] = heat(v); return <span key={i} title={d.aspects[i]} style={{ background: bg, color: fg }}>{v ?? "—"}</span>; })}
-                <b className="sm">{s.total}/8{s.confirmed ? " · אושר" : " · מוצע"}</b>
-              </div>
-              {s.misconceptions.length > 0 && <div className="st-mis">{s.misconceptions.map((m) => <span key={m.id} className="st-mchip">{m.label}</span>)}</div>}
-              {s.teacher_note && <div className="sm">הערת מורה: {s.teacher_note}</div>}
-            </li>
-          ))}
-        </ol>
+        {!d.inquiry.length && <p className="muted sm">עדיין לא השתתף/ה בניסוי חקר.</p>}
       </aside>
     </div>
   );

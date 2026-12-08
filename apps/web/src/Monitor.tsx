@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fmt } from "./Chart";
+import { fmt } from "./format";
 import { HomeLink } from "./HomeLink";
 
 type Row = { key: string; name: string; unit: string; group: string; value: number | null; quality: string; last_value_t: number | null };

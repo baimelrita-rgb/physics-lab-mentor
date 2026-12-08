@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 
 from lab import app as appmod
 from lab.live import FrameError, LiveStation
-from test_stage1 import recs  # noqa: F401
 
 H = {"X-Device-Token": "dev-edge-token"}
 
@@ -81,33 +80,17 @@ def test_frequency_noise_around_50hz_is_not_a_violation():
     assert {r["id"]: r["state"] for r in st.monitor()["rules"]}["R-MOT-03"] == "stop"
 
 
-def test_teacher_confirms_scores_and_exports_csv():
-    c = TestClient(appmod.app)
-    lid = c.post("/api/teacher/lessons", json={"exercise_id": "EX-01"}).json()["lesson"]["id"]
-    code = c.get(f"/api/teacher/lessons/{lid}").json()["lesson"]["code"]
-    sid = c.post("/api/join", json={"code": code, "label": "קבוצה ג"}).json()["id"]
-    assert c.post(f"/api/teacher/sessions/{sid}/scores", json={"scores": [2, 1, 3, 0]}).status_code == 422
-    d = c.post(f"/api/teacher/sessions/{sid}/scores", json={"scores": [2, 1, 1, 0], "note": "עבודה יפה"}).json()
-    assert d["confirmed_scores"] == [2, 1, 1, 0]
-    card = c.get(f"/api/teacher/lessons/{lid}").json()["cards"][0]
-    assert card["confirmed"] and card["total"] == 4
-    r = c.get(f"/api/teacher/lessons/{lid}/export.csv")
-    text = r.content.decode("utf-8")
-    assert text.startswith("﻿") and "קבוצה ג" in text and "עבודה יפה" in text
-    import csv, io
-    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
-    assert rows[1][next(i for i, h in enumerate(rows[0]) if h.startswith("סה״כ"))] == "4" and rows[1][rows[0].index("ציון אושר")] == "כן"
-
-
-def test_student_never_sees_exercise_names(recs):
+def test_student_never_sees_exercise_names():
+    """The public list (the practice picker) has numbers only; the old exercises it replaced are not listed and
+    their names, which can reveal the answer, appear nowhere."""
     from lab import content
-    from test_stage1 import new
+    from lab.flow import exercises as flow_exercises
     c = TestClient(appmod.app)
-    public = json.dumps(c.get("/api/exercises").json(), ensure_ascii=False)
-    for ex_id, ex in content.exercises()["exercises"].items():
-        s, _ = new(recs, ex_id)
-        view = json.dumps(s.student_view(), ensure_ascii=False)
-        for name in (ex["title"], ex["subtitle"]):
-            assert name not in view and name not in public, (ex_id, name)
-        assert s.student_view()["exercise"]["number"] == f"תרגיל {int(ex_id[-2:])}"
-    assert "האטה בציר" in json.dumps(c.get("/api/teacher/exercises").json(), ensure_ascii=False)
+    items = c.get("/api/exercises").json()
+    assert {x["id"] for x in items} == set(flow_exercises())
+    assert all(set(x) == {"id", "number", "status", "available"} for x in items)
+    public = json.dumps(items, ensure_ascii=False)
+    for ex in content.exercises()["exercises"].values():
+        assert ex["title"] not in public and ex["subtitle"] not in public
+    teacher = c.get("/api/teacher/exercises").json()
+    assert all(x["kind"] == "inquiry" and x["title"] for x in teacher)

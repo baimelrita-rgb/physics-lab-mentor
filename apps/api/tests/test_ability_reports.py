@@ -94,9 +94,9 @@ def test_the_trend_counts_inquiry_groups():
     lid, f = _group(t, "י׳ חקר5", [], "ק", [2, 2, 2, 1], date="2026-10-01")
     lessons.append(appmod.LESSONS[lid])
     from lab import classview
-    rows = classview.trend(lessons, appmod.SESSIONS, flows=appmod.FLOWS)
+    rows = classview.trend(lessons, appmod.FLOWS)
     row = rows[0]
-    assert row["lessons"][0]["average"] == 7 and row["lessons"][0]["groups"] == 1 and row["aspects"] is None
+    assert row["lessons"][0]["average"] == 7 and row["lessons"][0]["groups"] == 1 and "aspects" not in row
     assert len(row["abilities"]) == 4 and row["abilities"][3]["average"] == 1
     appmod.FLOWS.pop(f.id, None)
 

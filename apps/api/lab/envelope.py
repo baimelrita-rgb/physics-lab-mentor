@@ -38,8 +38,7 @@ def approve(rule_id: str, user: str, note: str = ""):
     layer = content.overrides()
     layer.setdefault("envelope", {})[rule_id] = {"status": "approved", "approved_by": user,
                                                  "approved_at": time.strftime("%Y-%m-%d"), "approval_note": note[:200]}
-    from .editor import _save
-    _save(layer)
+    content.save_overrides(layer)
     _cache.clear()                                    # cached events carry the status
 
 

@@ -174,6 +174,8 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         return f"חזרו לשלב: {_phase_title(f, g('to', '')) if g('to') else ''}".strip()
     if t == "hint":
         return f"רמז {g('level', '')}: {g('text')}"
+    if t == "teacher.hint":
+        return f"רמז מהמורה: {g('text')}"
     if t == "ask":
         return f"שאלה למנטור: {g('text')}"
     if t == "mentor.said":
@@ -356,12 +358,16 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         f.sync_clock()
         f._say(None)
         log("teacher.resumed")
-    elif name == "hint":                      # the teacher's hint counts against the quota but skips the gap
+    elif name == "hint":                      # a ladder hint counts against the quota but skips the gap
+        if text:                              # the teacher's own words do not use up a step of the ladder
+            log("teacher.hint", text=text)
+            _teacher_says(f, text, "רמז מהמורה")
+            return
         hints = list(f.hints)
         n = f.hints_used()
-        if not text and n >= len(hints):
+        if n >= len(hints):
             raise FlowError(["הקבוצה קיבלה את כל הרמזים. אפשר לכתוב רמז משלכם"])
-        body = text or f._fill(hints[n])
+        body = f._fill(hints[n])
         f._log("hint", by="teacher", origin="teacher", level=n + 1, text=body)
         _teacher_says(f, body, "רמז מהמורה")
     elif name == "hand_done":
@@ -403,6 +409,9 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         scores = data.get("scores") or {}
         if set(scores) != set(ids) or any(v not in (0, 1, 2) for v in scores.values()):
             raise FlowError(["צריך ציון 0, 1 או 2 לכל יכולת"])
+        suggested = {a["id"]: a["score"] for a in abilities.suggest(f)}
+        if not text and any(int(scores[k]) != suggested.get(k) for k in ids):
+            raise FlowError(["ציון ששונה מההצעה צריך הערה קצרה: למה"])
         f.rec["teacher_abilities"] = {"scores": {k: int(scores[k]) for k in ids}, "note": text, "locked": False, "at": f.clock()}
         log("teacher.abilities", text=f"המורה אישר/ה את היכולות ({sum(scores.values())} מתוך {2 * len(ids)})")
     elif name == "confirm_suggested":         # take the suggestion as it is, when it is complete
