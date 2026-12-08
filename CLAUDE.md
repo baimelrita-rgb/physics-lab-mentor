@@ -1,7 +1,7 @@
 # Physics lab mentor · notes for Claude
 
 Start with [HANDOFF.md](HANDOFF.md): current state, how to run, decisions, open questions and the next step
-(wave 1 of docs/14-improvement-plan-after-teacher-study.md).
+(section 6; the v2 plan is docs/23-change-plan-v2.md, the gaps against the requirements docs/25-gap-report-v2.md).
 
 - The product owner works in Hebrew. Report progress in Hebrew, step by step, without asking for approval between steps.
 - UI text is Hebrew, RTL. Use correct grammatical gender in student-facing text.
