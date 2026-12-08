@@ -150,7 +150,7 @@ def test_a_verify_window_must_follow_the_test():
     assert any("לפני שהבדיקה" in r for r in e.value.reasons)
 
 
-def test_a_conclusion_needs_numbers_units_and_rows_and_transfer_gets_one_more_try():
+def test_a_conclusion_needs_numbers_units_and_rows_and_transfer_needs_a_reason():
     f, c = _flow()
     _to_hypotheses(f, c)
     f.act("hypotheses", HYPS)
@@ -162,8 +162,15 @@ def test_a_conclusion_needs_numbers_units_and_rows_and_transfer_gets_one_more_tr
     f.act("conclude", GOOD_CONCLUSION)
     with pytest.raises(FlowError):
         f.act("transfer", {"text": "לא יודע"})
-    f.act("transfer", {"text": "לא יודע עדיין"})
-    assert f.rec["ended"] == "done" and f.rec["transfer"]["good"] is False
+    from lab.flow import teacher as ft
+    assert not any(a["title"] == "שאלת ההעברה בלי נימוק" for a in ft.card(f, 0)["alerts"])
+    with pytest.raises(FlowError) as e:                   # always a reason (REQ-C-02): no "done" without one
+        f.act("transfer", {"text": "לא יודע עדיין"})
+    assert "לבקש את המורה" in e.value.reasons[0] and f.rec["ended"] is None
+    assert any(a["title"] == "שאלת ההעברה בלי נימוק" for a in ft.card(f, 0)["alerts"])
+    f.act("transfer", {"text": "נשנה רק דבר אחד בכל פעם, נשאיר את השאר קבוע ונשווה חלונות יציבים לבסיס"})
+    assert f.rec["ended"] == "done" and f.rec["transfer"]["good"]
+    assert not any(a["title"] == "שאלת ההעברה בלי נימוק" for a in ft.card(f, 0)["alerts"])
 
 
 def test_ending_with_missing_information_is_a_proper_end():

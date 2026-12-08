@@ -283,6 +283,11 @@ def card(f: FlowSession, index: int) -> dict:
         log = next((e.get("log", "") for e in f.engine.teacher_events() if e["id"] == ch.get("event")), "")
         alerts.append({"kind": "trigger", "title": "ממתינים לאירוע מהמורה", "text": f"{f.label}: {log or ch.get('event', '')}",
                        "suggest": "כשתרצו, הפעילו את האירוע מיומן הקבוצה (״הפעלה״).", "event": ch.get("event")})
+    tr = f.rec.get("transfer") or {}
+    if not f.rec["ended"] and f.rec.get("transfer_tries", 0) >= 2 and not tr.get("accepted"):
+        alerts.append({"kind": "struggling", "title": "שאלת ההעברה בלי נימוק",
+                       "text": f"{f.label}: {f.rec['transfer_tries']} ניסיונות. התשובה האחרונה: {tr.get('text', '')}",
+                       "suggest": "גשו לקבוצה ושאלו איך הם היו בודקים: מה משנים ומה משאירים קבוע."})
     if not f.rec["ended"] and not f.rec.get("paused") and in_phase > STUCK_S:
         alerts.append({"kind": "stuck", "title": "תקועים בשלב", "text": f"{f.label}: {in_phase // 60} דקות ב{_phase_title(f, f.phase)}",
                        "suggest": "שלחו רמז או גשו לקבוצה."})

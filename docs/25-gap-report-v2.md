@@ -8,8 +8,8 @@
 
 | מצב | מספר דרישות |
 |---|---|
-| ✓ ממומש ונבדק | 35 |
-| ◐ חלקי | 15 |
+| ✓ ממומש ונבדק | 36 |
+| ◐ חלקי | 14 |
 | ✗ לא ממומש | 3 |
 | — מחוץ להיקף | 1 |
 | **סה״כ** | **54** |
@@ -22,7 +22,7 @@
 
 1. **מראה של מסך התלמיד למורה (REQ-R-02, ◐).** המורה יכולה לעצור קבוצה, לשלוח רמז ולראות את היומן, אבל לא את המסך שהקבוצה רואה. בגרסה הישנה יש מראה, ובארכיטקטורה מתוכננת נקודת קצה `/mirror`.
 2. **תפקידים בזוג (REQ-W-01, ✗).** מפעיל מסך ומתעד, והחלפה לפני האימות. נדרש במסמכי הניסוי, ועדיין אין לזה קוד.
-3. **שאלת ההעברה (REQ-C-02, ◐).** בניסיון השני התשובה מתקבלת גם בלי נימוק, והתרגיל מסומן "הושלם". זו בחירה מכוונת ("עוד ניסיון אחד", כמו בשאלת היציאה הישנה), אבל היא סותרת את הדרישה. **החלטה של בעלת המוצר:** להשאיר, או לדרוש נימוק ולשלוח למורה אחרי שני ניסיונות.
+3. ~~**שאלת ההעברה (REQ-C-02)**~~ נסגר: לפי החלטת בעלת המוצר (8 בדצמבר 2026), מתקבלת רק תשובה מנומקת. מהניסיון השני הקבוצה מקבלת הצעה לבקש את המורה, ובכרטיס של המורה מופיעה התראה.
 4. **ערוץ שלא הוקלט (REQ-S-04, ✗).** היום הערוץ פשוט לא מוצע. הדרישה היא להראות "הערוץ לא הוקלט" ולהחזיר את הבחירה לתלמיד.
 5. **דחיית הצעה של המנטור (REQ-T-06, ✗).** המנטור בשלד לא מציע בדיקה, ולכן אין מה לדחות. אם רוצים את זה, צריך קודם החלטה שהמנטור כן מציע.
 6. **"לא נרשמה הוראה" (REQ-E-02, ◐) וחיווי של ערוץ חיוני שחסר (REQ-M-08, ◐).** אלה הבחנות שהתלמיד צריך לראות במסך, ולא רק בנתונים.
@@ -68,7 +68,7 @@
 | REQ-V-03 | בכל תוצאה המנטור מחזיר לתחזית שנכתבה | ✓ | `session.py:652-660` (`result_arrived` / "התחזית טרם אומתה"), `A-INTERVENE.yaml` (`back_to_prediction`) · `test_flow_faults.py::test_exp4_two_paths_on_the_same_record_get_different_feedback` | |
 | REQ-V-04 | סתירה בין מקורות פותחת סבב בירור; אפשר לסיים ב"המידע לא מספיק" | ✓ | `session.py:478-480` ("אותו ערוץ, אותו רגע, ואז הערך"), `session.py:482` (`do_recheck`), `session.py:738` · `test_flow_faults.py::test_exp4_two_paths_...`, `test_flow_faults.py::test_exp3_an_open_ending_with_the_missing_reading_goes_to_the_teacher` | |
 | REQ-C-01 | מסקנה עם מספרים ויחידות שמצביעה על שורות בטבלה | ✓ | `session.py:688-708` · `test_flow.py::test_a_conclusion_needs_numbers_units_and_rows_and_transfer_gets_one_more_try` | |
-| REQ-C-02 | שאלת העברה; "התרגיל הושלם" רק אחרי תשובה מנומקת | ◐ | `session.py:720-736` · `test_flow.py::test_a_conclusion_needs_numbers_units_and_rows_and_transfer_gets_one_more_try` | בניסיון השני התשובה מתקבלת גם בלי נימוק ("לא יודע עדיין"), והתרגיל מסומן כהושלם; המבחן מאשר את ההתנהגות הזו |
+| REQ-C-02 | שאלת העברה; "התרגיל הושלם" רק אחרי תשובה מנומקת | ✓ | `flow/session.py` (`do_transfer`: מתקבלת רק תשובה מנומקת; מהניסיון השני התראה למורה ב־`flow/teacher.py`, `card`) · `test_flow.py::test_a_conclusion_needs_numbers_units_and_rows_and_transfer_needs_a_reason` | |
 | REQ-C-03 | סיום מסויג תקין ("זיהיתי חריגה… חסרה לי קריאה…") | ✓ | `session.py:738-746` (`end_open`), `session.py:709-717` (`overclaim`) · `test_flow.py::test_ending_with_missing_information_is_a_proper_end`, `test_flow_faults.py::test_exp4_recheck_at_another_moment_then_a_qualified_conclusion` | |
 | REQ-C-04 | בסוף נשמרים פתרון, שלושה חלונות, פעולה, העברה, וצפייה חוזרת בתחזית, גרף ומסקנה | ◐ | `session.py:1103-1108` (`to_doc`), `Workbench.tsx:860-879` (`Ended`) · `test_flow.py::test_a_session_survives_a_restart` | מסך הסיום לא מציג שוב את התחזית; אין מבחן שבודק את מה שנשמר ומוצג בסוף |
 | REQ-G-01 | המנטור שואל לפי מה שהתלמיד עשה; שני תלמידים מקבלים שאלות שונות | ✓ | `session.py:137-152`, `session.py:166-174` · `test_flow_faults.py::test_exp4_two_paths_on_the_same_record_get_different_feedback`, `test_flow.py::test_the_ai_gateway_rephrases_only_with_the_groups_facts` | |

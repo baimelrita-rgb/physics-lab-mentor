@@ -729,11 +729,14 @@ class FlowSession:
         words = len([t for t in toks if re.match(r"[א-תA-Za-z]", t)])
         self.rec["transfer_tries"] += 1
         good = bool(hits) and words >= 6
-        accepted = good or self.rec["transfer_tries"] >= 2          # one more try, as with the exit question
+        accepted = good                       # always a reasoned answer (product decision, Dec 2026; REQ-C-02)
         self.rec["transfer"] = {"text": text, "concepts": hits, "good": good, "accepted": accepted}
         self._log("transfer", text=text, concepts=hits, good=good)
         if not accepted:
-            raise FlowError(["הסבירו בעוד משפט איך הייתם בודקים: מה משנים ומה משאירים קבוע?"])
+            again = "הסבירו בעוד משפט איך הייתם בודקים: מה משנים ומה משאירים קבוע?"
+            if self.rec["transfer_tries"] >= 2:                   # the teacher's card shows it from now on
+                again += " אם נתקעתם, אפשר לבקש את המורה."
+            raise FlowError([again])
 
     def do_end_open(self, d: dict):
         missing = " ".join(str(d.get("missing", "")).split())[:300]
