@@ -1,0 +1,94 @@
+# דוח פערים · גרסה 2 מול טבלת הדרישות
+
+נכון ל־8 בדצמבר 2026, אחרי שלבים 1–10 של [תוכנית השינוי](23-change-plan-v2.md). הדוח עובר על כל שורה בטבלת הדרישות (REQ) של [docs/21](21-architecture-v2.md), סעיף 1.2, ובודק אם שלד ניסויי החקר מממש אותה. רק הקוד החדש נספר כראיה: `lab/flow/`, `measure.py`, `tests_plan.py`, `abilities.py`, שולחן העבודה ב־`apps/web/src/workbench/` ו־`FlowTeacher.tsx`. הקוד הישן (`session.py`, `Station.tsx`) יוסר, ולכן הוא לא נספר.
+
+לכל שורה יש ראיה: מקום בקוד ומבחן (`apps/api/tests/`) או הליכה בדפדפן (`tests/e2e/`). מקרא: ✓ ממומש ונבדק · ◐ חלקי · ✗ לא ממומש · — מחוץ להיקף (עמדה חיה).
+
+## סיכום
+
+| מצב | מספר דרישות |
+|---|---|
+| ✓ ממומש ונבדק | 35 |
+| ◐ חלקי | 15 |
+| ✗ לא ממומש | 3 |
+| — מחוץ להיקף | 1 |
+| **סה״כ** | **54** |
+
+בנוסף, `tests/qa/flow_qa.py` מריץ על כל 13 ניסויי החקר את אותן בדיקות קבלה: פתירות, אין מילת תשובה במסכי הקבוצה, מסכי המורה, הדוחות ודף ההכנה. כל 66 הבדיקות עוברות.
+
+## מה כדאי לסגור קודם
+
+הסדר לפי מה שמורה תרגיש בשיעור אמיתי:
+
+1. **מראה של מסך התלמיד למורה (REQ-R-02, ◐).** המורה יכולה לעצור קבוצה, לשלוח רמז ולראות את היומן, אבל לא את המסך שהקבוצה רואה. בגרסה הישנה יש מראה, ובארכיטקטורה מתוכננת נקודת קצה `/mirror`.
+2. **תפקידים בזוג (REQ-W-01, ✗).** מפעיל מסך ומתעד, והחלפה לפני האימות. נדרש במסמכי הניסוי, ועדיין אין לזה קוד.
+3. **שאלת ההעברה (REQ-C-02, ◐).** בניסיון השני התשובה מתקבלת גם בלי נימוק, והתרגיל מסומן "הושלם". זו בחירה מכוונת ("עוד ניסיון אחד", כמו בשאלת היציאה הישנה), אבל היא סותרת את הדרישה. **החלטה של בעלת המוצר:** להשאיר, או לדרוש נימוק ולשלוח למורה אחרי שני ניסיונות.
+4. **ערוץ שלא הוקלט (REQ-S-04, ✗).** היום הערוץ פשוט לא מוצע. הדרישה היא להראות "הערוץ לא הוקלט" ולהחזיר את הבחירה לתלמיד.
+5. **דחיית הצעה של המנטור (REQ-T-06, ✗).** המנטור בשלד לא מציע בדיקה, ולכן אין מה לדחות. אם רוצים את זה, צריך קודם החלטה שהמנטור כן מציע.
+6. **"לא נרשמה הוראה" (REQ-E-02, ◐) וחיווי של ערוץ חיוני שחסר (REQ-M-08, ◐).** אלה הבחנות שהתלמיד צריך לראות במסך, ולא רק בנתונים.
+7. **הקפאה וחזרה לרגע שמור (REQ-M-05, ◐), מסך הסיום (REQ-C-04, ◐) ובדיקת מוכנות לפני השיעור (REQ-R-07, ◐).**
+
+שאר הפריטים החלקיים חסרים בעיקר מבחן, ולא התנהגות: REQ-H-03, REQ-V-02 (המסלול "לא תקף"), REQ-G-02, REQ-G-05 ו־REQ-M-07. בנוסף, בקובץ ההקלטה אין מכשיר ייחוס ואין יומן אירועים נפרד (REQ-D-01). זה תלוי בנתונים מתלם.
+
+## הטבלה המלאה
+
+| REQ | הדרישה | מצב | ראיה | מה חסר |
+|---|---|---|---|---|
+| REQ-M-01 | בחירת אותות להשוואה לפני המדידה, ושמירתה | ✓ | `flow/session.py:246` (`do_task`, יומן `task.signals`) · `test_flow.py::test_lesson_join_and_actions_through_the_api` (בודק `task.signals` ביומן המורה) | |
+| REQ-M-02 | מדידת בסיס כחלון עם ערכים ויחידות, רק כשהחלון יציב | ✓ | `session.py:312-348`, `measure.py:114` · `test_measure.py::test_a_stable_baseline_window_with_mean_and_spread`, `test_flow.py::test_lesson_join_and_actions_through_the_api` (חלון לא תקין מחזיר 409) | |
+| REQ-M-03 | חיווי "ממתין להתייצבות" / "חלון יציב", ודחיית נקודה במעבר עם הסבר | ✓ | `measure.py:182` (`stable_now`), `Workbench.tsx:142` · `test_measure.py::test_the_live_indicator`, `test_flow.py::test_a_window_during_the_change_is_refused_and_kept_for_the_teacher` | |
+| REQ-M-04 | שורת מדידה: כל הערוצים מאותה דגימה | ✓ | `measure.py:205` (`snapshot`), `session.py:358-379` · `test_measure.py::test_a_snapshot_takes_every_channel_from_one_sample`, `test_flow_faults.py::test_exp3_a_row_after_the_stop_is_questioned_and_the_moment_before_is_saved` | |
+| REQ-M-05 | הקפאה, סמן אחורה, חזרה לרגע שמור ושחרור | ◐ | `Workbench.tsx:86-87,148-168,188` · `tests/e2e/faults.cjs:53-61` (הקשה על הגרף, קפיצה מהיומן, חצים) | חצי הזמן מופיעים רק בשורת מדידה (snapshot), לא בתרגילי חלון; אין חזרה לרגע שמור מהטבלה; כפתור ההקפאה והשחרור לא נבדקים |
+| REQ-M-06 | רזולוציית זמן של 0.1 ש׳ בניסויי תקלה | ✓ | `session.py:1050` (`dt` בתצוגה), `Workbench.tsx:85-87` · `test_flow_faults.py::test_through_the_api_and_after_a_restart` (`dt == 0.1`), `test_exp3_..._moment_before_is_saved` (שורה ב־tf+0.2) | |
+| REQ-M-07 | כל קריאה נושאת מקור, ערוץ/מוליך, זמן, ערך ויחידה, וסוג ערך | ◐ | `measure.py:20-36` (`channel_meta`: source, instance, value_kind), `measure.py:211`, `measure.py:256` · `test_measure.py::test_two_readings_must_match_to_be_compared` | השורה השמורה כוללת ערך, יחידה, איכות וגיל, אבל לא מקור וסוג ערך; `measure.match` (שבודק סוג ערך) לא נקרא מהפלואו; סוג הערך לא מוצג לתלמיד |
+| REQ-M-08 | חיווי רעננות ותקפות לכל כרטיס; "חסר תדר בפועל" כשערוץ חיוני חסר | ◐ | `Workbench.tsx:115-124` (טרי / ישן / חסר), `measure.py:127-132` · `test_measure.py::test_too_short_missing_and_stale_windows` | הכרטיס מראה רק "○ חסר" כללי; ערוץ חיוני שחסר במקור מוסתר בשקט ואין הודעה בשמו; תצוגת הרעננות לא נבדקת (גם לא ב־e2e) |
+| REQ-M-09 | טבלת השוואה של שלוש נקודות עם הפרשים ויחידות | ✓ | `measure.py:218` (`table`), `session.py:1029-1043`, `Workbench.tsx:266` · `test_measure.py::test_the_comparison_table_has_differences_with_units` | |
+| REQ-M-10 | גרפים על ציר זמן משותף, עם סמן אחד שקורא את כל הערוצים | ✓ | `SyncGraphs.tsx:31-62` (ציר אחד, בחירה אחת לכל הגרפים), `Workbench.tsx:115` (הכרטיסים קוראים את רגע הסמן) · `tests/e2e/faults.cjs:52-61`, `tests/e2e/workbench.cjs` | |
+| REQ-E-01 | יומן אירועים נגיש לתלמיד עם חותמות זמן על אותו ציר | ✓ | `session.py:1073` (`engine.events("student")`), `Workbench.tsx:185-188` · `test_flow.py::test_the_whole_loop_of_exercise_1` ("בקשת התלמידים אושרה" ביומן), `test_run_engine.py::test_phase_loss_and_trip_as_generic_transforms` ("היציאה נחסמה") | |
+| REQ-E-02 | הבחנה בין פקודה למדידה; "לא נרשמה הוראה" שונה מ"לא השתנה" | ◐ | `content/brains/stations/ST-MOT-VFD.yaml:37-38,113` (תדר מבוקש / תדר בפועל, `source: command`) · `test_flow.py::test_exercise_2_on_the_same_skeleton` | אין הודעה "לא נרשמה הוראה" כשערוץ פקודה חסר, ואין מבחן שבודק את ההבחנה בין פקודה למדידה |
+| REQ-E-03 | מצב הווסת כערוץ: פועל או יציאה חסומה | ✓ | `session.py:406-425` (`state_channels`, `off_states`), `ST-MOT-VFD.yaml:129` · `test_flow_faults.py::test_exp3_a_row_after_the_stop_is_questioned_and_the_moment_before_is_saved` | |
+| REQ-E-04 | אירוע מתוסרט לפי תנאי: אחרי בסיס, בזמן, או בהפעלת המורה | ✓ | `session.py:351` (`engine.mark("baseline_saved")`), `app.py:1909` · `test_run_engine.py::test_the_time_gate`, `test_run_engine.py::test_the_teacher_starts_a_scripted_event`, `test_flow_faults.py::test_exp3_the_teacher_card_waits_for_the_event` | |
+| REQ-E-05 | המורה רואה כרטיס אירוע ומפתח; התלמיד רק מדידות ויומן | ✓ | `flow/teacher.py:315-324` (`detail`: key, teacher_events) · `test_flow.py::test_the_information_wall_of_the_student_view`, `test_flow.py::test_lesson_join_and_actions_through_the_api` | |
+| REQ-S-01 | מקור מדידה עצמאי לאותו מוליך, לפי מוליך ושנייה | ✓ | `tests_plan.py:99` (`reveal_target`), `session.py:450` · `test_flow_faults.py::test_exp3_the_independent_source_needs_the_same_conductor_and_moment_and_a_prediction` | |
+| REQ-S-02 | ייחוס נחשף רק אחרי בחירת מוליך וזמן ותחזית | ✓ | `tests_plan.py:145-153`, `session.py:550-557` · `test_flow_faults.py::test_exp3_the_independent_source_...` (תכניות שנדחו לא חושפות; אין קריאה בתצוגה לפני האישור) | |
+| REQ-S-03 | התאמת השוואה: אותו מוליך, רגע, גודל ויחידה; אי־התאמה מוצגת וניתנת לתיקון | ✓ | `tests_plan.py:110-131` (`mismatch_pair`), `tests_plan.py:451-454` (`wrong_reference`) · `test_flow_faults.py::test_exp3_the_independent_source_...`, `test_flow_compare.py::test_a_reference_must_describe_the_same_quantity_in_the_same_unit` | |
+| REQ-S-04 | ערוץ שלא הוקלט: "הערוץ לא הוקלט", והבחירה חוזרת לתלמיד | ✗ | `tests_plan.py:281` (פריט על ערוץ שלא הוקלט נשמט בשקט), `session.py:887-890` (תפקיד בלי ערוץ מוקלט מוסתר) · `test_flow_branches.py::test_ex01_on_the_skeleton_now_tests_by_an_action` (שורה 99) | אין הודעה "הערוץ לא הוקלט": הערוץ פשוט לא מוצע; הפעולה `show_channel` רשומה ברישום אבל לא ממומשת בפלואו |
+| REQ-H-01 | לפחות שני הסברים חופשיים, ובחירת הסבר מוביל | ✓ | `session.py:508-520`, `A-INTERVENE.yaml` (`count: hypotheses, gte: 2`, `has: leading`) · `test_flow.py::test_the_whole_loop_of_exercise_1` | |
+| REQ-H-02 | לכל הסבר: מה מצפים למצוא אם הוא נכון | ✓ | `session.py:521-522` (`guess_without_evidence`), `A-INTERVENE.yaml` (`has: expectation, for: each_hypothesis`) · `test_flow.py::test_the_whole_loop_of_exercise_1`, `test_flow_faults.py::test_exp4_naming_a_sensor_fault_...` | |
+| REQ-H-03 | שמירת הניסיון הראשון וכל תיקון ("השערה נשמרה · דרוש אימות") | ◐ | `session.py:516` (כל שמירה נוספת לרשימה), `flow/teacher.py:232-234` (סימון "תיקון") | אין מבחן לשמירה שנייה של השערות ולסימון התיקון; אין בטאבלט סטטוס "השערה נשמרה · דרוש אימות" |
+| REQ-T-01 | הצעת בדיקה: פעולה אחת מהמותרות, מה קבוע, תחזית ומה ישנה את הדעה | ✓ | `tests_plan.py:562-633` (`build`) · `test_flow.py::test_the_whole_loop_of_exercise_1`, `test_flow.py::test_plans_that_cannot_run` | |
+| REQ-T-02 | בדיקה שמשנה יותר ממשתנה אחד נדחית, וחוזרים לעריכה | ✓ | `tests_plan.py:573-574`, `tests_plan.py:599-600` · `test_flow.py::test_plans_that_cannot_run` (`two_variables`, השלב נשאר `test`) | |
+| REQ-T-03 | כרטיס קבלה עם תנאים מספריים לפני האישור | ✓ | `tests_plan.py:275-292,620-631`, `Workbench.tsx:495-507` · `test_flow.py::test_the_whole_loop_of_exercise_1` (ארבעה פריטים בכרטיס, עם טווח) | |
+| REQ-T-04 | "אשר בדיקה" ו"ערוך הצעה"; ביצוע ורישום "בקשת תלמיד אושרה" | ✓ | `session.py:573-581`, `Workbench.tsx:504-505` · `test_flow.py::test_the_whole_loop_of_exercise_1` (שורה 68), `tests/e2e/workbench.cjs` (צילום 6-card) | |
+| REQ-T-05 | תחזית כפולה לבדיקת מקור: אם השינוי אמיתי, ואם רק הדיווח השתנה | ◐ | `tests_plan.py:135-153` (`expect`: change או baseline) · `test_flow_faults.py::test_exp4_two_paths_on_the_same_record_get_different_feedback` | ההצעה שומרת תחזית אחת (בוחרים בין שתי האפשרויות); שתי התחזיות נכתבות רק כציפיות של ההסברים, לא בהצעת הבדיקה |
+| REQ-T-06 | דחיית הצעה של המנטור עם נימוק, ושמירת בדיקה חלופית | ✗ | אין קוד מתאים ב־`flow/` או ב־`workbench/` | המנטור לא מציע בדיקה, ואין מסך לדחיית הצעה עם נימוק |
+| REQ-T-07 | בקשה להפעיל מחדש מופנית להקלטה; התערבות בציוד נמסרת למורה | ◐ | `session.py:787-794` (`do_problem`: "בעיה בעמדה" למורה) · `test_flow.py::test_help_in_every_phase` | אין טיפול בבקשה להפעלה מחדש ואין הפניה להקלטה הקיימת; יש רק כפתור כללי של בעיה בעמדה |
+| REQ-V-01 | מדידת אימות כחלון יציב אחרי הפעולה | ✓ | `session.py:321-323` · `test_flow.py::test_a_verify_window_must_follow_the_test` | |
+| REQ-V-02 | הכרעה דטרמיניסטית: תואם / טרם אומת / לא תקף, בבדיקה מסודרת | ◐ | `tests_plan.py:636-665` (`verdict`: תנאים, תוקף החלון, ואז הערך) · `test_flow.py::test_a_prediction_that_is_not_met_and_the_way_back` | המסלול "לא תקף" (עומס או תדר לא כמתוכנן, ערוץ חסר) לא נבדק באף מבחן פלואו |
+| REQ-V-03 | בכל תוצאה המנטור מחזיר לתחזית שנכתבה | ✓ | `session.py:652-660` (`result_arrived` / "התחזית טרם אומתה"), `A-INTERVENE.yaml` (`back_to_prediction`) · `test_flow_faults.py::test_exp4_two_paths_on_the_same_record_get_different_feedback` | |
+| REQ-V-04 | סתירה בין מקורות פותחת סבב בירור; אפשר לסיים ב"המידע לא מספיק" | ✓ | `session.py:478-480` ("אותו ערוץ, אותו רגע, ואז הערך"), `session.py:482` (`do_recheck`), `session.py:738` · `test_flow_faults.py::test_exp4_two_paths_...`, `test_flow_faults.py::test_exp3_an_open_ending_with_the_missing_reading_goes_to_the_teacher` | |
+| REQ-C-01 | מסקנה עם מספרים ויחידות שמצביעה על שורות בטבלה | ✓ | `session.py:688-708` · `test_flow.py::test_a_conclusion_needs_numbers_units_and_rows_and_transfer_gets_one_more_try` | |
+| REQ-C-02 | שאלת העברה; "התרגיל הושלם" רק אחרי תשובה מנומקת | ◐ | `session.py:720-736` · `test_flow.py::test_a_conclusion_needs_numbers_units_and_rows_and_transfer_gets_one_more_try` | בניסיון השני התשובה מתקבלת גם בלי נימוק ("לא יודע עדיין"), והתרגיל מסומן כהושלם; המבחן מאשר את ההתנהגות הזו |
+| REQ-C-03 | סיום מסויג תקין ("זיהיתי חריגה… חסרה לי קריאה…") | ✓ | `session.py:738-746` (`end_open`), `session.py:709-717` (`overclaim`) · `test_flow.py::test_ending_with_missing_information_is_a_proper_end`, `test_flow_faults.py::test_exp4_recheck_at_another_moment_then_a_qualified_conclusion` | |
+| REQ-C-04 | בסוף נשמרים פתרון, שלושה חלונות, פעולה, העברה, וצפייה חוזרת בתחזית, גרף ומסקנה | ◐ | `session.py:1103-1108` (`to_doc`), `Workbench.tsx:860-879` (`Ended`) · `test_flow.py::test_a_session_survives_a_restart` | מסך הסיום לא מציג שוב את התחזית; אין מבחן שבודק את מה שנשמר ומוצג בסוף |
+| REQ-G-01 | המנטור שואל לפי מה שהתלמיד עשה; שני תלמידים מקבלים שאלות שונות | ✓ | `session.py:137-152`, `session.py:166-174` · `test_flow_faults.py::test_exp4_two_paths_on_the_same_record_get_different_feedback`, `test_flow.py::test_the_ai_gateway_rephrases_only_with_the_groups_facts` | |
+| REQ-G-02 | טריגרים קבועים: מעבר, קריאה אחת, הצעת בדיקה, תוצאה | ◐ | `A-INTERVENE.yaml` (`triggers`), `session.py:256,345,533,657` · `test_flow.py::test_a_window_during_the_change_is_refused_...` (`transition_point`), `test_flow.py::test_plans_that_cannot_run` (`test_without_prediction`) | `single_signal_reason` ו־`result_arrived` לא נבדקים; "קריאה אחת" מופעל רק בבחירת האותות, לא כשנימוק נשען על קריאה אחת |
+| REQ-G-03 | שלושה רמזים מדורגים | ✓ | `session.py:812-822`, `A-INTERVENE.yaml` (`hints`: אירוע ← שני חלונות ← משתנה אחד) · `test_flow.py::test_hints_follow_the_quota_and_the_gap` | |
+| REQ-G-04 | המנטור ממתין לביצוע בפועל לפני שאלה על תוצאה | ✓ | `session.py:321-323,352-353` (הכרעה רק בחלון אחרי `test.run`) · `test_flow.py::test_a_verify_window_must_follow_the_test` | |
+| REQ-G-05 | כשמידע חסר, המנטור מציין איזו מדידה דרושה | ◐ | `session.py:255-256` (אותות חסרים בשמם), `session.py:346` (סיבת הדחייה), `tests_plan.py:651` ("חסר …") | אין מבחן לכך; טריגר `missing_info` שואל את התלמיד מה חסר במקום לציין את המדידה |
+| REQ-R-01 | מסך מורה לכל עמדה: שלב, השאלה לתלמיד, תשובות, מדידות, פעולות ורמזים | ✓ | `flow/teacher.py:256-312` (`card`), `flow/teacher.py:315` (`detail`), `FlowTeacher.tsx` · `test_flow_teacher.py::test_the_card_and_the_timeline_show_the_early_mark_and_the_correction`, `test_the_live_screen_the_actions_and_the_csv_through_the_api` | |
+| REQ-R-02 | מראה של מסך התלמיד, רמז נוסף, "עצרו והסבירו" | ◐ | `flow/teacher.py:343-361` (pause, hint) · `test_flow_teacher.py::test_stop_and_explain_holds_the_run_and_the_test`, `test_the_teacher_ends_with_missing_information_and_hints_skip_the_gap` | אין מראה של מסך התלמיד: נקודת הקצה `/mirror` מ־docs/21 סעיף 10 לא קיימת, וגם לא תצוגה ב־`FlowTeacher.tsx` |
+| REQ-R-03 | הפעלת אירוע, תרחיש בדיקה נוסף, וסיום "הסיבה טרם אומתה" | ✓ | `app.py:1909`, `flow/teacher.py:380-389,436-462` · `test_flow_scenarios.py::test_a_simulation_scenario_changes_a_control_and_the_group_tests_again`, `test_flow_teacher.py::test_the_teacher_ends_with_missing_information_...`, `test_flow_faults.py::test_exp3_the_teacher_card_waits_for_the_event` | |
+| REQ-R-04 | ציר זמן לסגירה, כולל טעויות ותיקונים | ✓ | `flow/teacher.py:213-240` (`timeline`, early/correction) · `test_flow_teacher.py::test_the_card_and_the_timeline_show_the_early_mark_and_the_correction` | |
+| REQ-R-05 | הערכה של ארבע יכולות עם ניקוד לכל אחת | ✓ | `abilities.py:181-200`, `flow/teacher.py:244-252` · `test_flow_teacher.py::test_abilities_as_a_rubric_confirmed_and_locked`, `test_flow.py::test_the_whole_loop_of_exercise_1` | |
+| REQ-R-06 | שלושה זרמי מידע נשמרים בנפרד | ✓ | `session.py:133-135` (`by`, `origin`), `flow/teacher.py:203-210` (`_stream`) · `test_flow_teacher.py::test_the_card_and_the_timeline_show_the_early_mark_and_the_correction` (בודק זרמים) | |
+| REQ-R-07 | הכנת שיעור: כרטיס ניסוי, שיוך לעמדה, מקור "סימולציה", בדיקה שהגרפים ריקים והתחזית פתוחה | ◐ | `flow/teacher.py:54-65`, אשף ההכנה · `test_flow_teacher.py::test_prep_the_library_speed_and_scaffolds_of_a_lesson`, `test_the_prep_page_of_an_inquiry_exercise` | אין בדיקת מוכנות לפני השיעור (גרפים ריקים, תחזית פתוחה) |
+| REQ-W-01 | עבודה בזוגות עם תפקידים, והחלפת תפקידים לפני האימות | ✗ | אין קוד מתאים: לקבוצה יש רק `members` (`session.py:61`) | אין תפקידים (מפעיל מסך, מתעד) ואין החלפת תפקידים לפני האימות |
+| REQ-W-02 | תג מקור קבוע ומזהה הרצה במסך התלמיד | ✓ | `Workbench.tsx:97-98`, `session.py:67,1049` (`alias`) · `tests/e2e/workbench.cjs:25` (קורא את `.wb-run`) | |
+| REQ-D-01 | קובץ הדגמה: מזהה הרצה, זמן, זרמים, יומן אירועים נפרד ורשומת ייחוס | ◐ | `run/sources.py` (`RecordingSource`), `ingest.py` · `test_run_engine.py::test_a_recording_on_the_same_interface`, `test_flow_records.py::test_ex03_the_record_tells_how_old_the_speed_reading_was` | `RecordingSource.reference` מחזיר תמיד None (אין עמודות של מכשיר ייחוס), ואין קובץ יומן אירועים נפרד: היומן נבנה רק מפעולות |
+| REQ-D-02 | לתלמיד רק מה שנפתח עד הצעד; למורה בדיעבד: מקור כל קריאה, מתי ולמה | ✓ | `session.py:1023-1096`, `flow/teacher.py:97-193` · `test_flow.py::test_the_information_wall_of_the_student_view`, `test_flow_faults.py::test_exp3_the_independent_source_...` (שורה 86-87) | |
+| REQ-L-01 | עמדה פיזית: אותו רצף עם אמצעי הפעלה ואימות מהנתונים | — | `session.py:89` ("עמדה חיה עוד לא נתמכת בשלד"); docs/23 "לאחר מכן (לא בהיקף)" | |
+
+## איך נבדק
+
+כל שורה נבדקה בקריאה של הקוד ושל המבחן שמכסה אותה, ולא רק לפי שמות. שלוש הכרעות נבדקו שוב בנפרד: אין נקודת קצה `/mirror`, אין תפקידים בקבוצה (`members` בלבד), ושאלת ההעברה מתקבלת בניסיון השני (`do_transfer`, `accepted = good or transfer_tries >= 2`).
