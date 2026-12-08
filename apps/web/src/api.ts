@@ -207,7 +207,7 @@ export type FlowAct = { text?: string; hold?: boolean; gate?: string; scenario?:
 export type Live = {
   working?: number;
   closes_in_s?: number | null;
-  lesson: { kind?: "inquiry" | "classic"; id: string; code: string; exercise_id: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; level?: string; level_label?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
+  lesson: { kind?: "inquiry" | "classic"; id: string; code: string; exercise_id: string; number?: string; title: string; subtitle: string; status: string; stop_s: number; elapsed: number; closed: boolean; class_name?: string; level?: string; level_label?: string; note?: string; warned?: boolean; note_by?: string; share?: "note" | "grade" | "none" };
   cards: Card[]; attention: string[]; alerts: Alert[]; rubric_aspects: string[];
   misconceptions: { id: string; label: string; count: number }[]; steps: string[];
   pace_limit: number; snapshots: { id: string; session_id: string; text: string; hypothesis?: string; readings?: { name: string; t: number; value: number | null; unit: string }[] }[]; rubric_help: Record<string, string>;

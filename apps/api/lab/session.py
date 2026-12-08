@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .content import exercise_number  # noqa: F401  (moved; docs/23, stage 10)
 from . import brains, content, diagnosis, guidance
 from .ingest import Recording
 
@@ -44,19 +45,6 @@ MENTOR_TEXT = {
 PHASES = ["הכנה", "רקע", "תחזית וצפייה", "חקירה", "סיכום"]
 PHASE_OF_STATE = {"THEORY": 1, "PREDICT": 2, "OBSERVE": 2, "HYPOTHESIZE": 2, "EVIDENCE": 3, "REASON": 3,
                   "RECHECK": 4, "EXIT": 4, "CLOSED": 4}
-
-
-def exercise_number(exercise_id: str) -> str:
-    """How an exercise is named in lists: "תרגיל 3" for the numbered recording exercises; for any other
-    exercise (an inquiry exercise, a generated one) the first part of its title."""
-    tail = exercise_id.split("-")[-1]
-    if tail.isdigit():
-        return f"תרגיל {int(tail)}"
-    try:
-        from .flow import exercise
-        return exercise(exercise_id)["title"].split("·")[0].strip()
-    except KeyError:
-        return exercise_id
 
 
 def _sketch_direction(pts: list, stop_s: float) -> str:

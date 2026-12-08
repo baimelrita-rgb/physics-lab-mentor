@@ -200,7 +200,7 @@ export function LessonPrep() {
         {step === 3 && preview && preview.kind !== "inquiry" && (
           <>
             <section className="panel t-section print-sheet">
-              <div className="print-only print-head">דף הגדרה לעמדה · תרגיל {preview.number} · {s.date}{s.class_name ? ` · כיתה ${s.class_name}` : ""} · {s.stations} עמדות</div>
+              <div className="print-only print-head">דף הגדרה לעמדה · {preview.number} · {s.date}{s.class_name ? ` · כיתה ${s.class_name}` : ""} · {s.stations} עמדות</div>
               <div className="t-head-row">
                 <div className="t-h">הגדרת העמדה הפיזית</div>
                 <button className="secondary auto no-print" onClick={() => window.print()}>הדפסה ללבורנט</button>

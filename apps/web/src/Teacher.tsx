@@ -913,7 +913,7 @@ function Projector({ live, joinUrl, onClose, onRemove }: { live: Live; joinUrl: 
           <div className="proj-k">קוד השיעור</div>
           <div className="proj-code" dir="ltr">{L.code}</div>
           <div className="proj-url" dir="ltr">{joinUrl.replace(/^https?:\/\//, "")}</div>
-          <div className="proj-k">תרגיל {L.exercise_id.split("-").pop()?.replace(/^0/, "")} · {countF(live.cards.length, "קבוצה", "קבוצות")} {live.cards.length === 1 ? "הצטרפה" : "הצטרפו"}</div>
+          <div className="proj-k">{L.number ?? L.exercise_id} · {countF(live.cards.length, "קבוצה", "קבוצות")} {live.cards.length === 1 ? "הצטרפה" : "הצטרפו"}</div>
         </div>
       </div>
       <div className="proj-steps" aria-label="כמה קבוצות בכל שלב">

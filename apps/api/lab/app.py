@@ -19,7 +19,8 @@ from . import ability_report, assessor, authoring, brains, classview, content, e
 from .roster import Roster, RosterError
 from .ingest import load_all, resolve
 from .live import FrameError, LiveStation
-from .session import PHASES, STEPS, GuardError, Session, exercise_number
+from .content import exercise_number
+from .session import PHASES, STEPS, GuardError, Session
 from .teacher import Lesson
 from .auth import COOKIE, DEMO_USER, ROLE_LABEL, Auth, AuthError
 from .store import Store
@@ -458,6 +459,7 @@ def _live(lesson: Lesson, sessions: dict) -> dict:
     for c in out["cards"]:
         c["member_names"] = [names.get(m, "?") for m in c.get("members", [])]
     out["lesson"]["class_name"] = lesson.class_name
+    out["lesson"]["number"] = exercise_number(lesson.exercise_id)      # "תרגיל 3", or an inquiry exercise's name
     out["lesson"].update(brains.level_tag(lesson.level))
     out["closes_in_s"] = None if lesson.closed or lesson.planned else int(_lesson_seconds(lesson) - (lesson.clock() - lesson.started))
     # QA P-06: the same student marked in two groups is allowed (a slip is possible) but flagged.

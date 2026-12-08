@@ -14,7 +14,8 @@ import statistics as st
 import time
 
 from . import ability_report, brains, content
-from .session import STEPS, Session, exercise_number
+from .content import exercise_number
+from .session import STEPS, Session
 from .teacher import MISCONCEPTIONS, RUBRIC, STATE_LABEL, STUCK_SECONDS, Lesson, misconceptions_of, rubric
 
 FINISHED = {"RECHECK", "EXIT", "CLOSED"}

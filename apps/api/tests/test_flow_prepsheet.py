@@ -37,3 +37,12 @@ def test_every_inquiry_exercise_has_a_sheet():
 
 def test_an_unknown_exercise():
     assert TestClient(appmod.app).get("/api/teacher/prep/NOPE/sheet").status_code == 404
+
+
+def test_how_an_exercise_is_named_in_lists():
+    """"תרגיל N" only for a numbered recording exercise; an inquiry exercise by its own title (EXP-1 is not
+    "תרגיל 1")."""
+    from lab.content import exercise_number
+    assert exercise_number("EX-01") == "תרגיל 1"
+    assert exercise_number("EXP-R01") == loader.exercise("EXP-R01")["title"].split("·")[0].strip()
+    assert exercise_number("EXP-1") != "תרגיל 1"
