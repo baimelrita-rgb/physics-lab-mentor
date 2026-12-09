@@ -156,6 +156,7 @@ def exercise_schema() -> dict:
             "source": {"type": "object", "required": ["kind"], "properties": {
                 "kind": {"enum": ["sim", "recording", "live"]}, "scenario": _STR, "run": _STR, "branches": {"type": "object"}}},
             "concepts": _STRS, "level": _STR, "title": _STR,
+            "tenant": _STR,              # an exercise a school made with the generator: that school only
             "signals": {"type": "object", "required": ["required"], "properties": {"required": _STRS, "suggested": _STRS}},
             "change": {"type": "object", "properties": {"by": {"enum": ["scripted", "teacher", "student", "none"]}, "event": _STR}},
             "actions": {"type": "object", "properties": {"allow": _STRS}},

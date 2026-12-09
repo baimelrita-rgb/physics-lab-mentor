@@ -96,3 +96,48 @@ def test_account_and_org_validation(tmp_path):
     with pytest.raises(OrgError):
         org.add_lab("lab", "t2", "L")                 # a lab id cannot be taken over by another tenant
     assert org.station("never-assigned")["tenant"] == "default"
+
+
+def test_no_teacher_route_reaches_another_schools_group(world):
+    """Decision (Dec 2026): one shared server, no data shared between schools."""
+    rita, dana = login("rita", "password-rita"), login("dana", "password-dana")
+    lb = lesson(dana)
+    fid = TestClient(appmod.app).post("/api/join", json={"code": lb["code"], "label": "g"}).json()["id"]
+    for path in (f"/api/teacher/flows/{fid}", f"/api/teacher/flows/{fid}/mirror", f"/api/teacher/sessions/{fid}/mirror",
+                 f"/api/teacher/flows/{fid}/assist"):
+        assert rita.get(path).status_code == 404, path
+    for path, body in ((f"/api/teacher/flows/{fid}/act/message", {"text": "x"}), (f"/api/teacher/flows/{fid}/trigger", {"event_id": "x"}),
+                       (f"/api/teacher/sessions/{fid}/pause", {}), (f"/api/teacher/flows/{fid}/rename", {"label": "y"}),
+                       (f"/api/teacher/flows/{fid}/members", {"members": []})):
+        assert rita.post(path, json=body).status_code == 404, path
+    assert appmod.FLOWS[fid].label == "g" and not appmod.FLOWS[fid].rec.get("paused")
+
+
+def test_a_practice_group_is_seen_by_its_teacher_only(world):
+    rita, dana = login("rita", "password-rita"), login("dana", "password-dana")
+    fid = dana.post("/api/sessions", json={"exercise_id": "EXP-1", "label": "תרגול"}).json()["id"]
+    assert appmod.FLOWS[fid].tenant_id == "school-b"
+    assert dana.get(f"/api/teacher/flows/{fid}").status_code == 200
+    assert rita.get(f"/api/teacher/flows/{fid}").status_code == 404
+
+
+def test_generated_exercises_stay_in_their_school(world, monkeypatch, tmp_path):
+    from lab import generator2
+    monkeypatch.setattr(generator2, "PROPOSALS", tmp_path / "proposals")
+    rita, dana = login("rita", "password-rita"), login("dana", "password-dana")
+    prop = {"id": "GEN-T1", "exercise": {"id": "EXG-T1"}, "scenario": {"id": "SCG-T1"}, "report": [{"ok": True}]}
+    generator2.save(dict(prop), "school-b")
+    assert [p["id"] for p in dana.get("/api/teacher/generator2/proposals").json()] == ["GEN-T1"]
+    assert rita.get("/api/teacher/generator2/proposals").json() == []
+    assert rita.post("/api/teacher/generator2/GEN-T1/accept").status_code == 409
+    rita.delete("/api/teacher/generator2/GEN-T1")
+    assert (tmp_path / "proposals" / "GEN-T1.yaml").exists()
+
+
+def test_an_exercise_of_another_school_is_not_offered_or_opened(world, monkeypatch):
+    from lab import flow
+    ex = dict(flow.exercises()["EXP-1"], id="EXG-OTHER", tenant="school-b")
+    monkeypatch.setitem(flow.exercises(), "EXG-OTHER", ex)
+    rita, dana = login("rita", "password-rita"), login("dana", "password-dana")
+    assert rita.post("/api/teacher/lessons", json={"exercise_id": "EXG-OTHER", "setup_ack": True}).status_code == 404
+    assert appmod._exercise_visible(ex, "school-b") and not appmod._exercise_visible(ex, "school-a")

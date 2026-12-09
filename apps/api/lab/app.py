@@ -112,7 +112,7 @@ def _new_flow(exercise_id: str, label: str, lesson: Lesson | None = None, member
     f.tenant_id = lesson.tenant_id if lesson else content.current_tenant()
     f.members = list(members or [])
     # docs/23, stage 10: the members' best abilities so far, for "new" behaviors in the personal summary
-    f.rec["prior"] = ability_report.prior_best(FLOWS.values(), f.members, f.created)
+    f.rec["prior"] = ability_report.prior_best([x for x in FLOWS.values() if x.tenant_id == f.tenant_id], f.members, f.created)
     FLOWS[f.id] = f
     STORE.save_session(f)
     if lesson:
@@ -235,13 +235,17 @@ def _inquiry_id(exercise_id: str) -> str:
 @app.post("/api/sessions")
 def create_session(body: NewSession, request: Request):
     """Practice without a lesson: only in demo mode or for a logged-in teacher (QA finding F-07)."""
-    if not (AUTH.demo or AUTH.user_from_cookie(request.cookies.get(COOKIE))):
+    owner = AUTH.user_from_cookie(request.cookies.get(COOKIE))
+    if not (AUTH.demo or owner):
         raise HTTPException(403, "practice without a lesson needs a teacher login")
     ip = client_ip(request)
     if ANON_SESSIONS.blocked(ip):
         raise HTTPException(429, "too many practice sessions")
     ANON_SESSIONS.hit(ip)
     f = _new_flow(_inquiry_id(body.exercise_id), body.label)
+    if owner:                                         # only this teacher sees the practice group
+        f.rec["owner"] = owner
+        STORE.save_session(f)
     return _set_flow_cookie(JSONResponse(f.student_view()), f)
 
 
@@ -276,6 +280,18 @@ def join(body: Join, request: Request):
 def _flow(fid: str):
     f = FLOWS.get(fid)
     if f is None:
+        raise HTTPException(404, "session not found")
+    return f
+
+
+def _teacher_flow(fid: str, user: str):
+    """A group the teacher may see: of a lesson the teacher owns; a group without a lesson (practice) only in
+    the teacher's school, and only for the teacher who opened it (a shared server, no sharing between schools)."""
+    f = _flow(fid)
+    lesson = LESSONS.get(f.lesson_id) if f.lesson_id else None
+    if lesson is not None:
+        _lesson(f.lesson_id, user)
+    elif f.tenant_id != _tenant(user) or f.rec.get("owner") not in (None, "", user) and user not in (DEMO_USER, "script"):
         raise HTTPException(404, "session not found")
     return f
 
@@ -552,6 +568,9 @@ def me(request: Request):
 @app.post("/api/teacher/lessons")
 def create_lesson(body: NewLesson, user: str = Depends(require_teacher)):
     body.exercise_id = _inquiry_id(body.exercise_id)
+    from .flow import exercises as _all_exercises
+    if not _exercise_visible(_all_exercises().get(body.exercise_id) or {}, _tenant(user)):
+        raise HTTPException(404, "exercise not found")
     if not 0 <= body.hint_quota <= 3 or body.deduction not in ("none", "per_hint") or not 1 <= body.stations <= 40:
         raise HTTPException(422, "invalid lesson settings")
     if not body.setup_ack:
@@ -592,11 +611,18 @@ def teacher_exercises(user: str = Depends(require_teacher)):
     return _inquiry_exercises()
 
 
+def _exercise_visible(x: dict, tenant: str | None = None) -> bool:
+    """The shared library, and the exercises this school made itself (no sharing between schools)."""
+    return x.get("tenant") in (None, tenant or content.current_tenant())
+
+
 def _inquiry_exercises() -> list[dict]:
     """Exercises of the flow skeleton (docs/21), with their facts for the library (minutes, grades, prior knowledge)."""
     from .flow import archetype, exercises as flow_exercises
     out = []
     for k, x in flow_exercises().items():
+        if not _exercise_visible(x):
+            continue                            # another school's generated exercise
         a = archetype(x["archetype"])
         meta = x.get("meta") or {}
         out.append({"id": k, "number": x["title"].split("·")[0].strip(), "title": x["title"], "subtitle": a["title"],
@@ -1106,7 +1132,7 @@ def export(lid: str, by: str = "group", user: str = Depends(require_teacher)):
 @app.post("/api/teacher/sessions/{sid}/{action}")
 def session_action(sid: str, action: str, body: Text | None = None, user: str = Depends(require_teacher)):
     """The buttons of a group's card in the live lesson; each is one of the flow's own teacher actions."""
-    f = _flow(sid)
+    f = _teacher_flow(sid, user)
     flow_name = {"hold_release": "problem_done", "release": None, "offtopic_done": "concern_done"}.get(action, action)
     if flow_name is None:
         raise HTTPException(409, {"code": "FLOW_REFUSED", "detail": "הפעולה הזו עוד לא קיימת בניסוי חקר"})
@@ -1176,14 +1202,14 @@ def generator2_new(body: GenerateBody, user: str = Depends(require_teacher)):
         prop = generator2.generate(body.archetype, body.station, body.control, body.level)
     except (generator2.GeneratorError, KeyError) as e:
         raise HTTPException(422, str(e))
-    generator2.save(prop)
+    generator2.save(prop, _tenant(user))
     return prop
 
 
 @app.get("/api/teacher/generator2/proposals")
 def generator2_list(user: str = Depends(require_teacher)):
     from . import generator2
-    return generator2.proposals()
+    return generator2.proposals(_tenant(user))
 
 
 @app.post("/api/teacher/generator2/{pid}/accept")
@@ -1191,7 +1217,7 @@ def generator2_accept(pid: str, user: str = Depends(require_teacher)):
     _not_substitute(user)
     from . import generator2
     try:
-        xid = generator2.accept(pid)
+        xid = generator2.accept(pid, _tenant(user))
     except generator2.GeneratorError as e:
         raise HTTPException(409, str(e))
     return {"exercise_id": xid}
@@ -1201,7 +1227,7 @@ def generator2_accept(pid: str, user: str = Depends(require_teacher)):
 def generator2_drop(pid: str, user: str = Depends(require_teacher)):
     _not_substitute(user)
     from . import generator2
-    generator2.drop(pid)
+    generator2.drop(pid, _tenant(user))
     return {"ok": True}
 
 
@@ -1209,9 +1235,7 @@ def generator2_drop(pid: str, user: str = Depends(require_teacher)):
 
 @app.get("/api/teacher/flows/{fid}")
 def teacher_flow(fid: str, user: str = Depends(require_teacher)):
-    f = _flow(fid)
-    if f.lesson_id and f.lesson_id in LESSONS:
-        _lesson(f.lesson_id, user)                    # the teacher of that lesson only
+    f = _teacher_flow(fid, user)                    # the teacher of that lesson only
     return f.teacher_view()
 
 
@@ -1220,9 +1244,7 @@ def teacher_flow(fid: str, user: str = Depends(require_teacher)):
 def teacher_flow_mirror(fid: str, since: float = -1.0, user: str = Depends(require_teacher)):
     """REQ-R-02: what the group sees on its tablet, read only, without the group's device token.
     The same student view, so the teacher sees exactly the student's screen and nothing more."""
-    f = _flow(fid)
-    if f.lesson_id and f.lesson_id in LESSONS:
-        _lesson(f.lesson_id, user)
+    f = _teacher_flow(fid, user)
     return _with_names(f, f.student_view(since))
 
 
@@ -1231,10 +1253,8 @@ def flow_assist(fid: str, user: str = Depends(require_teacher)):
     """The assessment assistant for an inquiry group (docs/23, stage 10). A suggestion; the teacher confirms.
     Names of the class never reach the model or the report."""
     _not_substitute(user)
-    f = _flow(fid)
+    f = _teacher_flow(fid, user)
     lesson = LESSONS.get(f.lesson_id) if f.lesson_id else None
-    if lesson:
-        _lesson(f.lesson_id, user)
     names = [x["name"] for x in ROSTER.students(lesson.owner, lesson.class_name)] if lesson else []
     return assessor.flow_assessment(TUTOR.gw, f, names)
 
@@ -1247,9 +1267,7 @@ class TriggerBody(BaseModel):
 def teacher_flow_trigger(fid: str, body: TriggerBody, user: str = Depends(require_teacher)):
     """A scripted event the teacher starts (requirement document 3: the teacher triggers the fault)."""
     from .run import ActionError
-    f = _flow(fid)
-    if f.lesson_id and f.lesson_id in LESSONS:
-        _lesson(f.lesson_id, user)
+    f = _teacher_flow(fid, user)
     with session_lock(fid):
         try:
             f.engine.trigger(body.event_id)
@@ -1347,9 +1365,7 @@ def teacher_flow_act(fid: str, name: str, body: FlowTeacherAct, user: str = Depe
     scaffolds, abilities."""
     from .flow import teacher as flow_teacher
     from .flow.session import FlowError
-    f = _flow(fid)
-    if f.lesson_id and f.lesson_id in LESSONS:
-        _lesson(f.lesson_id, user)
+    f = _teacher_flow(fid, user)
     if name in GRADE_ACTIONS:
         _not_substitute(user)
     with session_lock(fid):

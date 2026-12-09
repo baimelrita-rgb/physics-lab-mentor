@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import brains, contracts, measure, tests_plan
+from . import brains, content, contracts, measure, tests_plan
 from .flow import loader
 from .flow.student_sim import solve
 from .run import SimSource, RunEngine, StationModel
@@ -158,24 +158,33 @@ def validate(ex: dict, sc: dict, level: str | None = None) -> list[dict]:
     return out
 
 
-def save(proposal: dict) -> str:
+def _tenant_ok(doc: dict, tenant: str) -> bool:
+    return doc.get("tenant", content.DEFAULT_TENANT) == tenant
+
+
+def save(proposal: dict, tenant: str = content.DEFAULT_TENANT) -> str:
+    """A proposal belongs to the school that asked for it (a shared server, no sharing between schools)."""
+    proposal["tenant"] = tenant
     PROPOSALS.mkdir(parents=True, exist_ok=True)
     (PROPOSALS / f"{proposal['id']}.yaml").write_text(yaml.safe_dump(proposal, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return proposal["id"]
 
 
-def proposals() -> list[dict]:
+def proposals(tenant: str = content.DEFAULT_TENANT) -> list[dict]:
     if not PROPOSALS.exists():
         return []
-    return [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(PROPOSALS.glob("*.yaml"))]
+    return [d for d in (yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(PROPOSALS.glob("*.yaml")))
+            if _tenant_ok(d, tenant)]
 
 
-def accept(pid: str) -> str:
-    """Adds a proposal that passed every check to the library, as a draft exercise with its scenario."""
+def accept(pid: str, tenant: str = content.DEFAULT_TENANT) -> str:
+    """Adds a proposal that passed every check to the school's library, as a draft exercise with its scenario."""
     p = PROPOSALS / f"{pid}.yaml"
-    if not p.exists():
+    prop = yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else None
+    if not prop or not _tenant_ok(prop, tenant):
         raise GeneratorError("ההצעה לא נמצאה")
-    prop = yaml.safe_load(p.read_text(encoding="utf-8"))
+    if tenant != content.DEFAULT_TENANT:
+        prop["exercise"]["tenant"] = tenant
     if not all(r["ok"] for r in prop["report"]):
         raise GeneratorError("אפשר להוסיף לספרייה רק הצעה שעברה את כל הבדיקות")
     for kind, doc in (("scenario", prop["scenario"]), ("exercise", prop["exercise"])):
@@ -188,8 +197,10 @@ def accept(pid: str) -> str:
     return prop["exercise"]["id"]
 
 
-def drop(pid: str):
-    (PROPOSALS / f"{pid}.yaml").unlink(missing_ok=True)
+def drop(pid: str, tenant: str = content.DEFAULT_TENANT):
+    p = PROPOSALS / f"{pid}.yaml"
+    if p.exists() and _tenant_ok(yaml.safe_load(p.read_text(encoding="utf-8")) or {}, tenant):
+        p.unlink()
 
 
 def copy_of(d: dict) -> dict:
