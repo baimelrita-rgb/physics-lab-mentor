@@ -200,7 +200,8 @@ class FlowSession:
         danger = (self.rec.get("problem") or {}).get("kind") == "danger"
         hold = self.phase_cfg(self.phase).get("clock", "run") == "hold" and \
             not (self.phase == "test" and self.rec.get("extra"))    # after the teacher's new scenario the group watches it
-        if self.rec.get("ended") or self.rec.get("paused") or danger or hold or self.briefing_pending():
+        if self.rec.get("ended") or self.rec.get("paused") or danger or hold or self.briefing_pending() \
+                or self.station_pending():
             self.engine.hold()
         else:
             self.engine.resume()
@@ -236,16 +237,20 @@ class FlowSession:
               "conclude": self.do_conclude, "transfer": self.do_transfer, "loop": self.do_loop,
               "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem,
               "hint": self.do_hint, "ask": self.do_ask, "recheck": self.do_recheck,
-              "extension": self.do_extension, "safety_ack": self.do_safety_ack, "swap_roles": self.do_swap_roles}.get(name)
+              "extension": self.do_extension, "safety_ack": self.do_safety_ack, "swap_roles": self.do_swap_roles,
+              "station_ready": self.do_station_ready}.get(name)
         if fn is None:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
         if self.briefing_pending() and name not in ("safety_ack", "hand", "problem"):
             raise FlowError(["קראו את תדריך הבטיחות ואשרו אותו לפני שמתחילים"])
+        if self.station_pending() and name not in ("station_ready", "hand", "problem"):
+            raise FlowError(["מחכים לאישור המורה על הכנת העמדה" if (self.rec.get("station") or {}).get("sent")
+                             else "הכינו את העמדה ושלחו למורה לאישור לפני שמתחילים"])
         if name == "capture" and self.phase == "verify" and self.swap_pending():
             raise FlowError(["לפני מדידת האימות החליפו תפקידים: מי שתיעד/ה מפעיל/ה עכשיו את המסך"])
         self._action_said = None
         fn(data or {})
-        if name not in ("loop", "hand", "problem", "hint", "ask", "safety_ack", "swap_roles"):
+        if name not in ("loop", "hand", "problem", "hint", "ask", "safety_ack", "swap_roles", "station_ready"):
             self.rec["revising"] = None          # the group acted in the phase it went back to
         self._advance()
         self._action_said = None
@@ -1098,6 +1103,9 @@ class FlowSession:
             "needs": self.needs(),
             "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},
             "briefing": self.briefing() if self.briefing_pending() else None, "simple": bool(self.simple),
+            "station_setup": ({"items": self.station_readings(), "sent": bool((self.rec.get("station") or {}).get("sent")),
+                               "returned": (self.rec.get("station") or {}).get("returned")}
+                              if not self.briefing_pending() and self.station_pending() else None),
             "roles": ({**self.roles(), "swaps": len(self.rec.get("role_swaps") or []),
                        "swap_due": self.phase == "verify" and self.swap_pending()} if self.roles() else None),
             "merged_into": (self.rec.get("merged_into") or {}).get("label"),
@@ -1182,6 +1190,63 @@ class FlowSession:
         self.rec["safety_ack"] = self.clock()
         self._log("safety.ack", text="הקבוצה אישרה את תדריך הבטיחות")
         self.sync_clock()
+
+    # ---------------------------------------------------------------- the group sets the station up, the teacher approves
+    def station_items(self) -> list[dict]:
+        """What the group sets and reads on the station before the run (brain 2, station_check), with the expected
+        value from the run's starting point (or `value` in the station file). Only when the lesson turned it on."""
+        if not self.module("station_check"):
+            return []
+        items = self.station.get("station_check") or []
+        if not items:
+            return []
+        start = (self.rec.get("station") or {}).get("start")
+        if start is None:
+            pts = self.engine.source.samples(0.0, 0.0)
+            start = {k: v for k, v in (pts[0].values if pts else {}).items() if isinstance(v, (int, float))}
+            self.rec.setdefault("station", {})["start"] = start
+        out = []
+        for it in items:
+            ch = it["channel"]
+            exp = it.get("value", start.get(ch))
+            if not isinstance(exp, (int, float)):
+                continue
+            meta = measure.channel_meta(self.station, ch)
+            dec = int(meta.get("decimals", 2))
+            out.append({"id": ch, "display": it.get("display", ""), "name": meta.get("name", ch), "unit": meta.get("unit", ""),
+                        "expected": round(float(exp), dec), "tolerance": float(it.get("tolerance", 0)),
+                        "approx": bool(it.get("approx")), "what": it.get("what", ""), "info": it.get("info", "")})
+        return out
+
+    def station_pending(self) -> bool:
+        return bool(self.station_items()) and not (self.rec.get("station") or {}).get("approved") and not self.rec.get("ended")
+
+    def station_readings(self) -> list[dict]:
+        got = (self.rec.get("station") or {}).get("readings") or {}
+        out = []
+        for it in self.station_items():
+            v = got.get(it["id"])
+            out.append({**it, "value": v, "match": v is not None and abs(v - it["expected"]) <= it["tolerance"] + 1e-9})
+        return out
+
+    def do_station_ready(self, d: dict):
+        items = self.station_items()
+        if not items:
+            raise FlowError(["בשיעור הזה אין הכנת עמדה"])
+        st = self.rec.setdefault("station", {})
+        if st.get("approved"):
+            raise FlowError(["המורה כבר אישר/ה את העמדה"])
+        raw, readings, missing = d.get("readings") or {}, {}, []
+        for it in items:
+            try:
+                readings[it["id"]] = float(str(raw.get(it["id"], "")).replace(",", "."))
+            except ValueError:
+                missing.append(it["display"] or it["name"])
+        if missing:
+            raise FlowError([f"כתבו מה מראה {m}" for m in missing])
+        st.update(readings=readings, sent=self.clock(), returned=None)
+        n = sum(1 for r in self.station_readings() if r["match"])
+        self._log("station.sent", text=f"הקבוצה הכינה את העמדה ושלחה לאישור ({n} מתוך {len(items)} תואמים)")
 
     def teacher_view(self) -> dict:
         from . import teacher

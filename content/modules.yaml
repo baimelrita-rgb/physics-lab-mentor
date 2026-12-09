@@ -75,6 +75,6 @@ modules:
   station_check:
     group: safety
     title: בדיקת עמדה לפני שמתחילים
-    what: הקבוצות משוות את צגי העמדה להגדרה. רק כשהעמדה פועלת בשיעור.
+    what: התלמידים מכינים את העמדה וכותבים מה מראים הצגים, והמורה בודק/ת ומאשר/ת לפני שההרצה מתחילה. רק כשהעמדה פועלת בשיעור.
     default: {by_source: {sim: off, recording: off, live: on}}
     lesson_field: station_check

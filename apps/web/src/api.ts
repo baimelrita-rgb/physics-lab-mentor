@@ -82,7 +82,10 @@ export type FlowCard = {
   abilities_total: number | null; abilities_out_of: number; confirmed: boolean; locked: boolean; scaffolds: Record<string, boolean>;
   simple: boolean; note: string; briefing: null | "pending" | "done";
   roles: null | { operator: string; recorder: string; swapped: boolean };
+  station: null | { state: "todo" | "sent" | "approved"; returned: string | null; readings: StationReading[] };
 };
+export type StationReading = { id: string; display: string; name: string; unit: string; expected: number; tolerance: number;
+  approx: boolean; what: string; info: string; value: number | null; match: boolean };
 export type FlowAbility = { id: string; title: string; score: number | null; why: string; meaning: string; confirmed: number | null; levels: string[] };
 export type FlowTimelineItem = { at_s: number; t_run: number | null; type: string; stream: "student" | "mentor" | "teacher" | "run";
   stream_label: string; phase: string; text: string; mark: null | "early" | "correction" };

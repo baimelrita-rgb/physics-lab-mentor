@@ -1,3 +1,4 @@
+import type { StationReading } from "../api";
 // The inquiry flow API (docs/21, section 12; docs/23, stage 5). Everything the workbench shows comes
 // from this view: phases, signals, series, events, records and the actions of the current step.
 // Nothing here names a channel, a control or a station.
@@ -45,6 +46,8 @@ export type FlowView = {
   station: { title: string };
   /** the station's safety briefing, until the group confirms it (only when the lesson turned it on) */
   briefing?: { icon?: string; text: string; why?: string }[] | null;
+  /** the group sets the station up and reads its displays; the teacher approves before the run (lesson module) */
+  station_setup?: { sent: boolean; returned: string | null; items: StationReading[] } | null;
   /** REQ-W-01: operator of the screen and recorder, in a group of two or more (names from the class roster) */
   roles?: { operator: string; recorder: string; operator_name?: string; recorder_name?: string; swaps: number; swap_due: boolean } | null;
   /** the teacher turned on the simple display for this group */

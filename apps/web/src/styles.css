@@ -1222,3 +1222,14 @@ a.secondary.link-btn { color: var(--text); }
 .pv-ready { list-style: none; padding: 0; margin: 4px 0 8px; }
 .pv-ready li.ok { color: #166534; } .pv-ready li.bad { color: #b91c1c; font-weight: 600; }
 .wb-hyp-status { display: inline-block; background: #fef9c3; border-radius: 999px; padding: 2px 10px; margin-bottom: 6px; }
+
+/* station setup by the group, approved by the teacher */
+.wb-setup-row { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; width: 100%; }
+.wb-setup-row > div { flex: 1; min-width: 0; }
+.wb-setup-in { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.wb-setup-in input { font-size: 20px; padding: 8px 10px; border: 1px solid #B8C2CC; border-radius: 8px; width: 140px; }
+.wb-setup li > div { flex: 1; }
+.t-station { border: 2px solid #E0A100; background: #FFF8E6; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.t-station table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.t-station td { padding: 3px 6px; border-bottom: 1px solid #EEE3C4; }
+.t-station tr.warn td { color: #A23B00; font-weight: 600; }

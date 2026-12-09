@@ -90,6 +90,13 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
     </div>
   );
 
+  if (v.station_setup) return (
+    <div className={`station wb ${big || v.simple ? "s2-big-text" : ""}`}>
+      <header className="wb-top"><div className="wb-top-row"><HomeLink /><div className="wb-title"><b>{v.station.title}</b><span>{v.exercise.title}</span></div></div></header>
+      <StationSetup s={v.station_setup} act={act} busy={busy} refused={refused} />
+    </div>
+  );
+
   const chosen = v.signals.available.filter((s) => v.signals.chosen.includes(s.role));
   const upto = frozen ?? v.now;
   const xmax = Math.max(30, Math.ceil((v.now + 8) / 10) * 10);
@@ -967,3 +974,39 @@ function Extension({ v, act }: { v: FlowView; act: Act }) {
 }
 
 export type { SignalInfo };
+
+/** Before the run: the group sets the station to the starting point and writes what each display shows;
+ * the teacher checks it at the station and approves (decision of Dec 2026). */
+function StationSetup({ s, act, busy, refused }: { s: NonNullable<FlowView["station_setup"]>; act: Act; busy: boolean; refused: string[] | null }) {
+  const [val, setVal] = useState<Record<string, string>>(() => Object.fromEntries(s.items.map((i) => [i.id, i.value == null ? "" : String(i.value)])));
+  if (s.sent) return (
+    <main className="wb-brief wb-setup" aria-label="הכנת העמדה">
+      <h2>העמדה נשלחה לאישור המורה</h2>
+      <p>המורה יגיע/תגיע לעמדה, יבדוק/תבדוק את ההגדרה ויאשר/תאשר. בינתיים אל תשנו דבר בעמדה.</p>
+      <ol>{s.items.map((i) => <li key={i.id}><div><b>{i.display}</b> · {i.name}: <span dir="ltr">{i.value} {i.unit}</span> {i.match ? "✓" : "· לא תואם"}</div></li>)}</ol>
+    </main>
+  );
+  return (
+    <main className="wb-brief wb-setup" aria-label="הכנת העמדה">
+      <h2>לפני שמתחילים: מכינים את העמדה</h2>
+      <p className="muted">כוונו את העמדה לערכים שבכל שורה, ואז כתבו מה מראה הצג. כשהכול מוכן, שלחו למורה לאישור.</p>
+      {s.returned && <div className="note warn sm" role="alert">המורה ביקש/ה לבדוק שוב: {s.returned}</div>}
+      <ol>{s.items.map((i) => {
+        const n = parseFloat((val[i.id] ?? "").replace(",", "."));
+        const ok = !isNaN(n) && Math.abs(n - i.expected) <= i.tolerance + 1e-9;
+        return (
+          <li key={i.id}><div className="wb-setup-row">
+            <div><b>{i.display}</b> · {i.name}{i.what ? ` (${i.what})` : ""}
+              <div className="muted sm">צריך להראות: <span dir="ltr">{i.approx ? "≈ " : ""}{i.expected} {i.unit}</span></div>
+              {i.info && <div className="muted sm">{i.info}</div>}</div>
+            <label className="wb-setup-in"><span className="sm">מה מראה הצג?</span>
+              <input inputMode="decimal" dir="ltr" value={val[i.id] ?? ""} onChange={(e) => setVal({ ...val, [i.id]: e.target.value })} aria-label={`מה מראה ${i.display}`} />
+              {val[i.id] && <span className={`sm ${ok ? "" : "warn"}`}>{ok ? "✓ תואם" : "לא תואם, בדקו את ההגדרה"}</span>}</label>
+          </div></li>);
+      })}</ol>
+      <button className="primary big" disabled={busy || s.items.some((i) => !(val[i.id] ?? "").trim())} onClick={() => act("station_ready", { readings: val })}>העמדה מוכנה, שולחים למורה</button>
+      <p className="muted sm">משהו לא מסתדר? אפשר לשלוח גם כשלא הכול תואם, והמורה יעזור/תעזור.</p>
+      {refused && <div className="note warn sm" role="alert">{refused.join(" · ")}</div>}
+    </main>
+  );
+}

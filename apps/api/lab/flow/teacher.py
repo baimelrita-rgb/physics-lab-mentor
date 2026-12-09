@@ -196,6 +196,8 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         return "החליפו תפקידים (מפעיל/ה ומתעד/ת)"
     if t == "student.resumed":
         return "המשיכו בטאבלט אחר"
+    if t.startswith("station."):
+        return g("text")
     if t in ("teacher.renamed", "teacher.merged", "teacher.members"):
         return g("text")
     if t == "flow.ended_open":
@@ -301,6 +303,12 @@ def card(f: FlowSession, index: int) -> dict:
         alerts.append({"kind": "struggling", "title": "שאלת ההעברה בלי נימוק",
                        "text": f"{f.label}: {f.rec['transfer_tries']} ניסיונות. התשובה האחרונה: {tr.get('text', '')}",
                        "suggest": "גשו לקבוצה ושאלו איך הם היו בודקים: מה משנים ומה משאירים קבוע."})
+    st = f.rec.get("station") or {}
+    if st.get("sent") and f.station_pending():
+        bad = [r["display"] or r["name"] for r in f.station_readings() if not r["match"]]
+        alerts.append({"kind": "station", "title": "העמדה מוכנה לאישור",
+                       "text": f"{f.label}: " + (f"לא תואם: {', '.join(bad)}" if bad else "כל הקריאות תואמות"),
+                       "suggest": "גשו לעמדה, בדקו את ההגדרה ואשרו בכרטיס הקבוצה."})
     moved = f.rec.get("moved")
     if moved and not f.rec["ended"]:
         alerts.append({"kind": "moved", "title": "עברו לטאבלט אחר", "text": f"{f.label}: הקבוצה המשיכה בטאבלט אחר, והטאבלט הקודם נותק",
@@ -309,7 +317,7 @@ def card(f: FlowSession, index: int) -> dict:
         alerts.append({"kind": "stuck", "title": "תקועים בשלב", "text": f"{f.label}: {in_phase // 60} דקות ב{_phase_title(f, f.phase)}",
                        "suggest": "שלחו רמז או גשו לקבוצה."})
     kinds = {a["kind"] for a in alerts}
-    urgency = -2 if kinds & {"hazard", "distress"} else 0 if kinds & {"hand", "approve", "offensive", "struggling"} \
+    urgency = -2 if kinds & {"hazard", "distress"} else 0 if kinds & {"hand", "approve", "offensive", "struggling", "station"} \
         else 1 if kinds & {"stuck", "problem", "moved"} else 2
     last_hyp = f.rec["hypotheses"][-1] if f.rec["hypotheses"] else None
     lead = last_hyp["items"][last_hyp["leading"]]["text"] if last_hyp and last_hyp.get("leading") is not None else None
@@ -330,6 +338,9 @@ def card(f: FlowSession, index: int) -> dict:
             "mentor": (f.rec.get("mentor") or {}).get("text"), "alerts": alerts, "urgency": urgency,
             "flag": alerts[0]["title"] if alerts else None, "simple": f.simple, "note": f.rec.get("teacher_note", ""),
             "briefing": "pending" if f.briefing_pending() else "done" if f.rec.get("safety_ack") else None,
+            "station": None if not f.station_items() else {
+                "state": "approved" if st.get("approved") else "sent" if st.get("sent") else "todo",
+                "readings": f.station_readings(), "returned": st.get("returned")},
             "roles": None if f.roles() is None else {**f.roles(), "swapped": f.swapped_for_verify()},
             "abilities_total": r["total"], "abilities_out_of": r["out_of"], "confirmed": r["confirmed"], "locked": r["locked"],
             "scaffolds": f.scaffolds(),
@@ -370,6 +381,20 @@ def act(f: FlowSession, name: str, data: dict, by: str = "teacher") -> None:
         if not text and not (f.rec.get("mentor") or {}).get("trigger") == "teacher":
             _teacher_says(f, "המורה עצר/ה את הניסוי. הסבירו למורה מה עשיתם ולמה.", "עצרו והסבירו")
         log("teacher.paused")
+    elif name == "station_approve":           # the teacher checked the group's setup at the station
+        if not f.station_items():
+            raise FlowError(["בשיעור הזה אין הכנת עמדה"])
+        f.rec.setdefault("station", {})["approved"] = f.clock()
+        f.sync_clock()
+        _teacher_says(f, "המורה אישר/ה את הכנת העמדה. אפשר להתחיל.", "העמדה אושרה")
+        log("station.approved", text="המורה אישר/ה את הכנת העמדה")
+    elif name == "station_return":            # back to the group, with what to fix
+        st = f.rec.setdefault("station", {})
+        if not f.station_items() or st.get("approved"):
+            raise FlowError(["אין הכנת עמדה שמחכה לאישור"])
+        st.update(sent=None, returned=text or "בדקו שוב את ההגדרה של העמדה")
+        _teacher_says(f, f"המורה ביקש/ה לבדוק שוב את העמדה: {st['returned']}", "בדקו שוב את העמדה")
+        log("station.returned", text=f"המורה החזיר/ה את הכנת העמדה: {st['returned']}")
     elif name == "resume":
         f.rec["paused"] = False
         f.sync_clock()

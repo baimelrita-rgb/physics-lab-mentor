@@ -81,10 +81,10 @@ safety:
     limit: "בעמדה חיה: עצרו את המנוע בלחצן העצירה ובדקו את העומס לפני שממשיכים. בהקלטה: אפשר לשאול את הקבוצה מה היה קורה בעמדה אמיתית."
     hazard: "גשו לעמדה עכשיו. ודאו שהמנוע עצור ושאיש לא נוגע בציר. רק אחרי בדיקה לחצו ״בדקתי, אפשר להמשיך״."
 
-# Station check before the exercise (new tablet design, Dec 2026): the teacher sets the station up from
-# the lesson wizard; the group compares these values on the station's own displays with the expected ones.
-# The expected value comes from the exercise's starting operating point (content/setup.yaml: expect, or a
-# setting on that channel), or from `value` here. tolerance: how far a reading may be and still "match".
+# Station setup before the exercise (decision, Dec 2026): the students set the station up and write what
+# each display shows; the teacher checks it at the station and approves, and only then the run starts.
+# The expected value comes from the run's starting point, or from `value` here. tolerance: how far a
+# reading may be and still "match".
 station_check:
   - {channel: f_drive_hz, display: צג הווסת, tolerance: 0.5,
      info: "המספר הגדול בצג של הווסת, ליד האותיות Hz. הוא אומר כמה פעמים בשנייה הזרם למנוע מחליף כיוון."}

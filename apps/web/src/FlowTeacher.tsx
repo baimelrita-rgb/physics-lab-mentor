@@ -145,6 +145,7 @@ export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot, className, 
         )}
 
         {live && <>
+          {d.station && d.station.state !== "approved" && !sub && <StationBox fid={fid} st={d.station} run={run} />}
           <div className="t-h sm2">פעולות</div>
           <div className="t-card-actions">
             {d.paused ? <button className="primary" onClick={() => run(teacherApi.flowAct(fid, "resume"))}>המשך את הניסוי</button>
@@ -267,6 +268,7 @@ function GroupSection({ d, run, className, groups, sub }: { d: FlowDetail; run: 
         </div>
       )}
       <label className="sm"><input type="checkbox" checked={d.simple} onChange={(e) => run(teacherApi.flowAct(d.id, "simple", { on: e.target.checked }))} /> תצוגה פשוטה בטאבלט (אותיות גדולות)</label>
+      {d.station && <div className="muted sm">הכנת העמדה: {d.station.state === "approved" ? "אושרה ✓" : d.station.state === "sent" ? "מחכה לאישורך" : "הקבוצה עוד מכינה"}</div>}
       {d.briefing && <div className="muted sm">תדריך בטיחות: {d.briefing === "done" ? "אושר ✓" : "עוד לא אושר"}</div>}
       {d.roles && <div className="muted sm">תפקידים בזוג: {d.roles.swapped ? "הוחלפו לפני האימות ✓" : "עוד לא הוחלפו לפני האימות"}</div>}
       {!sub && <>
@@ -276,5 +278,25 @@ function GroupSection({ d, run, className, groups, sub }: { d: FlowDetail; run: 
           <button onClick={async () => { if (await run(teacherApi.flowAct(d.id, "note", { text: note }))) setNote(null); }}>שמירת הפתק</button></div>}
       </>}
     </details>
+  );
+}
+
+/** The group's station setup: what each display showed against the starting point; approve or send back. */
+function StationBox({ fid, st, run }: { fid: string; st: NonNullable<FlowDetail["station"]>; run: (p: Promise<unknown>) => Promise<boolean> }) {
+  const [why, setWhy] = useState("");
+  return (
+    <div className="t-station" aria-label="הכנת העמדה">
+      <div className="t-h sm2">הכנת העמדה · {st.state === "sent" ? "מחכה לאישורך" : "הקבוצה עוד מכינה"}</div>
+      {st.state === "sent" ? <>
+        <table className="sm"><tbody>{st.readings.map((r) => (
+          <tr key={r.id} className={r.match ? "" : "warn"}><td>{r.display}</td><td dir="ltr">{r.value} {r.unit}</td>
+            <td className="muted" dir="ltr">צריך {r.expected}</td><td>{r.match ? "✓" : "לא תואם"}</td></tr>))}</tbody></table>
+        <div className="s2-pair">
+          <button className="primary" onClick={() => run(teacherApi.flowAct(fid, "station_approve"))}>בדקתי בעמדה, אישור</button>
+          <input className="wb-ask-in" value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} placeholder="מה לתקן?" aria-label="מה לתקן בעמדה" />
+          <button onClick={async () => { if (await run(teacherApi.flowAct(fid, "station_return", { text: why }))) setWhy(""); }}>להחזיר לקבוצה</button>
+        </div>
+      </> : <p className="muted sm">{st.returned ? `הוחזר לקבוצה: ${st.returned}` : "הקבוצה מכוונת את העמדה וקוראת את הצגים. ההרצה מחכה לאישור שלך."}</p>}
+    </div>
   );
 }
