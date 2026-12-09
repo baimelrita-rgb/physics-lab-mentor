@@ -64,3 +64,15 @@ def test_the_setup_survives_a_restart():
     f.act("station_ready", {"readings": _readings(f)})
     g = FlowSession.from_doc(f.to_doc(), RECS, clock=c)
     assert g.station_pending() and ft.card(g, 0)["station"]["state"] == "sent"
+
+
+def test_with_the_safety_briefing_first_then_the_setup():
+    c = Clock()
+    f = FlowSession("EXP-1", clock=c, recordings=RECS, modules={"station_check": True, "safety_briefing": True})
+    v = f.student_view()
+    assert v["briefing"] and v["station_setup"] is None          # the briefing comes first
+    f.act("safety_ack", {})
+    assert f.student_view()["station_setup"]["items"]
+    f.act("station_ready", {"readings": _readings(f)})
+    ft.act(f, "station_approve", {})
+    assert not f.station_pending() and not f.briefing_pending()

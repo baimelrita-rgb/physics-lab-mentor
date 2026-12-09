@@ -243,7 +243,7 @@ class FlowSession:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
         if self.briefing_pending() and name not in ("safety_ack", "hand", "problem"):
             raise FlowError(["קראו את תדריך הבטיחות ואשרו אותו לפני שמתחילים"])
-        if self.station_pending() and name not in ("station_ready", "hand", "problem"):
+        if self.station_pending() and name not in ("station_ready", "safety_ack", "hand", "problem"):
             raise FlowError(["מחכים לאישור המורה על הכנת העמדה" if (self.rec.get("station") or {}).get("sent")
                              else "הכינו את העמדה ושלחו למורה לאישור לפני שמתחילים"])
         if name == "capture" and self.phase == "verify" and self.swap_pending():
