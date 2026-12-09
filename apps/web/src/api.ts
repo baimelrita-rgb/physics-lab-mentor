@@ -79,6 +79,7 @@ export type FlowCard = {
   next_hint: string | null; gates: string[]; mentor: string | null; alerts: Alert[]; urgency: number; flag: string | null;
   abilities_total: number | null; abilities_out_of: number; confirmed: boolean; locked: boolean; scaffolds: Record<string, boolean>;
   simple: boolean; note: string; briefing: null | "pending" | "done";
+  roles: null | { operator: string; recorder: string; swapped: boolean };
 };
 export type FlowAbility = { id: string; title: string; score: number | null; why: string; meaning: string; confirmed: number | null; levels: string[] };
 export type FlowTimelineItem = { at_s: number; t_run: number | null; type: string; stream: "student" | "mentor" | "teacher" | "run";

@@ -235,18 +235,41 @@ class FlowSession:
               "conclude": self.do_conclude, "transfer": self.do_transfer, "loop": self.do_loop,
               "end_open": self.do_end_open, "hand": self.do_hand, "problem": self.do_problem,
               "hint": self.do_hint, "ask": self.do_ask, "recheck": self.do_recheck,
-              "extension": self.do_extension, "safety_ack": self.do_safety_ack}.get(name)
+              "extension": self.do_extension, "safety_ack": self.do_safety_ack, "swap_roles": self.do_swap_roles}.get(name)
         if fn is None:
             raise FlowError([f"פעולה לא מוכרת: {name}"])
         if self.briefing_pending() and name not in ("safety_ack", "hand", "problem"):
             raise FlowError(["קראו את תדריך הבטיחות ואשרו אותו לפני שמתחילים"])
+        if name == "capture" and self.phase == "verify" and self.swap_pending():
+            raise FlowError(["לפני מדידת האימות החליפו תפקידים: מי שתיעד/ה מפעיל/ה עכשיו את המסך"])
         self._action_said = None
         fn(data or {})
         self._advance()
         self._action_said = None
 
+    def unrecorded_roles(self) -> list[str]:
+        """REQ-S-04: the station's signals that a recording does not have. They stay on the list, marked, so the
+        group learns that the channel was not recorded instead of not seeing it at all."""
+        if self.ex["source"]["kind"] != "recording":
+            return []
+        have = set(self.engine.source.channels())
+        return [r for r, chs in self.station.get("roles", {}).items()
+                if not any(c in have for c in chs)
+                and any(measure.channel_meta(self.station, c).get("source") != "reference" for c in chs)]
+
+    def unrecorded_text(self, role: str) -> str:
+        """A command that was not logged is not the same as a value that did not change (REQ-E-02)."""
+        chs = self.station.get("roles", {}).get(role, [])
+        if chs and all(measure.channel_meta(self.station, c).get("source") == "command" for c in chs):
+            return f"לא נרשמה הוראה: אין בהקלטה הזו רישום של ״{self.role_name(role)}״. זה לא אומר שהערך לא השתנה."
+        return f"הערוץ לא הוקלט: אין בהקלטה הזו מדידה של ״{self.role_name(role)}״."
+
     def do_task(self, d: dict):
         self._require("choose_signals")
+        gone = [r for r in d.get("signals", []) if r in self.unrecorded_roles()]
+        if gone:
+            self._log("task.unrecorded", signals=gone)
+            raise FlowError([self.unrecorded_text(r) for r in gone] + ["בחרו אות אחר במקומו."])
         roles = [r for r in d.get("signals", []) if r in self.selectable_roles()]
         missing = [r for r in self.required_signals() if r not in roles]
         reason = " ".join(str(d.get("reason", "")).split())[:300]
@@ -897,6 +920,8 @@ class FlowSession:
     def needs(self) -> list[dict]:
         """What the current phase still needs, in words (docs/24, choice 5)."""
         p, out = self.phase, []
+        if p == "verify" and self.roles() is not None:
+            out.append({"ok": self.swapped_for_verify(), "text": "החלפתם תפקידים לפני מדידת האימות"})
         if p == "task":
             out.append({"ok": set(self.required_signals()) <= set(self.rec["signals"]), "text": "בחרתם את האותות להשוואה"})
             out.append({"ok": bool(self.rec["task_reason"]), "text": "כתבתם למה בחרתם אותם"})
@@ -971,6 +996,9 @@ class FlowSession:
                             "decimals": measure.decimals(self.station, c), "labels": self._value_labels(c)})
             out.append({"role": r, "name": self.role_name(r), "channels": chs,
                         "required": r in self.required_signals(), "suggested": r in self.suggested_signals()})
+        for r in self.unrecorded_roles():
+            out.append({"role": r, "name": self.role_name(r), "channels": [], "required": r in self.required_signals(), "suggested": False,
+                        "unrecorded": self.unrecorded_text(r)})
         return out
 
     def _value_labels(self, channel: str) -> dict:
@@ -1064,6 +1092,8 @@ class FlowSession:
             "needs": self.needs(),
             "mentor": self.rec["mentor"] if self.module("ai_why") or not self.rec["mentor"] else {**self.rec["mentor"], "why": ""},
             "briefing": self.briefing() if self.briefing_pending() else None, "simple": bool(self.simple),
+            "roles": ({**self.roles(), "swaps": len(self.rec.get("role_swaps") or []),
+                       "swap_due": self.phase == "verify" and self.swap_pending()} if self.roles() else None),
             "merged_into": (self.rec.get("merged_into") or {}).get("label"),
             "modules": {k: self.module(k) for k in ("read_aloud", "large_text", "ai_why", "free_question", "hand", "glossary")},
             # docs/20: the terms taught at the lesson's level, in its words (the tablet marks them)
@@ -1101,6 +1131,34 @@ class FlowSession:
                         "loops": (self.archetype.get("loops") or {}).get("not_yet", []) if self.phase == "verify" else [],
                         "transfer_question": (self.archetype.get("transfer") or {}).get("question", "")},
         }
+
+    # ---------------------------------------------------------------- roles in a pair (REQ-W-01)
+    def roles(self) -> dict | None:
+        """Operator and recorder, when the group has two or more members and the lesson keeps the module on.
+        Ids of the members only; the app adds the names from the roster (names stay out of the record)."""
+        if not self.module("pair_roles") or len(self.members) < 2:
+            return None
+        r = self.rec.get("roles") or {}
+        if r.get("operator") not in self.members or r.get("recorder") not in self.members or r["operator"] == r["recorder"]:
+            r = {"operator": self.members[0], "recorder": self.members[1]}
+            self.rec["roles"] = r
+        return r
+
+    def swapped_for_verify(self) -> bool:
+        """A swap after the first test plan (in the test or the verify phase) counts as the swap before verifying."""
+        return any(x.get("plan", -1) >= 0 and x.get("phase") in ("test", "verify") for x in self.rec.get("role_swaps") or [])
+
+    def swap_pending(self) -> bool:
+        return self.roles() is not None and not self.swapped_for_verify() and not self.rec.get("ended")
+
+    def do_swap_roles(self, d: dict):
+        r = self.roles()
+        if r is None:
+            raise FlowError(["בקבוצה הזו אין תפקידים להחלפה"])
+        self.rec["roles"] = {"operator": r["recorder"], "recorder": r["operator"]}
+        self.rec.setdefault("role_swaps", []).append({"at": self.clock(), "t_run": round(self.engine.now(), 3),
+                                                      "phase": self.phase, "plan": len(self.rec["plans"]) - 1})
+        self._log("roles.swap", text="הקבוצה החליפה תפקידים")
 
     # ---------------------------------------------------------------- safety briefing before the exercise
     def briefing(self) -> list[dict]:

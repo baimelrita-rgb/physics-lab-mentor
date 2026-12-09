@@ -262,9 +262,20 @@ def _flow(fid: str):
     return f
 
 
+def _with_names(f, view: dict) -> dict:
+    """The names of the operator and the recorder (REQ-W-01), from the class roster; the record keeps ids only."""
+    r = view.get("roles")
+    lesson = LESSONS.get(f.lesson_id) if f.lesson_id else None
+    if r and lesson:
+        names = _names(lesson)
+        r["operator_name"], r["recorder_name"] = names.get(r["operator"], ""), names.get(r["recorder"], "")
+    return view
+
+
 @app.get("/api/flows/{fid}")
 def flow_view(fid: str, since: float = -1.0):
-    return _flow(fid).student_view(since)
+    f = _flow(fid)
+    return _with_names(f, f.student_view(since))
 
 
 @app.post("/api/flows/{fid}/{action}")
@@ -280,9 +291,9 @@ def flow_act(fid: str, action: str, body: dict | None = None):
         except FlowError as e:
             STORE.save_session(f)
             return JSONResponse({"detail": {"code": "FLOW_REFUSED", "detail": "; ".join(e.reasons), "reasons": e.reasons,
-                                            "trigger": e.trigger}, "view": f.student_view()}, status_code=409)
+                                            "trigger": e.trigger}, "view": _with_names(f, f.student_view())}, status_code=409)
         STORE.save_session(f)
-    return f.student_view()
+    return _with_names(f, f.student_view())
 
 
 def _same_name(a: str, b: str) -> bool:
@@ -1185,7 +1196,7 @@ def teacher_flow_mirror(fid: str, since: float = -1.0, user: str = Depends(requi
     f = _flow(fid)
     if f.lesson_id and f.lesson_id in LESSONS:
         _lesson(f.lesson_id, user)
-    return f.student_view(since)
+    return _with_names(f, f.student_view(since))
 
 
 @app.get("/api/teacher/flows/{fid}/assist")

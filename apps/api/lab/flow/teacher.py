@@ -190,6 +190,10 @@ def _describe(f: FlowSession, e: dict) -> str | None:
         return "התרגיל הושלם"
     if t == "safety.ack":
         return "אישרו את תדריך הבטיחות"
+    if t == "task.unrecorded":
+        return "בחרו אות שלא נמצא בהקלטה וקיבלו הסבר: " + ", ".join(f.role_name(r) for r in g("signals") or [])
+    if t == "roles.swap":
+        return "החליפו תפקידים (מפעיל/ה ומתעד/ת)"
     if t == "student.resumed":
         return "המשיכו בטאבלט אחר"
     if t in ("teacher.renamed", "teacher.merged", "teacher.members"):
@@ -326,6 +330,7 @@ def card(f: FlowSession, index: int) -> dict:
             "mentor": (f.rec.get("mentor") or {}).get("text"), "alerts": alerts, "urgency": urgency,
             "flag": alerts[0]["title"] if alerts else None, "simple": f.simple, "note": f.rec.get("teacher_note", ""),
             "briefing": "pending" if f.briefing_pending() else "done" if f.rec.get("safety_ack") else None,
+            "roles": None if f.roles() is None else {**f.roles(), "swapped": f.swapped_for_verify()},
             "abilities_total": r["total"], "abilities_out_of": r["out_of"], "confirmed": r["confirmed"], "locked": r["locked"],
             "scaffolds": f.scaffolds(),
             "misconceptions": [{"id": m, "label": brains.knowledge()["misconceptions"][m]["short"]} for m in misconceptions(f)]}

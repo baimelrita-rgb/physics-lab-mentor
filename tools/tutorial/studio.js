@@ -254,6 +254,9 @@ async function saveWindow() {
     await type('st', '.wb-fs textarea', 'אם הזרם יישאר גבוה גם אחרי החזרת העומס', 25);
     await tap('st', ST().getByRole('button', { name: 'הציגו כרטיס קבלה' }), 1000);
     await tap('st', ST().getByRole('button', { name: 'אשרו בדיקה' }), 800);
+    await ST().locator('.wb-swap').waitFor({ timeout: 10000 });
+    await say('מחליפים תפקידים', 'בזוג, אחד מפעיל את המסך והשני מתעד. לפני מדידת האימות הם מתחלפים, כדי ששניהם יעבדו עם הנתונים.', { ring: ['st', '.wb-swap'] });
+    await tap('st', ST().getByRole('button', { name: 'החלפנו תפקידים' }), 900);
     const t1 = await now(); await untilSecond(t1 + 10);
     for (let k = 0; k < 30 && !(await ST().getByRole('button', { name: 'שמרו מסקנה' }).count()); k++) { await saveWindow(); await sleep(1800); }
     await say('אימות', 'המדידה אחרי הבדיקה נשווית לתחזית. התוצאה כתובה במילים, עם המספרים מהטבלה.', { ring: ['st', '.wb-step-panel'] });

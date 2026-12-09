@@ -115,6 +115,7 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
           <span className="wb-tag">{v.exercise.source === "sim" ? "סימולציה" : v.exercise.source === "recording" ? "הקלטה" : "עמדה חיה"}</span>
           <span className="wb-run">{v.exercise.run} · שנייה {Math.floor(v.now)}{v.paused ? " · המורה עצר/ה את הניסוי" : v.holding ? " · ההרצה ממתינה" : ""}</span>
           <span className={`net ${offline ? "off" : ""}`} aria-hidden="true" /><span className="net-text sm">{offline ? "אין חיבור" : "מחובר"}</span>
+          {v.roles && <Roles r={v.roles} act={act} busy={busy} />}
           {v.modules?.large_text !== false && <button type="button" className="s2-ghost sm" aria-pressed={big} onClick={toggleBig}>{big ? "אותיות רגילות" : "אותיות גדולות"}</button>}
         </div>
         <nav className="wb-steps" aria-label="שלבי הניסוי">
@@ -133,13 +134,15 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
             const at = (c: string) => { const pts = series[c] ?? []; return frozen !== null ? [...pts].reverse().find((q) => q[0] <= frozen) : pts[pts.length - 1]; };
             const qs = s.channels.map((c) => at(c.key)?.[2] ?? "ok");
             const q = qs.includes("missing") ? "missing" : qs.includes("stale") ? "stale" : "ok";
+            // REQ-E-02: an instruction (what was asked of the device) is not a measurement of what happened
+            const command = s.channels.length > 0 && s.channels.every((c) => c.source === "command");
             return (
               <div key={s.role} className={`wb-card q-${q}`}>
-                <span className="wb-card-name">{s.name}</span>
+                <span className="wb-card-name">{s.name}{command && <i className="wb-cmd" title="מה שהתבקש מהמכשיר, לא מדידה של מה שקרה"> · הוראה</i>}</span>
                 {s.channels.length === 1
                   ? <b dir="ltr">{(() => { const val = at(s.channels[0].key)?.[1] ?? null; return typeof val === "string" ? (s.channels[0].labels?.[val] ?? val) : fmtVal(val, s.channels[0].decimals); })()} {s.channels[0].unit}</b>
                   : <span className="wb-card-multi" dir="ltr">{s.channels.map((c) => <span key={c.key}><i>{c.instance}</i> {fmtVal(at(c.key)?.[1] ?? null, c.decimals)} <small>{c.unit}</small></span>)}</span>}
-                <span className="wb-fresh">{q === "ok" ? "● טרי" : q === "stale" ? "◐ ישן" : "○ חסר"}</span>
+                <span className="wb-fresh">{q === "ok" ? "● טרי" : q === "stale" ? "◐ ישן" : command ? "○ לא נרשמה הוראה" : `○ חסר ${s.name}`}</span>
               </div>
             );
           })}
@@ -209,6 +212,13 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
       </div>
 
       <footer className="wb-panel" aria-label="פעולות">
+        {v.roles?.swap_due && (
+          <div className="s2-alert wb-swap" role="status">
+            <b>לפני מדידת האימות: מחליפים תפקידים</b>
+            <span>{v.roles.recorder_name || "מי שתיעד/ה"} מפעיל/ה עכשיו את המסך, ו{v.roles.operator_name || "מי שהפעיל/ה"} מתעד/ת את התוצאה.</span>
+            <button type="button" className="s2-go sm" disabled={busy} onClick={() => act("swap_roles")}>החלפנו תפקידים</button>
+          </div>
+        )}
         {refused && <div className="s2-alert warn" role="alert"><b>עוד לא</b><ul>{refused.slice(0, 3).map((r, i) => <li key={i}>{r}</li>)}</ul></div>}
         <div className="wb-panel-row">
           <div className="wb-panel-main">
@@ -224,6 +234,17 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
         </div>
       </footer>
     </div>
+  );
+}
+
+/** REQ-W-01: who runs the screen and who records, with a swap button for the pair */
+function Roles({ r, act, busy }: { r: NonNullable<FlowView["roles"]>; act: Act; busy: boolean }) {
+  return (
+    <span className="wb-roles" aria-label="תפקידים בקבוצה">
+      <span>🖐 מפעיל/ה: <b>{r.operator_name || "תלמיד/ה 1"}</b></span>
+      <span>✍ מתעד/ת: <b>{r.recorder_name || "תלמיד/ה 2"}</b></span>
+      <button type="button" className="s2-ghost sm" disabled={busy} onClick={() => act("swap_roles")} aria-label="החלפת תפקידים">⇄</button>
+    </span>
   );
 }
 
@@ -371,16 +392,23 @@ function StepPanel({ v, act, busy, sel, moment }: { v: FlowView; act: Act; busy:
 function TaskPanel({ v, act, busy }: { v: FlowView; act: Act; busy: boolean }) {
   const [chosen, setChosen] = useState<string[]>(v.signals.chosen);
   const [reason, setReason] = useState("");
+  const [gone, setGone] = useState<string | null>(null);
   const toggle = (r: string) => setChosen((c) => (c.includes(r) ? c.filter((x) => x !== r) : [...c, r]));
+  const lost = v.signals.available.filter((s) => s.unrecorded && s.required);
   return (
     <section className="wb-step-panel">
       <h2>באילו אותות תשתמשו?</h2>
+      {lost.length > 0 && <div className="s2-alert warn sm" role="alert">{lost.map((s) => <div key={s.role}>חסר בהרצה הזו: {s.unrecorded}</div>)}</div>}
       <div className="s2-chips" role="group" aria-label="אותות">
-        {v.signals.available.map((s) => (
-          <button key={s.role} type="button" className={`s2-cite ${chosen.includes(s.role) ? "on" : ""}`} aria-pressed={chosen.includes(s.role)} onClick={() => toggle(s.role)}>
+        {v.signals.available.map((s) => s.unrecorded ? (
+          <button key={s.role} type="button" className="s2-cite wb-unrec" aria-describedby={gone === s.role ? "wb-gone" : undefined}
+            onClick={() => setGone(gone === s.role ? null : s.role)}>{s.name} · לא בהקלטה</button>
+        ) : (
+          <button key={s.role} type="button" className={`s2-cite ${chosen.includes(s.role) ? "on" : ""}`} aria-pressed={chosen.includes(s.role)} onClick={() => { setGone(null); toggle(s.role); }}>
             {chosen.includes(s.role) ? "✓ " : ""}{s.name}</button>
         ))}
       </div>
+      {gone && <p id="wb-gone" className="note warn sm" role="status">{v.signals.available.find((s) => s.role === gone)?.unrecorded} בחרו אות אחר במקומו.</p>}
       <label className="wb-field">למה בחרתם את האותות האלה?
         <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="למשל: אשווה את … כדי לראות אם …" />
       </label>

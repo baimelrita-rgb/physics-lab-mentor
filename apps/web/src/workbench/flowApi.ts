@@ -9,7 +9,9 @@ export type ChannelInfo = {
   key: string; name: string; unit: string; kind: "continuous" | "step" | "categorical";
   instance: string | null; source: string; decimals: number; labels?: Record<string, string>;
 };
-export type SignalInfo = { role: string; name: string; channels: ChannelInfo[]; required: boolean; suggested: boolean };
+export type SignalInfo = { role: string; name: string; channels: ChannelInfo[]; required: boolean; suggested: boolean;
+  /** REQ-S-04 / E-02: the recording has no such channel; the sentence says so (not recorded, or no command logged) */
+  unrecorded?: string };
 
 export type Cell = { channel: string; value: number | string | null; text: string; sd: number | null; diff: number | null; diff_text: string };
 export type Row = { label: string; role: string; when: string; cells: Cell[] };
@@ -43,6 +45,8 @@ export type FlowView = {
   station: { title: string };
   /** the station's safety briefing, until the group confirms it (only when the lesson turned it on) */
   briefing?: { icon?: string; text: string; why?: string }[] | null;
+  /** REQ-W-01: operator of the screen and recorder, in a group of two or more (names from the class roster) */
+  roles?: { operator: string; recorder: string; operator_name?: string; recorder_name?: string; swaps: number; swap_due: boolean } | null;
   /** the teacher turned on the simple display for this group */
   simple?: boolean;
   /** the teacher merged this group into another one: its name */

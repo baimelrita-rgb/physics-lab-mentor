@@ -28,6 +28,11 @@ modules:
     what: אותיות גדולות יותר וניסוח קצר וברור. ברמות הצעירות מופעלת מראש.
     default: by_level
     lesson_field: simple_view
+  pair_roles:
+    group: tablet
+    title: תפקידים בזוג
+    what: כשבקבוצה שניים או יותר, אחד מפעיל את המסך והשני מתעד את התחזית והראיות. לפני מדידת האימות מחליפים תפקידים.
+    default: on
   ai_why:
     group: help
     title: "\"למה המנטור שואל את זה?\""

@@ -107,6 +107,7 @@ channel_attrs:
   i_u_rms_a: {instance: U, value_kind: rms}
   i_v_rms_a: {instance: V, value_kind: rms}
   i_w_rms_a: {instance: W, value_kind: rms}
+  f_set_hz: {source: command}          # what was asked of the drive, not a measurement (REQ-E-02)
 
 # Channels a recording file of this station may lack: commands, discrete states, reference instruments.
 extra_channels:

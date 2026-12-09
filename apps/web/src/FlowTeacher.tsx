@@ -268,6 +268,7 @@ function GroupSection({ d, run, className, groups, sub }: { d: FlowDetail; run: 
       )}
       <label className="sm"><input type="checkbox" checked={d.simple} onChange={(e) => run(teacherApi.flowAct(d.id, "simple", { on: e.target.checked }))} /> תצוגה פשוטה בטאבלט (אותיות גדולות)</label>
       {d.briefing && <div className="muted sm">תדריך בטיחות: {d.briefing === "done" ? "אושר ✓" : "עוד לא אושר"}</div>}
+      {d.roles && <div className="muted sm">תפקידים בזוג: {d.roles.swapped ? "הוחלפו לפני האימות ✓" : "עוד לא הוחלפו לפני האימות"}</div>}
       {!sub && <>
         <textarea className="t-note" rows={2} maxLength={300} value={note ?? d.note} onChange={(e) => setNote(e.target.value)}
                   placeholder="פתק על הקבוצה (לא ציון). מופיע בדוח התלמידים." aria-label="פתק על הקבוצה" />

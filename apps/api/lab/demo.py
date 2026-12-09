@@ -60,6 +60,8 @@ def _test_and_conclude(f, c, think=60):
     f.act("plan", PLAN)
     c.t += think
     f.act("confirm", {})
+    if f.swap_pending():                      # a pair swaps roles before verifying (REQ-W-01)
+        f.act("swap_roles", {})
     _window(f, c, 12)
     c.t += 120
     f.act("conclude", CONCLUSION)
