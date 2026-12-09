@@ -147,8 +147,8 @@ async function pick(t1) {
   const scale = fr.width / (await page.locator('#st').evaluate((el) => el.offsetWidth));
   await page.mouse.click(fr.x + fx * scale, fr.y + fy * scale);
 }
-async function saveWindow() {
-  await pick(await now()); await sleep(200);
+async function saveWindow(back = 0) {      // back: seconds before now (at the end of a run the clock stops there)
+  await pick(Math.max(6, (await now()) - back)); await sleep(200);
   await tap('st', ST().getByRole('button', { name: /שמרו מדידה/ }).first(), 700);
 }
 
@@ -294,7 +294,7 @@ async function prepTo(title) {           // the prep wizard up to the preview of
     await say('גרפים חיים', 'הגרפים מתעדכנים בזמן ההרצה, על אותו ציר זמן. סימונים על הגרף מראים מה נשמר ומתי קרה משהו.', { ring: ['st', '.wb-graph-stack'] });
     await pick(await now()); await sleep(300);
     await say('בחירת חלון', 'לחיצה על הגרף בוחרת חלון של כמה שניות. המערכת בודקת אם הוא יציב, ומציעה להזיז אם לא.', { ring: ['st', '.wb-graph-stack'] });
-    for (let k = 0; k < 8 && !(await ST().locator('.wb-table tbody tr').count()); k++) { await saveWindow(); await sleep(1500); }
+    for (let k = 0; k < 8 && !(await ST().locator('.wb-table tbody tr').count()); k++) { await saveWindow((k % 4) * 3); await sleep(1500); }
     await say('מדידת בסיס', 'החלון נשמר בטבלה: ממוצע, פיזור ויחידות לכל אות. זו נקודת ההשוואה של כל הניסוי.', { ring: ['st', '.wb-table'] });
     await say('יומן אירועים', 'כל מה שקרה בעמדה בזמן ההרצה, עם השנייה שבה קרה.', { ring: ['st', '.wb-log'] });
     await tap('st', ST().getByRole('button', { name: /^רמז · נשארו/ }), 900);
@@ -328,7 +328,7 @@ async function prepTo(title) {           // the prep wizard up to the preview of
     const t0 = await now(); await untilSecond(t0 + 5);
     await saveWindow();
     await say('חלון לא יציב', 'אם הערכים עוד זזים, המדידה נדחית, והמסך כותב למה. הקבוצה מחכה ומנסה שוב. המורה רואה כל ניסיון כזה ביומן.', { ring: ['st', '.wb-main'] });
-    for (let k = 0; k < 15 && !(await ST().locator('.wb-hyp').count()); k++) { await sleep(1000); await saveWindow(); }
+    for (let k = 0; k < 15 && !(await ST().locator('.wb-hyp').count()); k++) { await sleep(1000); await saveWindow((k % 4) * 3); }
     await say('הסברים', 'לפחות שני הסברים אפשריים, ולכל אחד: מה נמצא אם הוא נכון. בוחרים הסבר מוביל. ברמות נמוכות יש בנק רעיונות.', { ring: ['st', '.wb-hyp'] });
     const tas = ST().locator('.wb-hyp textarea');
     await type('st', tas.nth(0), 'דרגת העומס עלתה', 30); await type('st', tas.nth(1), 'ביומן נראה שינוי של דרגת העומס, והתדר בפועל יישאר', 20);
@@ -348,7 +348,7 @@ async function prepTo(title) {           // the prep wizard up to the preview of
     await say('מחליפים תפקידים', 'אחד מפעיל/ה את המסך והשני מתעד/ת. השמות כתובים למעלה. לפני מדידת האימות מתחלפים, והמדידה נפתחת רק אחרי ההחלפה.', { ring: ['st', '.wb-swap'] });
     await tap('st', ST().getByRole('button', { name: 'החלפנו תפקידים' }), 900);
     const t1 = await now(); await untilSecond(t1 + 10);
-    for (let k = 0; k < 30 && !(await ST().getByRole('button', { name: 'שמרו מסקנה' }).count()); k++) { await saveWindow(); await sleep(1800); }
+    for (let k = 0; k < 30 && !(await ST().getByRole('button', { name: 'שמרו מסקנה' }).count()); k++) { await saveWindow((k % 4) * 3); await sleep(1800); }
     await say('אימות', 'המדידה אחרי הבדיקה נשווית לתחזית ולטווח שהקבוצה קבעה. אם היא לא תואמת: בדיקה נוספת, או חזרה לעדכן את ההסבר.', { ring: ['st', '.wb-step-panel'] });
     await say('חזרה לרגע שמור', 'בטבלה, ליד כל מדידה, החץ ↩ מחזיר את הגרפים והכרטיסים לרגע שבו היא נשמרה.', { ring: ['st', '.wb-table'] });
     await type('st', '.wb-step-panel textarea', 'בתדר 35 הרץ הזרם עלה מ־0.73 אמפר ל־0.94 אמפר כשדרגת העומס עלתה, וכשהחזרנו את העומס הוא חזר ל־0.73 אמפר', 12);
