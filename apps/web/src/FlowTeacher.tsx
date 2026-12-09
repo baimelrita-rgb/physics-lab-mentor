@@ -104,6 +104,7 @@ export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot, className, 
   const [missing, setMissing] = useState("");
   const [scores, setScores] = useState<Record<string, number> | null>(null);
   const [note, setNote] = useState("");
+  const [mirror, setMirror] = useState(false);
   const load = () => teacherApi.flow(fid).then(setD).catch(() => {});
   useEffect(() => { load(); const h = setInterval(load, 1500); return () => clearInterval(h); }, [fid]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { err, run } = useAct(() => { load(); refresh(); });
@@ -117,6 +118,16 @@ export function FlowDrawer({ fid, onClose, refresh, sub, onSnapshot, className, 
       <aside className="t-drawer" onClick={(e) => e.stopPropagation()} aria-label={`יומן ${d.label}`}>
         <div className="t-card-top"><div className="t-h">{d.label} · {d.phase_label}</div><button className="x big" onClick={onClose} aria-label="סגור">×</button></div>
         <div className="muted sm">{d.title} · שנייה {Math.floor(d.now)} בהרצה{d.paused ? " · עצורה בידי המורה" : ""}</div>
+        <button className="secondary auto sm-btn t-mirror-btn" onClick={() => setMirror(true)}>👁 מה הקבוצה רואה עכשיו</button>
+        {mirror && (
+          <div className="t-mirror-bg" onClick={(e) => { e.stopPropagation(); setMirror(false); }}>
+            <div className="t-mirror" role="dialog" aria-label={`המסך של ${d.label}`} onClick={(e) => e.stopPropagation()}>
+              <div className="t-card-top"><div className="t-h">המסך של {d.label} · צפייה בלבד</div>
+                <button className="x big" onClick={() => setMirror(false)} aria-label="סגירת המראה">×</button></div>
+              <iframe title={`המסך של ${d.label}`} src={`/teacher/mirror/${fid}`} />
+            </div>
+          </div>
+        )}
         <details className="box t-key"><summary className="muted sm">התשובה המצופה (למורה בלבד) · לחצו להצגה</summary>
           <div>{d.key_label}{d.key.conclusion && d.key.conclusion !== "-" ? `. ${d.key.conclusion}` : ""}</div></details>
 

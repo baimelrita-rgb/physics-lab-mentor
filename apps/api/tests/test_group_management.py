@@ -92,3 +92,17 @@ def test_the_simple_display_reaches_the_tablet():
     assert v["simple"] is False
     assert t.post(f"/api/teacher/sessions/{v['id']}/simple", json={"expect": "קבוצה א"}).status_code == 200
     assert tab.get(f"/api/flows/{v['id']}").json()["simple"] is True
+
+
+def test_the_teacher_mirrors_the_group_screen_without_the_tablet_token():
+    """REQ-R-02: the teacher sees the group's screen, read only; a student client cannot use the mirror."""
+    t = TestClient(appmod.app)
+    code = lesson(t)["lesson"]["code"]
+    tab, v = join(code, "קבוצה א")
+    mine = tab.get(f"/api/flows/{v['id']}").json()
+    assert t.get(f"/api/flows/{v['id']}").status_code == 403                 # the device guard still holds
+    for path in (f"/api/teacher/flows/{v['id']}/mirror", f"/api/teacher/sessions/{v['id']}/mirror"):
+        m = t.get(path)
+        assert m.status_code == 200
+        assert m.json()["phase"] == mine["phase"] and m.json()["mentor"] == mine["mentor"]
+        assert "key" not in m.json() and "teacher_events" not in m.json()      # the student view, not the teacher's

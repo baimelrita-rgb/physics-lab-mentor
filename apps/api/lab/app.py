@@ -1177,6 +1177,17 @@ def teacher_flow(fid: str, user: str = Depends(require_teacher)):
     return f.teacher_view()
 
 
+@app.get("/api/teacher/flows/{fid}/mirror")
+@app.get("/api/teacher/sessions/{fid}/mirror")
+def teacher_flow_mirror(fid: str, since: float = -1.0, user: str = Depends(require_teacher)):
+    """REQ-R-02: what the group sees on its tablet, read only, without the group's device token.
+    The same student view, so the teacher sees exactly the student's screen and nothing more."""
+    f = _flow(fid)
+    if f.lesson_id and f.lesson_id in LESSONS:
+        _lesson(f.lesson_id, user)
+    return f.student_view(since)
+
+
 @app.get("/api/teacher/flows/{fid}/assist")
 def flow_assist(fid: str, user: str = Depends(require_teacher)):
     """The assessment assistant for an inquiry group (docs/23, stage 10). A suggestion; the teacher confirms.

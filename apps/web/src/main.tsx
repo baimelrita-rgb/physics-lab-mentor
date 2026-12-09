@@ -17,7 +17,7 @@ import "./styles.css";
 //   /                   home (choose teacher or station)
 //   /teacher            open a lesson        /teacher/<lesson id>  live lesson
 //   /join               station join screen (S0)
-//   /flow/<id>          a group's workbench (docs/22)   /demo  exercise picker without a lesson
+//   /flow/<id>          a group's workbench (docs/22)   /teacher/mirror/<id>  the teacher's read-only mirror of it   /demo  exercise picker without a lesson
 const flowPath = (s: { id: string }) => `/flow/${s.id}`;
 
 function App() {
@@ -25,6 +25,7 @@ function App() {
   let m;
   if (path.startsWith("/station/")) return <Join />;                           // a link from before docs/23
   if ((m = path.match(/^\/flow\/(\w+)/))) return <Workbench id={m[1]} />;      // inquiry exercises (docs/22)
+  if ((m = path.match(/^\/teacher\/mirror\/(\w+)/))) return <Workbench id={m[1]} mirror />;   // REQ-R-02
   if (path.startsWith("/teacher/login")) return <TeacherLogin />;
   if (path.startsWith("/teacher/prep")) return <LessonPrep />;
   if (path.startsWith("/teacher/class")) return <ClassView />;

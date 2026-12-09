@@ -8,8 +8,8 @@
 
 | מצב | מספר דרישות |
 |---|---|
-| ✓ ממומש ונבדק | 36 |
-| ◐ חלקי | 14 |
+| ✓ ממומש ונבדק | 37 |
+| ◐ חלקי | 13 |
 | ✗ לא ממומש | 3 |
 | — מחוץ להיקף | 1 |
 | **סה״כ** | **54** |
@@ -20,7 +20,7 @@
 
 הסדר לפי מה שמורה תרגיש בשיעור אמיתי:
 
-1. **מראה של מסך התלמיד למורה (REQ-R-02, ◐).** המורה יכולה לעצור קבוצה, לשלוח רמז ולראות את היומן, אבל לא את המסך שהקבוצה רואה. בגרסה הישנה יש מראה, ובארכיטקטורה מתוכננת נקודת קצה `/mirror`.
+1. ~~**מראה של מסך התלמיד למורה (REQ-R-02)**~~ נסגר (9 בדצמבר 2026): ביומן הקבוצה יש ״👁 מה הקבוצה רואה עכשיו״, שפותח את מסך הקבוצה לצפייה בלבד.
 2. **תפקידים בזוג (REQ-W-01, ✗).** מפעיל מסך ומתעד, והחלפה לפני האימות. נדרש במסמכי הניסוי, ועדיין אין לזה קוד.
 3. ~~**שאלת ההעברה (REQ-C-02)**~~ נסגר: לפי החלטת בעלת המוצר (8 בדצמבר 2026), מתקבלת רק תשובה מנומקת. מהניסיון השני הקבוצה מקבלת הצעה לבקש את המורה, ובכרטיס של המורה מופיעה התראה.
 4. **ערוץ שלא הוקלט (REQ-S-04, ✗).** היום הערוץ פשוט לא מוצע. הדרישה היא להראות "הערוץ לא הוקלט" ולהחזיר את הבחירה לתלמיד.
@@ -77,7 +77,7 @@
 | REQ-G-04 | המנטור ממתין לביצוע בפועל לפני שאלה על תוצאה | ✓ | `session.py:321-323,352-353` (הכרעה רק בחלון אחרי `test.run`) · `test_flow.py::test_a_verify_window_must_follow_the_test` | |
 | REQ-G-05 | כשמידע חסר, המנטור מציין איזו מדידה דרושה | ◐ | `session.py:255-256` (אותות חסרים בשמם), `session.py:346` (סיבת הדחייה), `tests_plan.py:651` ("חסר …") | אין מבחן לכך; טריגר `missing_info` שואל את התלמיד מה חסר במקום לציין את המדידה |
 | REQ-R-01 | מסך מורה לכל עמדה: שלב, השאלה לתלמיד, תשובות, מדידות, פעולות ורמזים | ✓ | `flow/teacher.py:256-312` (`card`), `flow/teacher.py:315` (`detail`), `FlowTeacher.tsx` · `test_flow_teacher.py::test_the_card_and_the_timeline_show_the_early_mark_and_the_correction`, `test_the_live_screen_the_actions_and_the_csv_through_the_api` | |
-| REQ-R-02 | מראה של מסך התלמיד, רמז נוסף, "עצרו והסבירו" | ◐ | `flow/teacher.py:343-361` (pause, hint) · `test_flow_teacher.py::test_stop_and_explain_holds_the_run_and_the_test`, `test_the_teacher_ends_with_missing_information_and_hints_skip_the_gap` | אין מראה של מסך התלמיד: נקודת הקצה `/mirror` מ־docs/21 סעיף 10 לא קיימת, וגם לא תצוגה ב־`FlowTeacher.tsx` |
+| REQ-R-02 | מראה של מסך התלמיד, רמז נוסף, "עצרו והסבירו" | ✓ | `app.py` (`/api/teacher/flows/{fid}/mirror`, גם `/api/teacher/sessions/{sid}/mirror`), `Workbench.tsx` (`mirror`: צפייה בלבד), `FlowTeacher.tsx` (״👁 מה הקבוצה רואה עכשיו״), `flow/teacher.py` (pause, hint) · `test_group_management.py::test_the_teacher_mirrors_the_group_screen_without_the_tablet_token`, `test_flow_teacher.py::test_stop_and_explain_holds_the_run_and_the_test` | |
 | REQ-R-03 | הפעלת אירוע, תרחיש בדיקה נוסף, וסיום "הסיבה טרם אומתה" | ✓ | `app.py:1909`, `flow/teacher.py:380-389,436-462` · `test_flow_scenarios.py::test_a_simulation_scenario_changes_a_control_and_the_group_tests_again`, `test_flow_teacher.py::test_the_teacher_ends_with_missing_information_...`, `test_flow_faults.py::test_exp3_the_teacher_card_waits_for_the_event` | |
 | REQ-R-04 | ציר זמן לסגירה, כולל טעויות ותיקונים | ✓ | `flow/teacher.py:213-240` (`timeline`, early/correction) · `test_flow_teacher.py::test_the_card_and_the_timeline_show_the_early_mark_and_the_correction` | |
 | REQ-R-05 | הערכה של ארבע יכולות עם ניקוד לכל אחת | ✓ | `abilities.py:181-200`, `flow/teacher.py:244-252` · `test_flow_teacher.py::test_abilities_as_a_rubric_confirmed_and_locked`, `test_flow.py::test_the_whole_loop_of_exercise_1` | |

@@ -105,8 +105,8 @@ export class FlowRefused extends Error {
   }
 }
 
-async function call(method: string, path: string, body?: unknown): Promise<FlowView> {
-  const res = await fetch(`/api/flows${path}`, {
+async function call(method: string, path: string, body?: unknown, base = "/api/flows"): Promise<FlowView> {
+  const res = await fetch(`${base}${path}`, {
     method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined,
   });
   const j = await res.json().catch(() => ({}));
@@ -118,4 +118,6 @@ async function call(method: string, path: string, body?: unknown): Promise<FlowV
 export const flowApi = {
   get: (id: string, since = -1) => call("GET", `/${id}?since=${since}`),
   act: (id: string, action: string, body: Record<string, unknown> = {}) => call("POST", `/${id}/${action}`, body),
+  /** REQ-R-02: the teacher's read-only mirror of the group's screen (no tablet token needed) */
+  mirror: (id: string, since = -1) => call("GET", `/${id}/mirror?since=${since}`, undefined, "/api/teacher/flows"),
 };

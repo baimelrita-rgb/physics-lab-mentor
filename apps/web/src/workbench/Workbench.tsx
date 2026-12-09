@@ -12,7 +12,7 @@ import { fmtVal, SyncGraphs } from "./SyncGraphs";
 
 type Act = (action: string, body?: Record<string, unknown>) => Promise<boolean>;
 
-export function Workbench({ id }: { id: string }) {
+export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean }) {
   const [v, setV] = useState<FlowView | null>(null);
   const [series, setSeries] = useState<Record<string, SeriesPoint[]>>({});
   const [refused, setRefused] = useState<string[] | null>(null);
@@ -40,23 +40,25 @@ export function Workbench({ id }: { id: string }) {
   }, []);
 
   useEffect(() => {
-    try { localStorage.setItem("lm-last-station", `/flow/${id}`); } catch { /* private mode */ }
+    if (!mirror) try { localStorage.setItem("lm-last-station", `/flow/${id}`); } catch { /* private mode */ }
     let alive = true;
+    const get = mirror ? flowApi.mirror : flowApi.get;
     const tick = async () => {
       try {
-        const nv = await flowApi.get(id, lastT.current);
+        const nv = await get(id, lastT.current);
         if (alive) { take(nv, false); fails.current = 0; setOffline(false); }
       } catch (e) {
         if ((e as any)?.status === 403) setForeign(true);
         else if (++fails.current >= 3) setOffline(true);
       }
     };
-    flowApi.get(id).then((nv) => { if (alive) take(nv, true); }).catch((e) => { if ((e as any)?.status === 403) setForeign(true); });
+    get(id).then((nv) => { if (alive) take(nv, true); }).catch((e) => { if ((e as any)?.status === 403) setForeign(true); });
     const h = setInterval(tick, 800);
     return () => { alive = false; clearInterval(h); };
-  }, [id, take]);
+  }, [id, take, mirror]);
 
   const act: Act = useCallback(async (action, body = {}) => {
+    if (mirror) return false;                   // the teacher's mirror only looks (REQ-R-02)
     setBusy(true);
     try {
       const nv = await flowApi.act(id, action, body);
@@ -68,7 +70,7 @@ export function Workbench({ id }: { id: string }) {
       else setRefused(["שגיאת תקשורת. נסו שוב."]);
       return false;
     } finally { setBusy(false); }
-  }, [id, take]);
+  }, [id, take, mirror]);
 
   if (foreign) return <div className="station"><div className="s2-notice big">העמדה הזו פתוחה בטאבלט אחר. בקשו מהמורה להעביר אותה לכאן.</div></div>;
   if (!v) return <div className="loading">טוען…</div>;
@@ -104,7 +106,8 @@ export function Workbench({ id }: { id: string }) {
     .map((m) => ({ label: m.label, t0: m.t, t1: m.t }));
 
   return (
-    <div className={`station wb ${(big && v.modules?.large_text !== false) || v.simple ? "s2-big-text" : ""}`}>
+    <div className={`station wb ${(big && v.modules?.large_text !== false) || v.simple ? "s2-big-text" : ""} ${mirror ? "wb-mirror" : ""}`}>
+      {mirror && <div className="wb-mirror-tag" role="status">מראה של מסך הקבוצה · צפייה בלבד · מתעדכן כל שנייה</div>}
       <header className="wb-top">
         <div className="wb-top-row">
           <HomeLink />
