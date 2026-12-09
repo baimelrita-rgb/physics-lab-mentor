@@ -292,6 +292,10 @@ async function prepTo(title) {           // the prep wizard up to the preview of
     await say('כרטיסים', 'לכל אות שנבחר יש כרטיס עם הערך העכשווי. כרטיס של הוראה למכשיר, כמו "תדר מבוקש", מסומן "הוראה", כדי לא להתבלבל עם מדידה.', { ring: ['st', '.wb-cards'] });
     await untilSecond(12);
     await say('גרפים חיים', 'הגרפים מתעדכנים בזמן ההרצה, על אותו ציר זמן. סימונים על הגרף מראים מה נשמר ומתי קרה משהו.', { ring: ['st', '.wb-graph-stack'] });
+    await pick(await now()); await sleep(300);
+    await say('בחירת חלון', 'לחיצה על הגרף בוחרת חלון של כמה שניות. המערכת בודקת אם הוא יציב, ומציעה להזיז אם לא.', { ring: ['st', '.wb-graph-stack'] });
+    for (let k = 0; k < 8 && !(await ST().locator('.wb-table tbody tr').count()); k++) { await saveWindow(); await sleep(1500); }
+    await say('מדידת בסיס', 'החלון נשמר בטבלה: ממוצע, פיזור ויחידות לכל אות. זו נקודת ההשוואה של כל הניסוי.', { ring: ['st', '.wb-table'] });
     await say('יומן אירועים', 'כל מה שקרה בעמדה בזמן ההרצה, עם השנייה שבה קרה.', { ring: ['st', '.wb-log'] });
     await tap('st', ST().getByRole('button', { name: /^רמז · נשארו/ }), 900);
     await say('רמז', 'רמז הוא שאלה שמכוונת. אחרי רמז יש השהיה קצרה, כדי שהקבוצה תנסה קודם בעצמה. מספר הרמזים מוגבל.', { ring: ['st', '.wb-side'] });
@@ -312,10 +316,6 @@ async function prepTo(title) {           // the prep wizard up to the preview of
     await tap('st', 'button[aria-pressed]:has-text("אותיות")', 1000);
     await say('אותיות גדולות', 'כפתור שמגדיל את כל הטקסט במסך. לחיצה נוספת מחזירה.');
     await tap('st', 'button[aria-pressed]:has-text("אותיות")', 800);
-    await pick(await now()); await sleep(300);
-    await say('בחירת חלון', 'לחיצה על הגרף בוחרת חלון של כמה שניות. המערכת בודקת אם הוא יציב, ומציעה להזיז אם לא.', { ring: ['st', '.wb-graph-stack'] });
-    for (let k = 0; k < 8 && !(await ST().locator('.wb-table tbody tr').count()); k++) { await saveWindow(); await sleep(1500); }
-    await say('מדידת בסיס', 'החלון נשמר בטבלה: ממוצע, פיזור ויחידות לכל אות. זו נקודת ההשוואה של כל הניסוי.', { ring: ['st', '.wb-table'] });
   });
 
   await chapter('05-inquiry', async () => {
