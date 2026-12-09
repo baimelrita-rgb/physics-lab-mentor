@@ -207,7 +207,8 @@ class FlowSession:
 
     def _advance(self):
         """Move on while the advance rule of the current phase holds (evidence, not a button)."""
-        while self.rec["ended"] is None and holds(self.phase_cfg(self.phase).get("advance_when"), self):
+        while self.rec["ended"] is None and self.rec.get("revising") != self.phase \
+                and holds(self.phase_cfg(self.phase).get("advance_when"), self):
             phases = self.active_phases()
             i = phases.index(self.phase)
             if i + 1 >= len(phases):
@@ -244,6 +245,8 @@ class FlowSession:
             raise FlowError(["לפני מדידת האימות החליפו תפקידים: מי שתיעד/ה מפעיל/ה עכשיו את המסך"])
         self._action_said = None
         fn(data or {})
+        if name not in ("loop", "hand", "problem", "hint", "ask", "safety_ack", "swap_roles"):
+            self.rec["revising"] = None          # the group acted in the phase it went back to
         self._advance()
         self._action_said = None
 
@@ -696,6 +699,9 @@ class FlowSession:
         if to != "verify" and self.rec["runs"]:
             self.rec["runs"][-1]["looped"] = True
         if to != "verify":
+            # back to revise: the phase stays until the group acts in it, even if what it saved before
+            # still meets the phase's rule (otherwise "back to the hypotheses" would skip right past them)
+            self.rec["revising"] = to
             self._enter(to)
 
     def _numbers_with_units(self, text: str) -> int:

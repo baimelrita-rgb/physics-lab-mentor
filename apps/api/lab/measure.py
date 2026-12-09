@@ -208,8 +208,11 @@ def snapshot(station: dict, points: list, channels: list[str], t: float, label: 
     if not before:
         return None
     p = before[-1]
+    # REQ-M-07: each reading keeps where it came from and what kind of value it is, besides value, unit and quality
     vals = {ch: {"value": p.values.get(ch), "unit": channel_meta(station, ch)["unit"],
-                 "quality": p.quality.get(ch, "ok"), "age": p.age.get(ch, 0.0)} for ch in channels}
+                 "quality": p.quality.get(ch, "ok"), "age": p.age.get(ch, 0.0),
+                 "source": channel_meta(station, ch).get("source", "station"),
+                 "value_kind": channel_meta(station, ch).get("value_kind")} for ch in channels}
     return Snapshot(p.t, vals, label)
 
 

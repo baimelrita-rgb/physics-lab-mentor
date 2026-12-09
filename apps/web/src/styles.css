@@ -1218,3 +1218,7 @@ a.secondary.link-btn { color: var(--text); }
 /* REQ-S-04: a signal the recording does not have stays on the list, marked */
 .wb-unrec { border-style: dashed; color: #64748b; background: #f8fafc; }
 .wb-cmd { font-style: normal; color: #7c3aed; font-size: 12px; }
+.wb-back { white-space: nowrap; }
+.pv-ready { list-style: none; padding: 0; margin: 4px 0 8px; }
+.pv-ready li.ok { color: #166534; } .pv-ready li.bad { color: #b91c1c; font-weight: 600; }
+.wb-hyp-status { display: inline-block; background: #fef9c3; border-radius: 999px; padding: 2px 10px; margin-bottom: 6px; }

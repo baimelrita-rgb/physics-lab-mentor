@@ -80,6 +80,16 @@ let page = null;
   await p.fill('.wb-step-panel textarea', 'נשנה רק דבר אחד בכל פעם ונשאיר את השני קבוע, ונשווה חלונות יציבים לבסיס');
   await p.getByRole('button', { name: 'שלחו תשובה' }).click(); await sleep(700);
   await p.screenshot({ path: D + '/8-done.png' });
+  // REQ-C-04: the end screen shows the prediction again; REQ-M-05: back to a saved moment from the table, then release
+  if (!(await p.locator('.wb-ended').innerText()).includes('התחזית שכתבתם')) throw new Error('no prediction on the end screen');
+  const back = p.locator('.wb-table .wb-back').first();
+  const end = Number((await back.innerText()).match(/(\d+)\D*$/)[1]);     // "8–13 ↩": the window ends at second 13
+  await back.click(); await sleep(400);
+  const frozenText = await p.getByRole('button', { name: /חזרה לזמן אמת/ }).innerText();
+  if (!frozenText.includes(`מוקפא בשנייה ${end})`)) throw new Error('table row did not freeze at its moment: ' + frozenText);
+  await p.screenshot({ path: D + '/9-back-to-moment.png' });
+  await p.getByRole('button', { name: /חזרה לזמן אמת/ }).click(); await sleep(300);
+  if (!(await p.getByRole('button', { name: /הקפאת התצוגה/ }).count())) throw new Error('release did not return to live');
   console.log('errors:', errs.length ? errs : 'none', 'ended:', await p.locator('.wb-ended h2').innerText().catch(() => 'NO'));
   await br.close();
 })().catch(async (e) => { console.error('FAIL', e.message); if (page) await page.screenshot({ path: D + '/FAIL.png' }).catch(() => {}); process.exit(1); });

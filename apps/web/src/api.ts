@@ -34,6 +34,8 @@ export type InquiryPreview = {
   kind: "inquiry"; id: string; number: string; title: string; subtitle: string; status: string; station: string;
   source: "sim" | "recording" | "live"; task: string; phases: { title: string; prompt: string }[]; hints: string[];
   events: { when: string; text: string; teacher: boolean }[]; abilities: string[];
+  /** REQ-R-07: checks on a fresh group of this exercise, before the lesson */
+  ready?: { ok: boolean; text: string }[];
   scaffolds_by_level: Record<string, string[]>; scaffold_keys: string[];
   key: { cause: string; control: string; conclusion: string };
 };

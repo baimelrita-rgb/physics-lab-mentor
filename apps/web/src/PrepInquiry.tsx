@@ -16,6 +16,10 @@ export function InquiryPreviewView({ p, showKey }: { p: InquiryPreview; showKey:
         <div className="t-h sm2">מה משתנה במהלך ההרצה <span className="muted sm">(למורה בלבד)</span></div>
         <ul className="sm">{p.events.map((e, i) => <li key={i}>{e.when}: {e.text}{e.teacher ? " · כפתור במסך המורה" : ""}</li>)}</ul>
       </>}
+      {p.ready && <>
+        <div className="t-h sm2">בדיקת מוכנות לפני השיעור</div>
+        <ul className="pv-ready sm" aria-label="בדיקת מוכנות">{p.ready.map((r, i) => <li key={i} className={r.ok ? "ok" : "bad"}>{r.ok ? "✓" : "✗"} {r.text}</li>)}</ul>
+      </>}
       <div className="t-h sm2">רמזים, לפי הסדר</div>
       <ol className="sm">{p.hints.map((h, i) => <li key={i}>{h}</li>)}</ol>
       <div className="t-h sm2">היכולות שנבדקות (0–2 כל אחת)</div>

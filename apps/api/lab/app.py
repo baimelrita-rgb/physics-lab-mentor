@@ -851,7 +851,17 @@ def _inquiry_preview(exercise_id: str) -> dict:
                "text": e.get("log", ""), "teacher": bool(e.get("when", {}).get("teacher_trigger"))}
               for e in (getattr(f.engine.source, "sc", {}) or {}).get("events", [])]
     a = f.archetype
+    v = f.student_view()
+    names = {"sim": "סימולציה", "recording": "הקלטה", "live": "עמדה חיה"}
+    lost = [f.role_name(r) for r in f.required_signals() if r in f.unrecorded_roles()]
+    # REQ-R-07: a fresh group of this exercise, checked before the lesson: nothing recorded yet, nothing predicted yet
+    ready = [{"ok": True, "text": f"מקור ההרצה: {names.get(src['kind'], src['kind'])}, ובטאבלט מופיע התג ״{names.get(src['kind'], src['kind'])}״"},
+             {"ok": not any(v["series"].values()) and not v["records"]["table"], "text": "הגרפים והטבלה ריקים בכניסת הקבוצה"},
+             {"ok": not v["records"]["predictions"] and not v["records"]["plan"], "text": "התחזית פתוחה: עוד לא נכתבה תחזית"},
+             {"ok": v["phase"] == (v["phases"][0]["key"] if v["phases"] else v["phase"]), "text": "הקבוצה מתחילה בשלב הראשון"},
+             {"ok": not lost, "text": "כל האותות שהתרגיל דורש נמצאים במקור" + (f" (חסר: {', '.join(lost)})" if lost else "")}]
     return {"kind": "inquiry", "id": exercise_id, "number": f.ex["title"].split("·")[0].strip(), "title": f.ex["title"],
+            "ready": ready,
             "subtitle": a["title"], "status": f.ex.get("status", "draft"), "station": f.station.get("title", ""),
             "source": src["kind"], "task": f._fill((f.ex.get("texts") or {}).get("task", "")),
             "phases": [{"title": t, "prompt": f._fill(f.phase_cfg(p).get("prompt", ""))}

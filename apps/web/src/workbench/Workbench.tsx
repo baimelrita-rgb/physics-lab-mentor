@@ -190,7 +190,7 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
               </div>
             </>
           )}
-          {v.records.table.length > 0 && <Table v={v} />}
+          {v.records.table.length > 0 && <Table v={v} onMoment={(t) => setFrozen(t)} />}
           {v.records.reveals.length > 0 && <Reveals v={v} />}
           {v.records.references.length > 0 && <References v={v} />}
           {v.records.series && <SeriesGraph s={v.records.series} />}
@@ -212,6 +212,9 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
       </div>
 
       <footer className="wb-panel" aria-label="פעולות">
+        {v.records.hypotheses && ["test", "verify"].includes(v.phase) && v.records.verdict?.verdict !== "matches" && (
+          <div className="wb-hyp-status muted sm" role="status">השערה נשמרה · דרוש אימות</div>
+        )}
         {v.roles?.swap_due && (
           <div className="s2-alert wb-swap" role="status">
             <b>לפני מדידת האימות: מחליפים תפקידים</b>
@@ -302,8 +305,10 @@ function HelpButtons({ v, act }: { v: FlowView; act: Act }) {
   );
 }
 
-function Table({ v }: { v: FlowView }) {
+function Table({ v, onMoment }: { v: FlowView; onMoment: (t: number) => void }) {
   const cols = v.records.table_channels;
+  // REQ-M-05: back to a saved moment: the graphs and the cards freeze at the end of the row's window
+  const momentOf = (role: string) => v.records.windows.find((w) => w.role === role)?.t1 ?? v.records.moments.find((m) => m.role === role)?.t ?? null;
   return (
     <div className="wb-table-wrap">
       <table className="wb-table">
@@ -312,7 +317,10 @@ function Table({ v }: { v: FlowView }) {
         <tbody>
           {v.records.table.map((r, i) => (
             <tr key={i}>
-              <th>{r.label}</th><td dir="ltr">{r.when}</td>
+              <th>{r.label}</th>
+              <td dir="ltr">{momentOf(r.role) !== null
+                ? <button type="button" className="s2-link wb-back" onClick={() => onMoment(momentOf(r.role)!)} aria-label={`חזרה לרגע של ${r.label} בגרף`}>{r.when} ↩</button>
+                : r.when}</td>
               {r.cells.map((c) => <td key={c.channel} dir="ltr">{c.text}{c.diff_text && <span className="wb-diff"> ({c.diff_text})</span>}</td>)}
             </tr>
           ))}
@@ -907,6 +915,7 @@ function Ended({ v, act }: { v: FlowView; act: Act }) {
   return (
     <section className="wb-step-panel wb-ended">
       <h2>{v.ended === "done" ? "✓ התרגיל הושלם" : "הממצא הועבר למורה"}</h2>
+      {v.records.predictions.length > 0 && <p className="sm"><b>התחזית שכתבתם:</b> {v.records.predictions[v.records.predictions.length - 1].text}</p>}
       {v.records.plan && <p className="sm"><b>הבדיקה שבחרתם:</b> {v.records.plan.action.label}</p>}
       {v.records.verdict && <p className="sm"><b>התוצאה:</b> {v.records.verdict.text}</p>}
       {v.records.conclusion && <p className="sm"><b>המסקנה:</b> {v.records.conclusion.text}</p>}
