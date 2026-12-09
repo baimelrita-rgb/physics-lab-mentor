@@ -64,7 +64,7 @@ export type FlowView = {
   needs: { ok: boolean; text: string }[];
   mentor: { text: string; trigger: string | null; move: string; why: string; label: string } | null;
   /** docs/21 section 15: what the lesson turned on (content/modules.yaml) */
-  modules?: { read_aloud: boolean; large_text: boolean; ai_why: boolean; free_question: boolean; hand: boolean; glossary?: boolean };
+  modules?: { large_text: boolean; ai_why: boolean; free_question: boolean; hand: boolean; glossary?: boolean };
   /** docs/20: the terms taught at the lesson's level, in its words */
   glossary?: { term: string; def: string }[];
   now: number; holding: boolean;

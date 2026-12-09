@@ -1109,7 +1109,7 @@ class FlowSession:
             "roles": ({**self.roles(), "swaps": len(self.rec.get("role_swaps") or []),
                        "swap_due": self.phase == "verify" and self.swap_pending()} if self.roles() else None),
             "merged_into": (self.rec.get("merged_into") or {}).get("label"),
-            "modules": {k: self.module(k) for k in ("read_aloud", "large_text", "ai_why", "free_question", "hand", "glossary")},
+            "modules": {k: self.module(k) for k in ("large_text", "ai_why", "free_question", "hand", "glossary")},
             # docs/20: the terms taught at the lesson's level, in its words (the tablet marks them)
             "glossary": [{"term": g["term"], "def": g["def"]} for g in brains.glossary_for(self.level) if g["taught"]]
             if self.module("glossary") else [],

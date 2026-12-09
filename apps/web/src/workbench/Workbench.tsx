@@ -5,7 +5,6 @@
 import { withTerms, type GlossaryTerm } from "../terms";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomeLink } from "../HomeLink";
-import { ReadAloud } from "../ReadAloud";
 import { flowApi, FlowRefused, type FlowView, type Hypothesis, type SeriesPoint, type SignalInfo, type TestAction } from "./flowApi";
 import { SeriesGraph } from "./SeriesGraph";
 import { fmtVal, SyncGraphs } from "./SyncGraphs";
@@ -207,7 +206,7 @@ export function Workbench({ id, mirror = false }: { id: string; mirror?: boolean
           <div className="wb-side-k">המנטור</div>
           {v.chat.length > 0 && <div className="wb-chat">{v.chat.slice(0, -1).map((c, i) => <p key={i} className="s2-chat-old"><b>{c.q}</b><br />{c.a}</p>)}
             <p className="s2-chat-q">{v.chat[v.chat.length - 1].q}</p></div>}
-          {v.mentor && <Mentor m={v.mentor} aloud={v.modules?.read_aloud !== false} glossary={v.glossary ?? []} />}
+          {v.mentor && <Mentor m={v.mentor} glossary={v.glossary ?? []} />}
           {!v.ended && <AskBox v={v} act={act} busy={busy} />}
           <HelpButtons v={v} act={act} />
           <details className="wb-log" open={v.events.length > 0}>
@@ -258,13 +257,12 @@ function Roles({ r, act, busy }: { r: NonNullable<FlowView["roles"]>; act: Act; 
   );
 }
 
-function Mentor({ m, aloud, glossary }: { m: NonNullable<FlowView["mentor"]>; aloud: boolean; glossary: GlossaryTerm[] }) {
+function Mentor({ m, glossary }: { m: NonNullable<FlowView["mentor"]>; glossary: GlossaryTerm[] }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={`wb-mentor ${m.trigger === "teacher" ? "from-teacher" : ""}`}>
       {m.trigger === "teacher" && <div className="wb-from sm">👩‍🏫 {m.label || "הודעה מהמורה"}</div>}
       <p className="s2-bubble">{withTerms(m.text, glossary)}</p>
-      {aloud && <ReadAloud text={m.text} />}
       {m.why && <button type="button" className="s2-why-btn" aria-expanded={open} onClick={() => setOpen(!open)}>למה המנטור שואל את זה?</button>}
       {open && <p className="s2-why-text">{m.why}</p>}
     </div>

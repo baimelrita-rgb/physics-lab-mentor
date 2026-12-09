@@ -7,11 +7,6 @@ groups:
   help: עזרה מהמנטור
   safety: בטיחות ותפעול
 modules:
-  read_aloud:
-    group: tablet
-    title: הקראה בקול
-    what: כפתור שמקריא את דברי המנטור בקול הדפדפן.
-    default: on
   large_text:
     group: tablet
     title: כפתור אותיות גדולות

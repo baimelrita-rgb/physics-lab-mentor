@@ -32,7 +32,25 @@ RECORDINGS = load_all(content.DATA)
 TUTOR = Tutor()
 STORE = Store(Path(os.environ.get("STATE_DIR", content.ROOT / "var" / "state")))
 # Lessons and their groups (inquiry sessions of the flow skeleton, docs/21) survive a server restart.
+# Retention (decision, Dec 2026): a lesson and its groups are kept for a year after their last activity,
+# then deleted, on start and once a day after that.
+RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "365"))
+STORE.purge(time.time() - RETENTION_DAYS * 86400)
 LESSONS, FLOWS = STORE.load(RECORDINGS, tutor=TUTOR)
+_PURGED_AT = [time.time()]
+
+
+def _retention(force: bool = False) -> dict:
+    """Deletes what is older than the retention period, on disk and in memory."""
+    if not force and time.time() - _PURGED_AT[0] < 86400:
+        return {"lessons": 0, "groups": 0}
+    _PURGED_AT[0] = time.time()
+    lessons, sessions = STORE.purge(time.time() - RETENTION_DAYS * 86400)
+    for i in lessons:
+        LESSONS.pop(i, None)
+    for i in sessions:
+        FLOWS.pop(i, None)
+    return {"lessons": len(lessons), "groups": len(sessions)}
 ORG = Org(STORE.db, STORE._lock)       # tenants, labs, stations (MVP package 4)
 # The three brains must agree with each other and with the recordings, or the server does not start.
 _BRAIN_PROBLEMS = brains.problems(RECORDINGS)
@@ -605,6 +623,7 @@ def teacher_levels(user: str = Depends(require_teacher)):
 @app.get("/api/teacher/lessons")
 def list_lessons(user: str = Depends(require_teacher)):
     _expire_lessons()
+    _retention()
     return [{"id": l.id, "code": l.code, "exercise_id": l.exercise_id, "number": exercise_number(l.exercise_id),
              "title": lessons.title(l.exercise_id),
              "joined": len(l.session_ids), "stations": l.stations, "class_name": l.class_name, "date": l.date,

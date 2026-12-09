@@ -13,7 +13,8 @@ from tests.test_flow import RECS, Clock
 
 def test_the_registry_and_its_defaults():
     reg = modules.registry()
-    assert {"read_aloud", "ai_why", "free_question", "hint_gap", "hand", "problem", "wellbeing", "safety_briefing"} <= set(reg)
+    assert "read_aloud" not in reg      # decision, Dec 2026: no read-aloud
+    assert {"ai_why", "free_question", "hint_gap", "hand", "problem", "wellbeing", "safety_briefing"} <= set(reg)
     assert all(m.get("title") and m.get("group") in modules.groups() for m in reg.values())
     assert modules.default("safety_briefing", "EXP-1") is False             # a simulation
     assert modules.default("safety_briefing", "EX-01") is False             # a recording (an older exercise)
@@ -34,7 +35,7 @@ def test_a_lesson_keeps_the_modules_and_the_old_settings_follow_them():
                                                             "safety_briefing": False, "simple_view": True}}).json()
     lesson = appmod.LESSONS[live["lesson"]["id"]]
     assert lesson.allow_ask is False and lesson.simple_view is True and lesson.safety_briefing is False
-    assert lesson.modules["hand"] is False and lesson.modules["read_aloud"] is True and lesson.modules["wellbeing"] is True
+    assert lesson.modules["hand"] is False and lesson.modules["wellbeing"] is True
     # an older client without modules: the old fields still decide
     old = t.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "setup_ack": True, "allow_ask": False}).json()
     assert modules.lesson_modules(appmod.LESSONS[old["lesson"]["id"]])["free_question"] is False
@@ -44,11 +45,11 @@ def test_the_tablet_follows_the_lesson():
     t = TestClient(appmod.app)
     live = t.post("/api/teacher/lessons", json={"exercise_id": "EXP-1", "setup_ack": True,
                                                 "modules": {"free_question": False, "hand": False, "ai_why": False,
-                                                            "read_aloud": False, "hint_gap": False}}).json()
+                                                            "hint_gap": False}}).json()
     g = TestClient(appmod.app)
     v = g.post("/api/join", json={"code": live["lesson"]["code"], "label": "קבוצה מ"}).json()
     fid = v["id"]
-    assert v["modules"] == {"read_aloud": False, "large_text": True, "ai_why": False, "free_question": False, "hand": False, "glossary": True}
+    assert v["modules"] == {"large_text": True, "ai_why": False, "free_question": False, "hand": False, "glossary": True}
     assert g.post(f"/api/flows/{fid}/ask", json={"text": "מה זה זרם?"}).status_code == 409
     assert g.post(f"/api/flows/{fid}/hand", json={"raised": True}).status_code == 409
     assert g.post(f"/api/flows/{fid}/hint", json={}).status_code == 200
