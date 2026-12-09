@@ -169,6 +169,7 @@ async function fillSetup(wrong = -1) {
   const n = await rows.count();
   for (let i = 0; i < n; i++) {
     const want = (await rows.nth(i).innerText()).match(/צריך להראות: (?:≈ )?(-?[\d.]+)/)[1];
+    await ST().locator('.wb-setup-in input').nth(i).fill('');
     await type('st', ST().locator('.wb-setup-in input').nth(i), i === wrong ? String(Number(want) + 300) : want, 60);
   }
 }
