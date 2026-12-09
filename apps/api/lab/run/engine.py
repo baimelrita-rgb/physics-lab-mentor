@@ -33,9 +33,15 @@ class RunEngine:
 
     # ---------------------------------------------------------------- time gate
     def now(self) -> float:
-        """Run time: wall time since the start, minus holds, times the speed, never past the source."""
+        """Run time: wall time since the start, minus holds, times the speed, never past the source. At the end
+        of the source the clock stops there (the time past it counts as a hold), so a run that a simulation
+        lengthens after a late action goes on from the end and not from the wall clock."""
         wall = (self.paused_at if self.paused_at is not None else self.clock()) - self.t_start - self.held_s
-        return max(0.0, min(wall * self.speed, self.source.duration))
+        t, end = wall * self.speed, self.source.duration
+        if t > end:
+            self.held_s += (t - end) / self.speed
+            t = end
+        return max(0.0, t)
 
     def hold(self):
         """Run time stops (a phase of thinking: the group studies what was recorded so far)."""

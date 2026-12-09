@@ -72,6 +72,22 @@ def test_load_scenario_end_to_end_with_a_return_to_baseline():
     assert e.events()[-1]["origin"] == "student"
 
 
+def test_a_late_test_still_settles_after_the_end_of_the_run():
+    """A group that tests after the scenario's last second: the clock stops at the end, and the action runs the
+    simulation on from there, so the verification window has data after the change."""
+    e, clock = _engine("SC-LOAD-35")
+    cur = _role("line_current")[0]
+    clock.t = 15
+    e.mark("baseline_saved")
+    clock.t = 400                                  # long past the 120 s of the scenario
+    assert e.now() == 120
+    t = e.apply({"load": "L1"})
+    assert t == 120 and e.now() == 120             # goes on from the end, not from the wall clock
+    clock.t = 430
+    assert e.now() == pytest.approx(150)
+    assert _mean(e.samples(), cur, 140, 150) == pytest.approx(0.73, abs=0.02)
+
+
 def test_frequency_scenario_moves_the_speed_not_the_current():
     e, clock = _engine("SC-FREQ-35-45")
     spd, cur = _role("shaft_speed")[0], _role("line_current")[0]

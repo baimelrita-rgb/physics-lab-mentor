@@ -51,8 +51,11 @@ class SimSource:
             self.schedule_event({"id": ev["id"] + ":then", **{k: v for k, v in then.items() if k != "after_s"}},
                                 t + float(then["after_s"]), origin)
 
+    RUN_ON_S = 30.0       # a simulated run goes on at least this long after a change, so a late test can settle
+
     def schedule(self, ch: Change):
         horizon = (len(self._points) - 1) * self.dt if getattr(self, "_points", None) else -1.0
+        self.duration = max(self.duration, ch.t + self.RUN_ON_S)
         self.changes.append(ch)
         self.changes.sort(key=lambda c: c.t)
         if ch.t <= horizon:                      # a change in the computed past: recompute, deterministically
