@@ -50,7 +50,7 @@ def test_a_higher_version_is_used_from_its_level_up():
 def test_facts_grow_with_the_level_and_never_hold_a_leak_term():
     small, big = brains.facts_for(["K-01"], "G9"), brains.facts_for(["K-01"], "G12-5")
     assert set(small) < set(big)
-    leaks = {t for k in content.answer_key().values() for t in k.get("leak_terms", [])}
+    leaks = set(brains.leak_terms())
     assert not any(t in f for f in big for t in leaks)
 
 

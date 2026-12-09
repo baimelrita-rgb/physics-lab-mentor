@@ -575,19 +575,16 @@ def teacher_exercises(user: str = Depends(require_teacher)):
 
 
 def _inquiry_exercises() -> list[dict]:
-    """Exercises of the flow skeleton (docs/21). One that replaces a recording exercise takes its facts (minutes,
-    grades, prior knowledge) from it."""
+    """Exercises of the flow skeleton (docs/21), with their facts for the library (minutes, grades, prior knowledge)."""
     from .flow import archetype, exercises as flow_exercises
     out = []
-    old_exs = content.exercises()["exercises"]
     for k, x in flow_exercises().items():
         a = archetype(x["archetype"])
-        old = old_exs.get(x.get("replaces") or "") or {}       # the recording exercise it replaces: its facts
-        meta = old.get("meta") or {}
+        meta = x.get("meta") or {}
         out.append({"id": k, "number": x["title"].split("·")[0].strip(), "title": x["title"], "subtitle": a["title"],
                     "status": x.get("status", "draft"), "available": True, "goal": (x.get("texts") or {}).get("task", ""),
                     "meta_minutes": meta.get("minutes", 55), "meta_grades": meta.get("grades", ""), "meta_prior": meta.get("prior", ""),
-                    "levels_ok": brains.levels_for_cards(old["cards"]) if old.get("cards") else brains.level_ids(),
+                    "levels_ok": brains.levels_for_cards(x["cards"]) if x.get("cards") else brains.level_ids(),
                     "replaces": x.get("replaces"),
                     "kind": "inquiry", "source": x["source"]["kind"],
                     # prep (docs/23, stage 8): the library by archetype and source, and what the teacher can set
@@ -1104,7 +1101,8 @@ def health():
     """For the load balancer / container HEALTHCHECK: the database answers and the content loads."""
     try:
         STORE.db.execute("SELECT 1").fetchone()
-        content.exercises()
+        from .flow import exercises as flow_exercises
+        flow_exercises()
     except Exception as e:
         ops.log("health_failed", error=type(e).__name__, message=str(e)[:200])
         return JSONResponse({"ok": False}, status_code=503)

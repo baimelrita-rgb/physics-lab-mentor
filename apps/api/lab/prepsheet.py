@@ -24,13 +24,12 @@ def _li(items) -> str:
 def inquiry_html(p: dict, level: str = "") -> str:
     """The same printable page for an inquiry exercise (docs/23, stage 10, package D). `p` is its prep preview
     (phases as the students get them, hints, events, abilities, key); the minutes, grades, prior knowledge and
-    the first five minutes come from the recording exercise it replaces, when there is one; the usual
+    the first five minutes come from the exercise's `meta` and `prep`, when it has them; the usual
     confusions come from brain 1 (the explanations the key's cause is confused with)."""
     from .flow import loader
     ex = loader.exercise(p["id"])
-    old = (content.exercises()["exercises"].get(ex.get("replaces") or "")) or {}
-    meta = old.get("meta") or {}
-    prep = (content.answer_key().get(ex.get("replaces") or "") or {}).get("prep") or {}
+    meta = ex.get("meta") or {}
+    prep = ex.get("prep") or {}
     kn = brains.knowledge()
     station = brains.station(ex["station"])
     safety = [b["text"] for b in (station.get("safety") or {}).get("briefing", [])]

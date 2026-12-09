@@ -5,7 +5,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
-from lab import app as appmod, content
+from lab import app as appmod, brains, content
 from helpers import login as _login  # noqa: F401
 
 
@@ -66,5 +66,5 @@ def test_a_safety_threshold_is_approved_with_who_checked(snapshot):
 
 
 def test_each_knowledge_card_has_its_own_aspects():
-    cards = content.exercises()["knowledge_cards"]
+    cards = brains.knowledge()["cards"]
     assert len({tuple(c["aspects"]) for c in cards.values()}) > 1

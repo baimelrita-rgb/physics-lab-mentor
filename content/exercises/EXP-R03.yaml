@@ -38,3 +38,11 @@ key:
   cause: H-STALE
   reveal: {record: data_record, channel: speed_rpm, expect: stale}
   conclusion: "התדר בפועל עלה מ־25 Hz ל־50 Hz, ומהירות הציר הוצגה 717 rpm במשך כמה שניות. הרשומה אומרת שהערך הזה נמדד קודם, ולכן הוא לא מתאר את המהירות באותו רגע. אחר כך המהירות הוצגה כ־1,467 rpm."
+
+# Facts for the library and the printable prep page (moved here from the retired recording exercise EX-03).
+meta: {minutes: 35, grades: "י״א עד י״ב", prior: "קריאת גרף; מה זה זמן מדידה"}
+cards: [K-01, K-03]          # brain 1 cards: the levels the exercise suits
+prep:
+  intro: "הסבירו שכל מדידה נמדדת ברגע מסוים, ושמספר שמוצג לא תמיד עדכני. בקשו לבדוק מתי נמדד הערך."
+  expected:
+    - "הערך נראה קבוע, אבל זמן המדידה שלו ישן: הוא מתאר רגע קודם"

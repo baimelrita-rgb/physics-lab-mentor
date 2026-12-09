@@ -62,7 +62,7 @@ def test_a_definition_that_uses_a_term_above_its_level_is_found():
 
 
 def test_no_version_of_a_definition_reveals_an_answer():
-    leaks = [w for v in content.answer_key().values() for w in v.get("leak_terms", [])] + \
+    leaks = brains.leak_terms() + \
         [w for h in brains.knowledge()["hypotheses"].values() for w in h.get("leak_terms", [])]
     for g in content.glossary_full():
         for text in [g["def"], *[v.get("def", "") for v in (g.get("by_level") or {}).values()]]:

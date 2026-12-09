@@ -26,3 +26,11 @@ key:
   directions: {shaft_speed: up, output_frequency: up, shaft_torque: same, line_current: same}
   conclusion: "בהרצה ב׳ התדר בפועל עלה מ־25 ל־50 Hz והמהירות מכ־717 לכ־1,467 rpm, והמומנט (0.65 N·m) והזרם (0.73 A) נשארו כמו שהיו."
   extension: {answer: 4.4, tolerance: 0.2}   # slip in percent: (n_s - n) / n_s
+
+# Facts for the library and the printable prep page (moved here from the retired recording exercise EX-05).
+meta: {minutes: 40, grades: "י׳ עד י״ב", prior: "מהירות סינכרונית והחלקה"}
+cards: [K-00, K-01]          # brain 1 cards: the levels the exercise suits
+prep:
+  intro: "הסבירו שהתרגיל כולל שתי הרצות ברצף בתדרים שונים. בקשו לחשב מהי מהירות השדה בכל תדר ולהשוות למהירות הציר."
+  expected:
+    - "המהירות עוקבת אחרי התדר, והציר קצת איטי מהשדה בשתי ההרצות: זו ההחלקה"

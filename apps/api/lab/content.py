@@ -123,85 +123,8 @@ def _apply(base: dict, layer: dict) -> dict:
     return out
 
 
-@lru_cache
-def base_exercises() -> dict:
-    return _load("exercises.yaml")
-
-
-@lru_cache
-def base_answer_key() -> dict:
-    return _load("answer_key.yaml")
-
-
 _CACHE: dict[tuple[str, str], dict] = {}
 _CACHE_LOCK = threading.Lock()
-
-
-def _cached(kind: str, build) -> dict:
-    k = (kind, current_tenant())
-    with _CACHE_LOCK:
-        if k not in _CACHE:
-            _CACHE[k] = build()
-        return _CACHE[k]
-
-
-def library() -> dict:
-    """Exercises the generator wrote and a teacher added, for the current tenant:
-    {exercise id: {"exercise": ..., "key": ..., "from": proposal info}}."""
-    return overrides().get("library", {})
-
-
-def base_exercise(eid: str) -> dict:
-    """The exercise before any edit: the repository file, or the generated original."""
-    ex = base_exercises()["exercises"].get(eid)
-    return ex if ex is not None else library()[eid]["exercise"]
-
-
-def base_key(eid: str) -> dict:
-    k = base_answer_key().get(eid)
-    return k if k is not None else library()[eid]["key"]
-
-
-def exercises() -> dict:
-    """Exercises of the current tenant (repository files + generated library + that tenant's edits)."""
-    def build():
-        from . import brains
-        data = copy.deepcopy(base_exercises())
-        for eid, item in library().items():
-            data["exercises"].setdefault(eid, copy.deepcopy(item["exercise"]))
-        data["exercises"] = _apply(data["exercises"], overrides().get("exercises", {}))
-        k = brains.knowledge()                      # brain 1 is the single source of both
-        data["hypotheses"] = {h: v["label"] for h, v in k["hypotheses"].items()}
-        data["knowledge_cards"] = copy.deepcopy(k["cards"])
-        return data
-    return _cached("exercises", build)
-
-
-def answer_key() -> dict:
-    """Server only. Only diagnosis.py and the teacher API may call this."""
-    def build():
-        from . import brains
-        base = copy.deepcopy(base_answer_key())
-        for eid, item in library().items():
-            base.setdefault(eid, copy.deepcopy(item["key"]))
-        key = _apply(base, overrides().get("answer_key", {}))
-        key["misconception_redirects"] = {m: v["redirect"] for m, v in brains.knowledge()["misconceptions"].items()}
-        return key
-    return _cached("key", build)
-
-
-def snapshot(exercise_id: str) -> dict:
-    """Frozen copy of everything a session needs about its exercise, with a short version id.
-    A session keeps this copy, so editing the exercise later never changes a running or
-    graded session (MVP package 5)."""
-    import hashlib
-    doc = {"exercise": copy.deepcopy(exercises()["exercises"][exercise_id]),
-           "key": copy.deepcopy(answer_key()[exercise_id]),
-           "redirects": copy.deepcopy(answer_key().get("misconception_redirects", {}))}
-    raw = json.dumps(doc, ensure_ascii=False, sort_keys=True).encode()
-    doc["version"] = hashlib.sha256(raw).hexdigest()[:12]
-    doc["tenant"] = current_tenant()
-    return doc
 
 
 def reload():
@@ -210,13 +133,8 @@ def reload():
 
 
 def exercise_number(exercise_id: str) -> str:
-    """How an exercise is named in lists: "תרגיל 3" for the numbered recording exercises; for any other
-    exercise (an inquiry exercise, a generated one) the first part of its title."""
-    tail = exercise_id.split("-")[-1]
-    if tail.isdigit() and exercise_id in exercises()["exercises"]:      # not EXP-1: an inquiry exercise
-        return f"תרגיל {int(tail)}"
-    try:
-        from .flow import exercise
-        return exercise(exercise_id)["title"].split("·")[0].strip()
-    except KeyError:
-        return exercise_id
+    """How an exercise is named in lists: the first part of its title ("תרגיל 1", "ניסוי ראשון")."""
+    from .flow import exercises
+    exs = exercises()
+    ex = exs.get(exercise_id) or next((x for x in exs.values() if x.get("replaces") == exercise_id), None)   # an old id
+    return ex["title"].split("·")[0].strip() if ex else exercise_id

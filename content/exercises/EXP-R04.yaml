@@ -17,3 +17,11 @@ key:
   compare: {shaft_torque: above, shaft_speed: near}
   row: change
   conclusion: "אחרי השינוי המומנט הגיע לכ־2.85 N·m, כ־110% מהמומנט הנקוב (2.58 N·m), והמהירות ירדה לכ־1,357 rpm, קרוב למהירות הנקובה (1,370 rpm). המנוע עבד מעל העומס הנקוב."
+
+# Facts for the library and the printable prep page (moved here from the retired recording exercise EX-04).
+meta: {minutes: 35, grades: "י״א עד י״ב", prior: "ערכי לוחית של מנוע; מומנט וזרם"}
+cards: [K-02, K-04]          # brain 1 cards: the levels the exercise suits
+prep:
+  intro: "הזכירו את ערכי הלוחית של המנוע (מומנט נקוב, זרם נקוב). בקשו להשוות כל מדידה לערך הנקוב."
+  expected:
+    - "המומנט והזרם עלו מעל הערך הנקוב: חריגה, ובעמדה אמיתית זה מצב שעוצרים"

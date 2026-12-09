@@ -6,7 +6,7 @@ Start with [HANDOFF.md](HANDOFF.md): current state, how to run, decisions, open 
 - The product owner works in Hebrew. Report progress in Hebrew, step by step, without asking for approval between steps.
 - UI text is Hebrew, RTL. Use correct grammatical gender in student-facing text.
 - Content lives in data (`content/`, `content/brains/`), not in code. A new exercise or station should need no code change.
-- Never put text that reveals the answer on a student screen (`leak_terms` in `content/answer_key.yaml`).
+- Never put text that reveals the answer on a student screen (`leak_terms` on the hypotheses in `content/brains/knowledge.yaml`, read through `brains.leak_terms()`).
 - Before every commit: `cd apps/api && python3 -m pytest -q` passes and `cd apps/web && npm run build` is clean.
   For screen changes, check in a browser (Playwright, tablet emulation) and look at a screenshot.
 - Tests run with `AI_PROVIDER=off`. Without `ANTHROPIC_API_KEY` the app uses the simulated provider (approved texts only).

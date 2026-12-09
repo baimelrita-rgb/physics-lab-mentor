@@ -1,14 +1,15 @@
 """Improvement plan A8, U9: exercise facts, a printable prep sheet for the teacher, a note for the regular teacher."""
 from fastapi.testclient import TestClient
 
-from lab import app as appmod, content
+from lab import app as appmod
 
 
-def test_every_exercise_has_planning_facts_and_prep_text():
-    for eid, ex in content.exercises()["exercises"].items():
-        assert ex["meta"]["minutes"] and ex["meta"]["grades"] and ex["meta"]["prior"] is not None, eid
-        prep = content.answer_key()[eid]["prep"]
-        assert prep["intro"] and prep["expected"], eid
+def test_every_recording_exercise_has_planning_facts_and_prep_text():
+    from lab.flow import exercises
+    for eid, ex in exercises().items():
+        if ex.get("replaces"):                   # the recording exercises carry the facts of the ones they replaced
+            assert ex["meta"]["minutes"] and ex["meta"]["grades"] and ex["meta"]["prior"] is not None, eid
+            assert ex["prep"]["intro"] and ex["prep"]["expected"] and ex["cards"], eid
 
 
 def test_exercise_list_carries_the_facts():

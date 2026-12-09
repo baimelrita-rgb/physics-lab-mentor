@@ -1,7 +1,7 @@
 """Improvement plan round 2, wave 5: the tablet, the content and the language (docs/17)."""
 import pytest
 
-from lab import content
+from lab import brains, content
 from lab.flow import FlowSession
 
 from helpers import Clock
@@ -16,7 +16,7 @@ def test_the_groups_question_is_shown_with_the_answer(recs):
 
 
 def test_card_two_says_what_p_is_and_the_rule_for_our_motor():
-    k01 = content.exercises()["knowledge_cards"]["K-01"]
+    k01 = brains.knowledge()["cards"]["K-01"]
     assert "p = 4" in k01["formula_note"] and "\n" in k01["formula"]
     assert "30 כפול התדר" in k01["body"] and "30 כפול התדר" in k01["simple"]
 

@@ -8,6 +8,7 @@ can use only what the structure knows. `check_content()` validates the files and
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -335,8 +336,8 @@ def check_docs(loaded: dict[str, dict[str, tuple]]) -> list[str]:
             if not isinstance(kx.get("answer"), (int, float)) or not isinstance(kx.get("tolerance", 0), (int, float)):
                 out.append(f"exercise {xid}: the extension question needs key.extension with a numeric answer")
         rep = ex.get("replaces")
-        if rep and rep not in (content.exercises().get("exercises") or {}):
-            out.append(f"exercise {xid}: replaces {rep}, which is not a recording exercise")
+        if rep and not re.fullmatch(r"EX-\d\d", str(rep)):           # an old exercise id that now opens this one
+            out.append(f"exercise {xid}: replaces {rep}, which is not an id of a retired exercise (EX-NN)")
         for trig in (ex.get("triggers") or {}):
             if a and trig not in (a.get("triggers") or {}):
                 out.append(f"exercise {xid}: trigger {trig} is not a trigger of archetype {a['id']}")

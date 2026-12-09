@@ -38,3 +38,11 @@ key:
   cause: H-MISSING
   reveal: {record: data_record, channel: i_v_rms_a, expect: missing}
   conclusion: "בערוץ אחד של זרם הקו לא נרשם ערך במשך כמה שניות, והזרמים בשני המוליכים האחרים נשארו כ־0.73 A כמו בבסיס. הרשומה אומרת שהערך חסר, ולכן אי אפשר להסיק שהזרם היה אפס."
+
+# Facts for the library and the printable prep page (moved here from the retired recording exercise EX-02).
+meta: {minutes: 35, grades: "י״א עד י״ב", prior: "קריאת גרף; ההבדל בין מדידה לבין מצב המנוע"}
+cards: [K-03]          # brain 1 cards: the levels the exercise suits
+prep:
+  intro: "הסבירו שלפעמים מדידה לא מגיעה, וזה לא אומר שהמנוע השתנה. בקשו מהקבוצות להשוות את הערוץ הריק לשני הערוצים האחרים."
+  expected:
+    - "ערוץ אחד נעלם בזמן שהשניים האחרים נשארו יציבים: המדידה חסרה, לא הפאזה"

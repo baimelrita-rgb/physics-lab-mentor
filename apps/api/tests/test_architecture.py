@@ -53,7 +53,7 @@ def test_single_source_of_knowledge():
     from lab import lessons, llm
     k = brains.knowledge()
     assert lessons.MISCONCEPTIONS == {m: v["short"] for m, v in k["misconceptions"].items()}
-    assert llm.TAXONOMY == content.exercises()["hypotheses"] == {h: v["label"] for h, v in k["hypotheses"].items()}
+    assert llm.TAXONOMY == {h: v["label"] for h, v in k["hypotheses"].items()}
 
 
 def test_station_comes_from_brain_2():

@@ -38,3 +38,12 @@ extra_scenarios:
     branch: {run: N03_LOAD_STEP, from_s: 0}
     log: הרצה מוקלטת נוספת
     student_text: נפתחה הקלטה נוספת של אותה עמדה. חכו שהערכים יתייצבו, ובדקו בה שוב את ההסבר המוביל שלכם בפעולה אחת.
+
+# Facts for the library and the printable prep page (moved here from the retired recording exercise EX-01).
+meta: {minutes: 35, grades: "ט׳ עד י״ב", prior: "מושג התדר ומהירות המנוע; מה זה עומס ומומנט"}
+cards: [K-00, K-01, K-02]          # brain 1 cards: the levels the exercise suits
+prep:
+  intro: "הציגו את העמדה: ווסת שקובע תדר, מנוע, ציר ובלם. הסבירו שבהקלטה משהו ישתנה, ושהמשימה היא לגלות מה, רק מהמדידות. הזכירו שהמנטור שואל ולא עונה."
+  expected:
+    - "תדר היציאה נשאר 50 הרץ, והמומנט עלה: הבלם מחזיק את הציר חזק יותר"
+    - "קבוצות שטועות בהתחלה: ״התדר ירד״, ומתקנות כשרואות שהתדר לא השתנה"

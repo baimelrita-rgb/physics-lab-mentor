@@ -1,7 +1,7 @@
 """docs/23, stage 10, package D: the printable prep sheet of an inquiry exercise.
 
 It has the phases as the students get them, the hints, the abilities and the key (teacher only); the minutes
-and the first five minutes come from the recording exercise it replaces; the usual confusions from brain 1.
+and the first five minutes come from the exercise's meta and prep; the usual confusions from brain 1.
 """
 from fastapi.testclient import TestClient
 
@@ -16,11 +16,11 @@ def _sheet(xid, **params):
     return r.text
 
 
-def test_the_sheet_of_a_replacement_carries_the_old_facts():
+def test_the_sheet_carries_the_exercise_facts():
     h = _sheet("EXP-R01", level="G10")
-    old = content.exercises()["exercises"]["EX-01"]["meta"]
-    assert f"כ־{old['minutes']} דקות" in h and brains.level_tag("G10")["level_label"] in h
-    assert content.answer_key()["EX-01"]["prep"]["intro"] in h
+    ex = loader.exercise("EXP-R01")
+    assert f"כ־{ex['meta']['minutes']} דקות" in h and brains.level_tag("G10")["level_label"] in h
+    assert ex["prep"]["intro"] in h
     assert "ממתין לאישור" not in h and "ממתין לאישור" in _sheet("EXP-1")   # approved; a draft says so
     kn = brains.knowledge()
     assert kn["misconceptions"]["M-05"]["short"] in h                # H-CMD is confused with H-LOAD
@@ -40,9 +40,8 @@ def test_an_unknown_exercise():
 
 
 def test_how_an_exercise_is_named_in_lists():
-    """"תרגיל N" only for a numbered recording exercise; an inquiry exercise by its own title (EXP-1 is not
-    "תרגיל 1")."""
+    """By the first part of the title; a lesson saved under a retired id gets the name of the exercise that replaced it."""
     from lab.content import exercise_number
-    assert exercise_number("EX-01") == "תרגיל 1"
+    assert exercise_number("EX-01") == exercise_number("EXP-R01")
     assert exercise_number("EXP-R01") == loader.exercise("EXP-R01")["title"].split("·")[0].strip()
     assert exercise_number("EXP-1") != "תרגיל 1"

@@ -465,7 +465,7 @@ def problems(recordings: dict | None = None) -> list[str]:
         if placed.get(c, 0) != 1:
             out.append(f"concept {c}: must be in exactly one syllabus topic")
     out += glossary_problems()
-    leaks = {t for k in content.answer_key().values() for t in k.get("leak_terms", [])}
+    leaks = set(leak_terms())
     for cid, card in cards.items():
         for lid in (card.get("by_level") or {}):
             if lid not in ids:
@@ -481,3 +481,8 @@ def problems(recordings: dict | None = None) -> list[str]:
         if recordings is not None:
             out += check_label(rid, lab, recordings)
     return out
+
+
+def leak_terms() -> list[str]:
+    """Every word that reveals an answer: the leak_terms of all explanations of brain 1 (one source)."""
+    return sorted({t for h in knowledge()["hypotheses"].values() for t in h.get("leak_terms", [])})

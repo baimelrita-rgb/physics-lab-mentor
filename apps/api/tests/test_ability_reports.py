@@ -7,7 +7,7 @@ summary from its own abilities: a behavior shown for the first time comes first.
 """
 from fastapi.testclient import TestClient
 
-from lab import abilities, ability_report, content
+from lab import abilities, ability_report, brains, content
 from lab import app as appmod
 from lab import brains
 
@@ -102,7 +102,7 @@ def test_the_trend_counts_inquiry_groups():
 
 
 def test_the_summary_texts_are_plural_and_reveal_nothing():
-    leaks = [w for v in content.answer_key().values() for w in v.get("leak_terms", [])] + \
+    leaks = brains.leak_terms() + \
         [w for h in brains.knowledge()["hypotheses"].values() for w in h.get("leak_terms", [])]
     for aid, t in abilities.texts().items():
         assert t.get("well") and t.get("next") and t["ask"].endswith("?"), aid

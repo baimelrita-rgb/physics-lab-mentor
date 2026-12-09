@@ -51,8 +51,8 @@
 | כניסה חוזרת | אותו שם בשיעור = ״להמשיך מאיפה שעצרתם?״. איחוד קבוצות אצל המורה | `app.py` (join, merge) |
 | שפה | בלי EX-01/M-01/R-MOT-01 במסכי המורה; ״מנטור: תשובות מאושרות״ | `web/src/texts.ts` |
 | ציונים | ציון ששונה דורש הערה; נעילה (גם לקבוצה שלא סיימה); ייצוא לפי תלמיד או לפי קבוצה | `teacher.py` (confirm_scores, set_lock, export_csv) |
-| הכנת שיעור | נתוני תרגיל (משך, שכבות, ידע קודם), דף הכנה להדפסה, פתיחה מהירה בטוחה, הערה למורה הקבועה | `exercises.yaml` (meta), `answer_key.yaml` (prep), `lab/prepsheet.py` |
-| תצוגה פשוטה | אותיות גדולות, ניסוח קצר לכרטיסים, עד 4 ערוצים, הקראה. בהגדרת השיעור או לקבוצה | `knowledge.yaml` (simple), `Station.tsx` |
+| הכנת שיעור | נתוני תרגיל (משך, שכבות, ידע קודם), דף הכנה להדפסה, פתיחה מהירה בטוחה, הערה למורה הקבועה | קובץ התרגיל (`meta`, `prep`), `lab/prepsheet.py` |
+| תצוגה פשוטה | אותיות גדולות וניסוח קצר לכרטיסים. בהגדרת השיעור או לקבוצה | `knowledge.yaml` (simple), `workbench/Workbench.tsx` |
 | שאלת הבנה | חובה (אחרי שתי טעויות ממשיכים והמורה רואה סימון). שאלה שהתשובה שלה כתובה בכרטיס נפסלת בעורך | `editor.answer_in_cards` |
 | תקועים לפי שלב | גבול לרקע ולתחזית; אזהרה לפני סגירה אוטומטית והוספת שעה | `teacher.stuck_limit`, `app.py` (extend) |
 | שאלת הרחבה | חישוב החלקה אחרי הסיום (EX-01, EX-05), מול מספר במפתח | `session.submit_extension` |
@@ -231,7 +231,7 @@ python3 tools/add_teacher.py USERNAME "שם המורה"
 | `apps/api/lab/store.py`, `ops.py`, `security.py`, `auth.py`, `org.py` | אחסון SQLite, גיבוי, הגנות, חשבונות, ארגון |
 | `apps/web/src/workbench/` | מסך התלמיד (טאבלט): שולחן העבודה של ניסוי חקר |
 | `apps/web/src/Teacher.tsx`, `Prep.tsx`, `ClassView.tsx`, `Students.tsx`, `Content.tsx` | מסכי המורה |
-| `content/exercises.yaml`, `answer_key.yaml` | התרגילים, ומפתח התשובות (לשרת בלבד) |
+| `content/exercises/` | קובץ לכל תרגיל: תרחיש, כרטיסים, דף הכנה ומפתח (`key`, לשרת בלבד) |
 | `content/brains/` | מוח 1 ידע (`knowledge.yaml`), מוח 2 סוגי עמדות (`stations/`), מוח 3 תיוג הקלטות (`labels.yaml`) |
 | `data/` | הקלטות סינתטיות (N01–N03 תקינות, E01–E04 עם אירועים) |
 | `tools/simulator/` | סימולטור בקר העמדה (`station_agent.py`) |
@@ -303,7 +303,7 @@ python3 tools/add_teacher.py USERNAME "שם המורה"
 | מסמך ארכיטקטורה טכנית | [docs/02](docs/02-technical-architecture.md) | https://claude.ai/artifact/6pff3qbF7h9RtZFoohCUr1 |
 | מסמך UI ו־UX | [docs/03](docs/03-ui-ux.md) | https://claude.ai/artifact/JzAyZsGBACvLPHRxLV5u91 |
 | תכנית פיתוח ודיזיין טכני | [docs/04](docs/04-dev-plan-technical-design.md) | https://claude.ai/artifact/JHtKGDTzqAsdJUnHzXTX3H |
-| סקירת תוכן התרגילים | [docs/05](docs/05-content-review.md) | נוצר מ־`tools/content_review.py` |
+| סקירת תוכן התרגילים (גרסה 1, ארכיון) | [docs/05](docs/05-content-review.md) | |
 | תוכנית שיפורים ל־MVP | [docs/06](docs/06-mvp-improvement-plan.md) | https://claude.ai/artifact/4UcwGuawzS3DWpxthssYpw |
 | סקירת ארכיטקטורה | [docs/07](docs/07-architecture-review.md) | https://claude.ai/artifact/TkPDBGZQqg2zeGUCorDMYM |
 | סקירת UI/UX | [docs/08](docs/08-ui-ux-review.md) | https://claude.ai/artifact/PZ3eq37adveBvARymX4C11 |

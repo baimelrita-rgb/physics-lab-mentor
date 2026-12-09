@@ -81,16 +81,14 @@ def test_frequency_noise_around_50hz_is_not_a_violation():
 
 
 def test_student_never_sees_exercise_names():
-    """The public list (the practice picker) has numbers only; the old exercises it replaced are not listed and
-    their names, which can reveal the answer, appear nowhere."""
-    from lab import content
+    """The public list (the practice picker) has numbers only: no title or task, which can reveal the answer."""
     from lab.flow import exercises as flow_exercises
     c = TestClient(appmod.app)
     items = c.get("/api/exercises").json()
     assert {x["id"] for x in items} == set(flow_exercises())
     assert all(set(x) == {"id", "number", "status", "available"} for x in items)
     public = json.dumps(items, ensure_ascii=False)
-    for ex in content.exercises()["exercises"].values():
-        assert ex["title"] not in public and ex["subtitle"] not in public
+    for ex in flow_exercises().values():
+        assert ex["texts"]["task"] not in public
     teacher = c.get("/api/teacher/exercises").json()
     assert all(x["kind"] == "inquiry" and x["title"] for x in teacher)
