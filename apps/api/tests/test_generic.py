@@ -105,6 +105,8 @@ def test_generator_api(content_copy):
     t = TestClient(appmod.app)
     opts = t.get("/api/teacher/generator2/options").json()
     assert any(a["id"] == "A-INTERVENE" for a in opts["archetypes"]) and opts["stations"][0]["controls"]
+    from lab.flow import archetypes            # only what the generator can build is offered
+    assert all("set_control" in archetypes()[a["id"]].get("tests_allowed", []) for a in opts["archetypes"])
     p = t.post("/api/teacher/generator2", json={"archetype": "A-INTERVENE", "station": "ST-MOT-VFD", "control": "load"}).json()
     assert p["id"] in [x["id"] for x in t.get("/api/teacher/generator2/proposals").json()]
     assert t.post(f"/api/teacher/generator2/{p['id']}/accept").json()["exercise_id"] == p["id"]

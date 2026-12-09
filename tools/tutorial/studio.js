@@ -309,9 +309,9 @@ async function prepTo(title) {           // the prep wizard up to the preview of
     await tap('st', '.problem-btn', 800);
     await say('בעיה בעמדה', 'שלוש אפשרויות: סכנה (ריח, עשן, רעש), הטאבלט לא עובד, או משהו אחר. סכנה עוצרת את ההרצה ומקפיצה למורה התראה דחופה.', { ring: ['st', '.wb-problem'] });
     await tap('st', '.wb-problem button:has-text("ביטול")', 500);
-    await tap('st', 'button:has-text("אותיות גדולות")', 1000);
+    await tap('st', 'button[aria-pressed]:has-text("אותיות")', 1000);
     await say('אותיות גדולות', 'כפתור שמגדיל את כל הטקסט במסך. לחיצה נוספת מחזירה.');
-    await tap('st', 'button:has-text("אותיות גדולות")', 800);
+    await tap('st', 'button[aria-pressed]:has-text("אותיות")', 800);
     await pick(await now()); await sleep(300);
     await say('בחירת חלון', 'לחיצה על הגרף בוחרת חלון של כמה שניות. המערכת בודקת אם הוא יציב, ומציעה להזיז אם לא.', { ring: ['st', '.wb-graph-stack'] });
     for (let k = 0; k < 8 && !(await ST().locator('.wb-table tbody tr').count()); k++) { await saveWindow(); await sleep(1500); }

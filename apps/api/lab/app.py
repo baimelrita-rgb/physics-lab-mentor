@@ -1187,7 +1187,8 @@ class GenerateBody(BaseModel):
 def generator2_options(user: str = Depends(require_teacher)):
     """What can be generated: archetypes, stations with their controls (brain 2), levels."""
     from .flow import archetypes
-    return {"archetypes": [{"id": k, "title": a["title"], "question": a["question"]} for k, a in archetypes().items()],
+    return {"archetypes": [{"id": k, "title": a["title"], "question": a["question"]} for k, a in archetypes().items()
+                           if "set_control" in a.get("tests_allowed", [])],   # only what the generator can build
             "stations": [{"id": k, "title": st["title"], "role_names": st.get("role_names", {}), "controls": [{"key": c, "label": v.get("label", c), "labels": v.get("labels") or {}}
                           for c, v in (st.get("controls") or {}).items() if v.get("cause")]}
                          for k, st in sorted(brains.stations().items(), key=lambda kv: not kv[1].get("default"))],
